@@ -125,14 +125,15 @@ export async function extractPack(
       path: name + "/" + item.path,
       name: basename(item.path),
     }));
+  let pack;
   try {
-    const pack = catalog.packs.change(library.id, files, {
+    pack = catalog.packs.change(library.id, files, {
       action: "save",
       name,
       folder: name,
       paths: [],
     });
-    return { pack, count: files.length };
+    if (!pack) throw new Error();
   } catch {
     throw new UnityError(
       "Files extracted to " +
@@ -141,4 +142,24 @@ export async function extractPack(
       500,
     );
   }
+
+  // Artwork is optional. A catalog error here must not make the user
+  // retry an extraction after the new folder and pack are already saved.
+  try {
+    const previews = new Map<string, Uint8Array>();
+    for (const item of selected) {
+      if (!item.preview || item.folder) continue;
+      const png = catalog.unity.image(
+        library.id,
+        path,
+        options.version,
+        item.guid,
+      );
+      if (png) previews.set(name + "/" + item.path, png);
+    }
+    catalog.previews.addEmbedded(library.id, pack, previews);
+  } catch (error) {
+    console.warn("Could not save embedded Unity previews", error);
+  }
+  return { pack, count: files.length };
 }

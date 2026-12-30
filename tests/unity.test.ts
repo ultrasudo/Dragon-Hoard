@@ -279,3 +279,43 @@ test("incompatible output paths leave no partial files or packs", async (t) => {
   assert.deepEqual(await readdir(root), [file]);
   assert.deepEqual(catalog.packs.index(library.id).packs, []);
 });
+
+test("embedded artwork is removable, scoped to the library and respects existing previews", async (t) => {
+  const { catalog, library, request } = await fixture(t);
+  const pack = catalog.packs.change(library.id, [], {
+    action: "save",
+    name: "Sample",
+    folder: null,
+    paths: [],
+  })!;
+  const first = "Sample/Assets/Oak.prefab";
+  const second = "Sample/Assets/Leaf.mat";
+  const existing = catalog.previews.add(
+    library.id,
+    { path: second },
+    { thumb: Buffer.from("thumb"), image: Buffer.from("custom") },
+  );
+  const data = Buffer.from("embedded preview bytes");
+  catalog.previews.addEmbedded(
+    library.id,
+    pack,
+    new Map([
+      [first, data],
+      [second, data],
+    ]),
+  );
+  assert.deepEqual(catalog.previews.ids(library.id, { path: second }), [
+    existing,
+  ]);
+  for (const target of [{ pack }, { path: first }]) {
+    const [image] = catalog.previews.ids(library.id, target);
+    for (const suffix of ["", "&thumb"]) {
+      const response = await request("previews?image=" + image + suffix);
+      assert.equal(response.headers.get("content-type"), "image/png");
+      assert.deepEqual(Buffer.from(await response.arrayBuffer()), data);
+    }
+    assert.equal(catalog.previews.read("different", image, false), undefined);
+    catalog.previews.change(library.id, target, image, "remove");
+    assert.deepEqual(catalog.previews.ids(library.id, target), []);
+  }
+});

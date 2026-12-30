@@ -120,7 +120,7 @@ export class PreviewStore {
     return this.db
       .prepare(
         "SELECT " +
-          (thumb ? "thumb" : "image") +
+          (thumb && !id.endsWith(".png") ? "thumb" : "image") +
           " AS data FROM previews WHERE library=? AND id=?",
       )
       .get(library, id)?.data as Uint8Array | undefined;
@@ -131,13 +131,31 @@ export class PreviewStore {
       return this.insert(library, target, bytes);
     });
   }
+  // Embedded PNGs are already thumbnails. Keep a single copy per owner
+  // so removing the source package cannot break an extracted asset's art.
+  addEmbedded(library: string, pack: string, images: Map<string, Uint8Array>) {
+    if (!images.size) return;
+    transaction(this.db, () => {
+      this.checkTarget(library, { pack }, 1);
+      let cover: Uint8Array | undefined;
+      for (const [path, png] of images) {
+        cover ??= png;
+        if (!this.ids(library, { path }).length)
+          this.insert(library, { path }, { png });
+      }
+      if (cover) this.insert(library, { pack }, { png: cover });
+    });
+  }
+
   private insert(
     library: string,
     target: PreviewTarget,
-    bytes: SelectedPreview,
+    bytes: SelectedPreview | { png: Uint8Array },
   ) {
-    const video = "video" in bytes;
-    const id = video ? videoId(bytes.video) : randomUUID();
+    const id =
+      "video" in bytes
+        ? videoId(bytes.video)
+        : randomUUID() + ("png" in bytes ? ".png" : "");
     const empty = Buffer.alloc(0);
     this.db
       .prepare(
@@ -147,8 +165,8 @@ export class PreviewStore {
         id,
         library,
         ...owner(target),
-        video ? empty : bytes.thumb,
-        video ? empty : bytes.image,
+        "thumb" in bytes ? bytes.thumb : empty,
+        "png" in bytes ? bytes.png : "image" in bytes ? bytes.image : empty,
       );
     return id;
   }

@@ -135,7 +135,7 @@ export async function servePreview(
     }
     res
       .writeHead(200, {
-        "Content-Type": "image/webp",
+        "Content-Type": image.endsWith(".png") ? "image/png" : "image/webp",
         "Content-Length": bytes.length,
       })
       .end(bytes);

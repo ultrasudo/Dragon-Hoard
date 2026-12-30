@@ -1,3 +1,4 @@
+import { normalizeTag } from "./sidecar";
 import type { AssetDetails } from "./assetDetails";
 import { MetadataStore } from "./metadata";
 import { previewTypes } from "./artwork";
@@ -60,24 +61,23 @@ export class Catalog {
       (value.action !== "add" && value.action !== "remove")
     )
       throw new Error();
-    const tag = value.tag
-      .trim()
-      .replace(/^#+/, "")
-      .trim()
-      .normalize()
-      .toLowerCase();
-    if (!tag || tag.length > 48 || /[\x00-\x1f,]/.test(tag)) throw new Error();
-    await library.assertFile(path);
+    const tag = normalizeTag(value.tag);
     const sql =
       value.action === "add"
         ? "INSERT OR IGNORE INTO tags VALUES(?,?,?)"
         : "DELETE FROM tags WHERE library=? AND path=? AND tag=?";
-    this.db.prepare(sql).run(library.id, path, tag);
+    await this.metadata.editTags(library, path, () => {
+      this.db.prepare(sql).run(library.id, path, tag);
+    });
   }
 
   scan(library: Library, refresh = false) {
     if (this.snapshot?.library !== library || refresh) {
-      this.snapshot = { library, scan: library.scan() };
+      const scan = library.scan().then(async (listing) => {
+        await this.metadata.restore(library, listing);
+        return listing;
+      });
+      this.snapshot = { library, scan };
     }
     return this.snapshot.scan;
   }

@@ -1,4 +1,4 @@
-import { MetadataError } from "./metadata";
+import { MetadataError } from "./sidecar";
 import { servePreview } from "./previewHttp";
 import { PackError } from "./packs";
 import { Catalog } from "./catalog";

@@ -1,3 +1,4 @@
+import { metadataSuffix } from "./sidecar";
 import { createHash } from "node:crypto";
 import { lstat, readdir, realpath } from "node:fs/promises";
 import { basename, join } from "node:path";
@@ -10,7 +11,7 @@ export interface Entry {
 export interface Listing {
   root: string;
   entries: Entry[];
-
+  sidecars: Set<string>;
   skipped: number;
 }
 
@@ -18,6 +19,7 @@ function allowed(name: string) {
   return (
     name &&
     !name.startsWith(".") &&
+    !name.endsWith(metadataSuffix) &&
     name !== "@eaDir" &&
     name !== "#recycle" &&
     !/[\\:\0]/.test(name)
@@ -57,6 +59,7 @@ export class Library {
   async scan(): Promise<Listing> {
     const pending = [""];
     const entries: Entry[] = [];
+    const sidecars = new Set<string>();
     let skipped = 0;
     while (pending.length) {
       const parent = pending.pop()!;
@@ -65,8 +68,10 @@ export class Library {
           withFileTypes: true,
         });
         for (const child of children) {
-          if (!allowed(child.name)) continue;
           const path = parent ? parent + "/" + child.name : child.name;
+          if (child.name.endsWith(metadataSuffix))
+            sidecars.add(path.slice(0, -metadataSuffix.length));
+          if (!allowed(child.name)) continue;
           if (child.isDirectory()) pending.push(path);
           if (child.isFile()) entries.push({ name: child.name, path });
         }
@@ -86,6 +91,7 @@ export class Library {
     return {
       root: basename(this.directory) || this.directory,
       entries: attachCovers(entries),
+      sidecars,
       skipped,
     };
   }

@@ -100,7 +100,8 @@ export class GalleryIndex {
       if (previewOnly) count++;
       const pack = index.include(entry, previewOnly);
       const tags = tagsByPath.get(entry.path) ?? [];
-      const kind = assetKind(entry.name);
+      const model = entry.files?.model;
+      const kind = model ? "3D models" : assetKind(entry.name);
       // A NUL separates fields so a literal search cannot straddle two values.
       const credit = credits.get(entry.path);
       const text =
@@ -112,6 +113,8 @@ export class GalleryIndex {
               credit,
               ...tags,
               ...(entry.files?.formats ?? []),
+              ...(model?.variants.map((v) => v.format + " " + v.quality) ?? []),
+              ...(model?.materials.map((m) => m.path) ?? []),
             ]
               .join("\0")
               .toLowerCase();

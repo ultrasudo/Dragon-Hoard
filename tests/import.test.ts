@@ -17,6 +17,11 @@ import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { importBody, manifestHeader } from "../src/assetFiles";
 import { previewUrl, isVideoPreview } from "../src/artwork";
+import {
+  materialQuality,
+  suggestVariant,
+  type ModelUpload,
+} from "../src/modelFiles";
 import { Catalog } from "../src/catalog";
 import { createApp } from "../src/http";
 import { Library } from "../src/library";
@@ -262,6 +267,146 @@ test("license reuse rejects arbitrary files, stale selections and a changed libr
   assert.equal((await send(reuse(), "Pine.fbx")).status, 409);
   assert.deepEqual(await readdir(root), ["Tree"]);
   assert.equal((await gallery("refresh=1&view=licenses")).total, 0);
+});
+
+test("Fab model formats and materials of different qualities stay on one card and export independently", async (t) => {
+  const { catalog, library, root, tmp, send, get, gallery } = await setup(t);
+  const file = new File(["original archive"], "onion_raw.zip");
+  const other = new File(["medium mesh"], "onion_gltf_mid.zip");
+  const texture = (quality: "Medium" | "Raw") => ({
+    quality,
+    path: "Textures/Normal.exr",
+    file: new File([quality + " pixels"], "Normal.exr"),
+  });
+  const model: ModelUpload = {
+    variants: [
+      { ...suggestVariant(file.name), format: "FBX" },
+      suggestVariant(other.name),
+    ],
+    materials: [texture("Raw"), texture("Medium")],
+  };
+  const bundle = importBody(credits, file, [other], [], terms, model);
+  const response = await send(bundle, file.name);
+  assert.equal(response.status, 201, response.ok ? "" : await response.text());
+  const { path } = await response.json();
+  const data = await gallery("q=GLTF+MEDIUM");
+  assert.equal(data.total, 1);
+  assert.equal(data.matched, 1);
+  const [entry] = data.assets;
+  assert.equal(entry.kind, "3D models");
+  assert.equal((await gallery("q=normal.exr")).matched, 1);
+  assert.equal(
+    entry.files?.model?.materials[0].path,
+    "onion_raw/Materials/Raw/Textures/Normal.exr",
+  );
+  await catalog.change(library, path, {
+    id: library.id,
+    action: "add",
+    tag: "vegetable",
+  });
+  const json = JSON.parse(
+    await readFile(join(root, path + ".dragon-hoard.json"), "utf8"),
+  );
+  assert.deepEqual(json.files.model.materials[1], {
+    quality: "Medium",
+    path: "Textures/Normal.exr",
+  });
+  const fresh = new Catalog();
+  t.after(() => fresh.close());
+  assert.deepEqual(
+    (await fresh.gallery(await Library.open(root), new URLSearchParams()))
+      .assets[0].files,
+    entry.files,
+  );
+  const download = (quality: string, variant = entry.files!.formats[0]) =>
+    get(
+      "/api/model?" +
+        new URLSearchParams({
+          library: library.id,
+          asset: path,
+          variant,
+          quality,
+        }),
+    );
+  assert.equal((await download("Medium", "other.fbx")).status, 404);
+  assert.equal((await download("Unknown")).status, 404);
+  const run = (kind: "asset" | "free") =>
+    transfer(
+      catalog,
+      library,
+      { kind, path },
+      new AbortController().signal,
+      () => {},
+    );
+  assert.equal(await run("asset"), 5);
+  const away = join(tmp, "away");
+  await rename(root, away);
+  await library.drive!.check();
+  const zip = await download("Medium");
+  assert.equal(zip.headers.get("content-type"), "application/zip");
+  const bytes = Buffer.from(await zip.arrayBuffer());
+  for (const text of ["medium mesh", "Medium pixels", "Textures/Normal.exr"])
+    assert.ok(bytes.includes(text));
+  for (const text of ["Raw pixels", "original archive", "Materials/Medium"])
+    assert.ok(!bytes.includes(text));
+  await rename(away, root);
+  assert.equal(await run("free"), 5);
+});
+
+test("reject unsafe material directories, conflicting files and unrelated variants", async (t) => {
+  const { send, root } = await setup(t);
+  const variant = suggestVariant(primary.name);
+  const material = {
+    quality: "High" as const,
+    path: "albedo.exr",
+    file: new File(["example"], "albedo.exr"),
+  };
+  const sendModel = (model: ModelUpload) =>
+    send(importBody(credits, primary, [], [], undefined, model));
+  for (const path of [
+    "../x",
+    "a/../b",
+    "/a",
+    "C:/a",
+    "dir\\a",
+    "a//b",
+    "a/.hidden",
+    "Tree.fbx",
+    "Tree.fbx/other",
+    "ALBEDO.exr",
+    "albedo.exr/child",
+    "x.dragon-hoard.json",
+  ]) {
+    const response = await sendModel({
+      variants: [variant],
+      materials: [material, { ...material, path }],
+    });
+    assert.equal(response.status, 400, path);
+  }
+  assert.equal(
+    (
+      await sendModel({
+        variants: [suggestVariant("Other.fbx")],
+        materials: [material],
+      })
+    ).status,
+    400,
+  );
+  assert.deepEqual(await readdir(root), []);
+});
+
+test("recognize model variants and material resolutions without assuming an unmarked ZIP is FBX", () => {
+  assert.deepEqual(suggestVariant("onion_ue_high.zip"), {
+    name: "onion_ue_high.zip",
+    format: "Unreal",
+    quality: "High",
+  });
+  assert.equal(suggestVariant("onion_GLTf_mid.zip").quality, "Medium");
+  assert.equal(suggestVariant("onion_raw.zip").format, "ZIP");
+  assert.equal(suggestVariant("onion_low.usdz").format, "USDZ");
+  assert.equal(materialQuality("onion_exr_raw.zip"), "Raw");
+  assert.equal(materialQuality("Textures/4K/Normal.png"), "4K");
+  assert.equal(materialQuality("normal.exr"), "Shared");
 });
 
 test("offline copy and release include all local formats, original previews and license", async (t) => {

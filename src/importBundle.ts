@@ -64,7 +64,7 @@ function reader(req: IncomingMessage) {
 function parseManifest(text: string, name: string, size: number) {
   try {
     const value = JSON.parse(text);
-    checkFiles(value.files, validLibraryName);
+    checkFiles(value.files, validLibraryName, name);
     const metadata: PortableMetadata = {
       version: 1,
       tags: [],
@@ -109,7 +109,7 @@ function parseManifest(text: string, name: string, size: number) {
   } catch (error) {
     if (error instanceof ImportError) throw error;
     throw new ImportError(
-      "Check the credits, filenames and preview types. Remove any duplicates.",
+      "Check the credits, filenames, materials and preview types. Remove any duplicates.",
     );
   }
 }
@@ -201,7 +201,7 @@ export async function importBundle(
     for (const file of files) {
       signal.throwIfAborted();
       const dest = join(stage, file.path);
-      const slash = file.path.indexOf("/");
+      const slash = file.path.lastIndexOf("/");
       if (slash !== -1)
         await mkdir(join(stage, file.path.slice(0, slash)), {
           recursive: true,

@@ -1,16 +1,19 @@
 import { previewTypes } from "./artwork";
+import { checkModel, type ModelFiles, type ModelUpload } from "./modelFiles";
 import { mediaType } from "./formats";
 import { maxPreviews } from "./limits";
 
-// Only basenames are stored in JSON. A moved folder stays self-contained.
+// Only relative names are stored in JSON. A moved folder stays self-contained.
 export interface AssetFiles {
   formats: string[];
   previews: string[];
   licenseFile?: string;
+  model?: ModelFiles;
 }
 export function checkFiles(
   value: AssetFiles,
   valid: (name: string) => boolean,
+  primary?: string,
 ) {
   function names(list: string[]) {
     if (
@@ -28,6 +31,8 @@ export function checkFiles(
   }
   names(value.formats);
   names(value.previews);
+  if (value.model !== undefined)
+    checkModel(value.model, value.formats, valid, primary);
   if (value.licenseFile !== undefined) names([value.licenseFile]);
   if (
     value.previews.length > maxPreviews ||
@@ -38,7 +43,7 @@ export function checkFiles(
     );
   if (
     Object.keys(value).some(
-      (key) => !["formats", "previews", "licenseFile"].includes(key),
+      (key) => !["formats", "previews", "licenseFile", "model"].includes(key),
     )
   )
     throw new Error("Unknown attachment type.");
@@ -47,6 +52,13 @@ export function checkFiles(
 export function assetPaths(primary: string, files: AssetFiles): AssetFiles {
   const folder = primary.slice(0, primary.lastIndexOf("/") + 1);
   return {
+    model: files.model && {
+      variants: files.model.variants,
+      materials: files.model.materials.map(({ quality, path }) => ({
+        quality,
+        path: folder + "Materials/" + quality + "/" + path,
+      })),
+    },
     formats: files.formats.map((name) => folder + "Formats/" + name),
     previews: files.previews.map((name) => folder + "Previews/" + name),
     licenseFile: files.licenseFile && folder + "License/" + files.licenseFile,
@@ -56,6 +68,8 @@ export function assetPaths(primary: string, files: AssetFiles): AssetFiles {
 export function companions(files: AssetFiles) {
   const paths = [...files.formats, ...files.previews];
   if (files.licenseFile) paths.push(files.licenseFile);
+  for (const material of files.model?.materials ?? [])
+    paths.push(material.path);
   return paths;
 }
 
@@ -80,11 +94,19 @@ export function importBody(
   formats: File[],
   previews: File[],
   licenseFile?: File | SavedLicense,
+  model?: ModelUpload,
 ) {
   const files: AssetFiles = {
     formats: formats.map((file) => file.name),
     previews: previews.map((file) => file.name),
     licenseFile: licenseFile?.name,
+    model: model && {
+      variants: model.variants,
+      materials: model.materials.map(({ quality, path }) => ({
+        quality,
+        path,
+      })),
+    },
   };
   const parts = [primary, ...formats, ...previews];
   // A reused license is copied on the server. The source asset is only
@@ -92,6 +114,7 @@ export function importBody(
   const licenseFrom =
     licenseFile && "asset" in licenseFile ? licenseFile.asset : undefined;
   if (licenseFile instanceof File) parts.push(licenseFile);
+  if (model) parts.push(...model.materials.map((item) => item.file));
   const manifest = new Blob([
     JSON.stringify({
       ...credits,

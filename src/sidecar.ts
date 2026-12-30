@@ -36,7 +36,7 @@ export function field(value: unknown, limit: number) {
   return value.trim();
 }
 
-function parse(text: string): PortableMetadata {
+function parse(text: string, primary: string): PortableMetadata {
   const value = JSON.parse(text);
   if (
     value?.version !== 1 ||
@@ -49,7 +49,8 @@ function parse(text: string): PortableMetadata {
     )
   )
     throw new SidecarConflict();
-  if (value.files !== undefined) checkFiles(value.files, validLibraryName);
+  if (value.files !== undefined)
+    checkFiles(value.files, validLibraryName, primary);
   return {
     version: 1,
     files: value.files,
@@ -83,7 +84,7 @@ export async function readSidecar(asset: string) {
       const text = new TextDecoder("utf-8", { fatal: true }).decode(
         data.subarray(0, bytesRead),
       );
-      return { metadata: parse(text), digest: digest(text) };
+      return { metadata: parse(text, basename(asset)), digest: digest(text) };
     } finally {
       await handle.close();
     }

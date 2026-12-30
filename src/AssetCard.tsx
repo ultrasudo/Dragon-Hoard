@@ -3,6 +3,10 @@ import type { Pack } from "./packs";
 import { useState } from "react";
 import {
   Box,
+  Blend,
+  Film,
+  Type,
+  Puzzle,
   HardDrive,
   FileAudio,
   FileVideo,
@@ -23,6 +27,10 @@ import type { Asset } from "./catalog";
 
 export const icons = {
   "3D models": Box,
+  Animations: Film,
+  Materials: Blend,
+  Fonts: Type,
+  "Engine files": Puzzle,
   Images: Image,
   Audio: FileAudio,
   Video: FileVideo,

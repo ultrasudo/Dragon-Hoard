@@ -290,15 +290,23 @@ test("the NAS download inbox groups finished files with no local transfer and pr
     "Onion_exr_raw.zip",
     "old.obj",
     "updated.fbx",
+    "other.txt",
+    "Loop.wav",
+    "Pack.unitypackage",
+    "clip.custom",
+    "LICENSE",
+    "empty",
   ];
   for (const name of [
     ...names,
     "partial.glb.crdownload",
     "busy.zip",
     "busy.zip.part",
-    "other.txt",
+    "download.aria2",
+    "temporary.tmp",
+    "Dragon-Hoard-check-01234567-1234-1234-1234-0123456789ab.txt",
   ])
-    await writeFile(join(folder, name), name);
+    await writeFile(join(folder, name), name === "empty" ? "" : name);
   await symlink(join(folder, names[0]), join(folder, "outside.obj"));
   const initial = await (await list()).json();
   assert.equal(initial.pending, names.length);
@@ -1009,4 +1017,31 @@ test("Unreal downloads move matching payloads from the network inbox and leave o
   );
   assert.deepEqual((await readdir(folder)).sort(), names.slice(4).sort());
   assert.equal(library.drive!.copies.paths().size, 0);
+});
+
+test("extensionless names and zero-byte files can have portable credits", async (t) => {
+  const { send, get, gallery } = await setup(t);
+  for (const name of [
+    "LICENSE",
+    "Previews",
+    "Formats",
+    "Materials",
+    "Read me",
+  ]) {
+    const res = await send(
+      importBody(credits, new File([], name), [], []),
+      name,
+    );
+    assert.equal(res.status, 201, res.ok ? "" : await res.text());
+    const { path } = await res.json();
+    const file = await get(
+      "/api/file?" + new URLSearchParams({ path }) + "&download",
+    );
+    assert.equal(file.status, 200);
+    assert.equal((await file.arrayBuffer()).byteLength, 0);
+  }
+  const { assets } = await gallery("refresh=1");
+  assert.equal(assets.length, 5);
+  for (const item of assets)
+    assert.equal(item.details.creator, credits.creator);
 });

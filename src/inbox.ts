@@ -1,9 +1,7 @@
-import { unrealPackage, unrealPayload, unrealProject } from "./unreal";
 import { randomUUID } from "node:crypto";
 import { copyFile, lstat, mkdir, readdir, unlink } from "node:fs/promises";
 import { constants } from "node:fs";
 import { join } from "node:path";
-import { assetKind, extension, isArchive } from "./formats";
 import type { InboxFile } from "./inboxFiles";
 import { validLibraryName } from "./library";
 
@@ -12,29 +10,22 @@ interface Candidate extends InboxFile {
   since: number;
 }
 
+const incomplete = [
+  ".crdownload",
+  ".part",
+  ".partial",
+  ".download",
+  ".aria2",
+  ".tmp",
+  ".!qb",
+];
+
 export function supportedDownload(name: string) {
   return (
     validLibraryName(name) &&
-    (unrealPackage(name) ||
-      unrealPayload(name) ||
-      unrealProject(name) ||
-      assetKind(name) === "3D models" ||
-      isArchive(name) ||
-      [
-        "exr",
-        "mtl",
-        "png",
-        "jpg",
-        "jpeg",
-        "tga",
-        "tif",
-        "tiff",
-        "hdr",
-        "dds",
-        "webp",
-        "sbsar",
-        "bin",
-      ].includes(extension(name)))
+    !incomplete.some((suffix) => name.toLowerCase().endsWith(suffix)) &&
+    !/^Dragon-Hoard-check-[0-9a-f-]+\.txt$/i.test(name) &&
+    !/\.preview\.(png|webp|jpe?g)$/i.test(name)
   );
 }
 
@@ -54,7 +45,7 @@ export class NetworkInbox {
 
   private async inspect(name: string) {
     const stat = await lstat(join(this.folder, name));
-    if (!stat.isFile() || !stat.size) return;
+    if (!stat.isFile()) return;
     return {
       size: stat.size,
       stamp: [stat.ino, stat.size, stat.mtimeMs, stat.ctimeMs].join("/"),
@@ -73,7 +64,7 @@ export class NetworkInbox {
     for (const name of names) {
       if (!supportedDownload(name)) continue;
       const info = await this.inspect(name).catch(() => undefined);
-      if (!info || names.has(name + ".part") || names.has(name + ".crdownload"))
+      if (!info || incomplete.some((suffix) => names.has(name + suffix)))
         continue;
       const previous = this.candidates.get(name);
       const candidate =

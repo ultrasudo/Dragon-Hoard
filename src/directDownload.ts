@@ -1,4 +1,3 @@
-import { unrealProject } from "./unreal";
 import { constants } from "node:fs";
 import { copyFile, link, lstat, open, unlink } from "node:fs/promises";
 import { join } from "node:path";
@@ -18,9 +17,15 @@ function filename(res: Response, url: string) {
     : plain
       ? (plain[1] ?? plain[2]).trim()
       : decodeURIComponent(path.split("/").pop()!);
-  if (!supportedDownload(name))
+  // Users can add tools manually. Direct links must not stage launchers.
+  if (
+    !supportedDownload(name) ||
+    /\.(exe|msi|msp|app|appimage|dmg|pkg|deb|rpm|apk|com|bat|cmd|ps1|psm1|scr|lnk|url|webloc|desktop|reg|hta|vbs|vbe|wsf|wsh|jse|cpl|pif|sh|command)$/i.test(
+      name,
+    )
+  )
     throw new DownloadError(
-      "Expected a model, Unreal file, ZIP, RAR, 7Z or material file. For store pages use the browser.",
+      "Choose a direct asset link. Use manual import for installers or launchers.",
     );
   return name;
 }
@@ -40,21 +45,25 @@ export async function directDownload(
       credentials: "omit",
       signal: AbortSignal.any([signal, controller.signal]),
     });
-    if (
-      response.status !== 200 ||
-      !response.body ||
-      /(?:html|xml)/i.test(response.headers.get("content-type") ?? "")
-    )
+    const type =
+      response.headers.get("content-type")?.split(";")[0].trim() ?? "";
+    if (response.status !== 200 || !response.body || /html/i.test(type))
       throw new DownloadError(
         "This link did not return a file. Sign in or download through your browser.",
       );
     const name = filename(response, url);
     if (
-      /json/i.test(response.headers.get("content-type") ?? "") &&
-      !unrealProject(name)
+      (/json/i.test(type) &&
+        !/\.(json|jsonc|jsonl|geojson|gltf|uproject|uplugin|asmdef|asmref|inputactions|tmj|tsj|world|yy|yyp|ipynb)$/i.test(
+          name,
+        )) ||
+      (/xml/i.test(type) &&
+        !/\.(xml|svg|svgz|tsx|tmx|dae|csproj|plist|x3d|gmx|fnt|mtlx|atlas)$/i.test(
+          name,
+        ))
     )
       throw new DownloadError(
-        "This link returned JSON instead of an asset file.",
+        "The response format does not match the asset filename.",
       );
     if (!(await lstat(folder)).isDirectory())
       throw new DownloadError("The downloads folder changed.");

@@ -2,7 +2,7 @@ import type { ImportFile } from "./inboxFiles";
 import { FolderPlus, Plus, X } from "lucide-react";
 import { useState } from "react";
 import { bytes } from "./api";
-import { assetKind, extension, isArchive } from "./formats";
+import { isModelFile, extension, isArchive } from "./formats";
 import { Picker } from "./ImportPicker";
 import {
   archiveFormats,
@@ -19,10 +19,6 @@ import {
 
 type Materials = ModelUpload["materials"];
 
-export function modelCandidate(name: string) {
-  return isArchive(name) || assetKind(name) === "3D models";
-}
-
 export function useModelImport(
   primary: ImportFile,
   formats: ImportFile[],
@@ -38,7 +34,7 @@ export function useModelImport(
   const other = [];
   for (const file of [primary, ...formats]) {
     const variant = edits.get(file) ?? suggestVariant(file.name);
-    if (modelCandidate(file.name)) variants.push({ file, variant });
+    if (isModelFile(file.name)) variants.push({ file, variant });
     else if (file !== primary) other.push(file);
   }
   const active = variants.some(({ variant }) => isModel(variant));

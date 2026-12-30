@@ -25,15 +25,10 @@ import { previewTypes, videoTypes } from "./artwork";
 import { CreditFields } from "./CreditFields";
 import { Dialog } from "./Dialog";
 import { modelQualities } from "./modelFiles";
-import { mediaType } from "./formats";
+import { isModelFile, mediaType } from "./formats";
 import { LicensePicker } from "./LicensePicker";
 import { Picker } from "./ImportPicker";
-import {
-  MaterialFields,
-  VariantFields,
-  useModelImport,
-  modelCandidate,
-} from "./ImportModel";
+import { MaterialFields, VariantFields, useModelImport } from "./ImportModel";
 import { ImportPreviews } from "./ImportPreviews";
 import {
   imageLimit,
@@ -218,7 +213,7 @@ function ImportDialog({
     const names = new Set<string>();
     for (const item of next) {
       // Repeated model names are resolved by their quality in the variant list.
-      if (type === "formats" && modelCandidate(item.name)) continue;
+      if (type === "formats" && isModelFile(item.name)) continue;
       const key = item.name.normalize().toLowerCase();
       if (names.has(key))
         return setError(
@@ -231,7 +226,7 @@ function ImportDialog({
         return setError("The main file is already included.");
       if (model.upload && model.newQuality !== "Auto")
         model.edit(
-          files.filter((f) => modelCandidate(f.name)),
+          files.filter((f) => isModelFile(f.name)),
           { quality: model.newQuality },
         );
       setFormats(next);

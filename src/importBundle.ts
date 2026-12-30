@@ -75,6 +75,14 @@ function parseManifest(text: string, name: string, size: number) {
       files: value.files,
     };
     const paths = assetPaths(name, value.files);
+    if (
+      companions(paths).some(
+        (path) => path.split("/")[0].toLowerCase() === name.toLowerCase(),
+      )
+    )
+      throw new ImportError(
+        "Rename the main file to avoid a conflict with an attachment folder.",
+      );
     const licenseFrom: unknown = value.licenseFrom;
     if (licenseFrom !== undefined) {
       if (typeof licenseFrom !== "string" || !licenseFrom || !paths.licenseFile)
@@ -182,7 +190,7 @@ export async function importBundle(
   signal: AbortSignal,
 ) {
   const folder = assetFolder(name);
-  if (!validLibraryName(folder) || /^(formats|previews|license)$/i.test(name))
+  if (!validLibraryName(folder))
     throw new ImportError(
       "Choose a file name that can also name the asset folder.",
     );

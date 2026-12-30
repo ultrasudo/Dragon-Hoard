@@ -3,19 +3,10 @@ import { Copy, ExternalLink } from "lucide-react";
 import { bytes } from "./api";
 import { sourceLink, sourceLimit } from "./assetDetails";
 import { Dialog } from "./Dialog";
-import { assetKind, extension, isArchive } from "./formats";
-import {
-  packageMember,
-  unrealPackage,
-  unrealPayload,
-  unrealProject,
-} from "./unreal";
-import { materialQuality, qualityOf } from "./modelFiles";
+import { planInbox, type Role } from "./inboxSelection";
+import { materialQuality } from "./modelFiles";
 import type { InboxBatch, InboxFile } from "./inboxFiles";
 
-type Role = "Model" | "Materials" | "Companion" | "Skip";
-const unrealAsset = (name: string) =>
-  unrealPackage(name) || unrealProject(name);
 interface Listing {
   folder: string;
   files: InboxFile[];
@@ -180,31 +171,20 @@ export function NetworkImport({
       setMessage("Could not open your default browser.");
     }
   }
-  function role(file: InboxFile): Role {
-    return roles[file.inboxToken] ?? defaultRole(file.name);
-  }
   const files = listing?.files ?? [];
-  const models = files.filter((f) => role(f) === "Model");
-  const primary =
-    models.find((f) => f.inboxToken === main) ??
-    models.find(
-      (f) => extension(f.name) === "glb" && qualityOf(f.name) === "High",
-    ) ??
-    models.find((f) => extension(f.name) === "glb") ??
-    models[0];
+  const { primary, role, options } = planInbox(files, main, roles);
 
-  function selectedRole(file: InboxFile): Role {
-    // Only move a loose package as the primary, with its own payloads.
-    // Unrelated packages must stay intact for a later import.
-    if (file === primary) return "Model";
-    if (unrealAsset(file.name)) return "Skip";
-    if (unrealPayload(file.name))
-      return primary && packageMember(primary.name, file.name)
-        ? role(file)
-        : "Skip";
-    if (primary && unrealAsset(primary.name) && !roles[file.inboxToken])
-      return "Skip";
-    return role(file);
+  function choose(file: InboxFile, next: Role) {
+    const token = file.inboxToken;
+    const updated = { ...roles };
+    if (next === "Main") {
+      delete updated[token];
+      setMain(token);
+    } else {
+      if (file === primary) setMain("");
+      updated[token] = next;
+    }
+    setRoles(updated);
   }
 
   function proceed() {
@@ -214,12 +194,10 @@ export function NetworkImport({
     review({
       primary,
       source: source ? source.origin + source.pathname : "",
-      companions: files.filter((file) => selectedRole(file) === "Companion"),
-      formats: models.filter(
-        (f) => f !== primary && selectedRole(f) === "Model",
-      ),
+      companions: files.filter((file) => role(file) === "Companion"),
+      formats: files.filter((file) => role(file) === "Format"),
       materials: files
-        .filter((f) => selectedRole(f) === "Materials")
+        .filter((f) => role(f) === "Materials")
         .map((file) => ({
           file,
           quality: materialQuality(file.name),
@@ -243,7 +221,7 @@ export function NetworkImport({
         <p>
           {fab
             ? "Use Dragon Hoard’s Download all button on Fab in Brave, or save files manually to this network folder."
-            : "Save files for one model in this network folder. Paste a Fab link to set up batch downloads in Brave."}
+            : "Save files for an asset in this network folder. Paste a Fab link to set up batch downloads in Brave."}
         </p>
         {listing && (
           <div className="import-destination">
@@ -319,8 +297,7 @@ export function NetworkImport({
                 type="radio"
                 aria-label={"Main file " + file.name}
                 checked={file === primary}
-                disabled={role(file) !== "Model"}
-                onChange={() => setMain(file.inboxToken)}
+                onChange={() => choose(file, "Main")}
               />
               <div title={file.name}>
                 {file.name}
@@ -328,28 +305,12 @@ export function NetworkImport({
               </div>
               <select
                 aria-label={"Use " + file.name + " as"}
-                value={selectedRole(file)}
-                onChange={(e) => {
-                  if (unrealAsset(file.name) && e.target.value === "Model")
-                    setMain(file.inboxToken);
-                  setRoles({
-                    ...roles,
-                    [file.inboxToken]: e.target.value as Role,
-                  });
-                }}
+                value={role(file)}
+                onChange={(e) => choose(file, e.target.value as Role)}
               >
-                {defaultRole(file.name) === "Model" || isArchive(file.name) ? (
-                  <option value="Model">
-                    {unrealAsset(file.name) ? "Asset" : "Model"}
-                  </option>
-                ) : null}
-                {unrealPayload(file.name)
-                  ? primary &&
-                    packageMember(primary.name, file.name) && (
-                      <option>Companion</option>
-                    )
-                  : !unrealAsset(file.name) && <option>Materials</option>}
-                <option>Skip</option>
+                {options(file).map((option) => (
+                  <option key={option}>{option}</option>
+                ))}
               </select>
             </div>
           ))}
@@ -376,15 +337,4 @@ export function NetworkImport({
       </footer>
     </Dialog>
   );
-}
-function defaultRole(name: string): Role {
-  if (unrealAsset(name)) return "Model";
-  if (unrealPayload(name)) return "Companion";
-  if (isArchive(name))
-    return /(?:^|[_ .-])(exr|maps?|textures?|materials?)(?:[_ .-]|$)/i.test(
-      name,
-    )
-      ? "Materials"
-      : "Model";
-  return assetKind(name) === "3D models" ? "Model" : "Materials";
 }

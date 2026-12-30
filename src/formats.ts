@@ -1,84 +1,96 @@
-const formats: Record<string, string> = {
+// Classification, inline playback and storage are independent. New or
+// proprietary file types always have a lossless download path.
+export function extension(path: string) {
+  const dot = path.lastIndexOf(".");
+  const start = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\")) + 1;
+  return dot > start ? path.slice(dot + 1).toLowerCase() : "";
+}
+
+export const categories = {
+  "3D models":
+    "glb gltf obj fbx blend stl dae usd usda usdc usdz 3ds 3dm 3mf vrm ply vox abc x3d wrl skp lwo lws max ma mb c4d hip hipnc ztl zpr dxf step stp iges igs mesh b3d mdl md2 md3 md5mesh iqm smd vtx",
+  Animations:
+    "anim animset animation bvh md5anim vmd vpd moc moc3 cani spine skel dragonbones controller overridecontroller",
+  Images:
+    "png jpg jpeg jpe jfif webp gif avif apng bmp ico ase aseprite psd psb exr tga dds hdr tif tiff svg svgz heic heif jxl jp2 j2k jxr ktx ktx2 pvr basis astc qoi xcf kra ora ai eps clip pxo piskel spr sprite spritesheet atlas texture tex pbm pgm ppm pfm pcx icns",
+  Materials: "mtl mat material sbs sbsar spsm spp substance mtlx vrmat",
+  Audio:
+    "mp3 wav wave ogg oga opus flac m4a aac weba aif aiff aifc caf mid midi rmi wma alac ape au snd mod it xm s3m mptm spc vgm vgz sid sf2 sf3 sfz dls bank fsb bnk wem akpk rpp flp als logicx",
+  Video:
+    "mp4 m4v webm mov mkv avi mpg mpeg ogv wmv flv m2ts mts 3gp 3g2 mxf divx vob m2v",
+  Fonts: "ttf ttc otf otc woff woff2 fnt bdf eot fon pfa pfb",
+  "Unreal assets": "uasset umap",
+  "Unreal projects": "uproject",
+  "Unity packages": "unitypackage",
+  "Engine files":
+    "uexp ubulk uptnl uplugin pak utoc ucas unity prefab asset meta asmdef asmref unityproj shadergraph vfx terrainlayer cubemap spriteatlas guiskin rendertexture playables playable lighting inputactions godot tscn tres res scn pck gdextension gdnlib gdns import uid remap translation tmx tmj tsj world yyp yy yyz gamemaker gmx gmk rbxm rbxl rbxmx rbxlx love tiled-project",
+  Archives:
+    "zip rar 7z tar gz tgz bz2 tbz tbz2 xz txz zst tzst lz lz4 lzma br cab iso dmg jar war cbr cbz tarball",
+  Tools:
+    "gd gdshader gdshaderinc cs csproj sln py pyw pyc pyd shader glsl hlsl cginc cg vert frag geom comp wgsl fx fxh metal vsh fsh js jsx ts tsx mjs cjs lua luau rb rs go java kt h hpp c cpp cc cxx mm sh bash zsh ps1 bat cmd wasm dll so dylib exe msi apk plugin addon",
+  Documents:
+    "txt text md markdown rst pdf rtf csv tsv log nfo json jsonc jsonl geojson ipynb plist xml yaml yml toml ini cfg conf config url webloc html htm css doc docx odt ppt pptx xls xlsx pages pur ps license",
+} as const;
+
+export type Kind = keyof typeof categories | "Other";
+const kinds = new Map<string, Kind>();
+for (const [kind, extensions] of Object.entries(categories)) {
+  for (const ext of extensions.split(" "))
+    kinds.set(ext.toLowerCase(), kind as Kind);
+}
+export const isArchive = (name: string) => /\.(zip|rar|7z)$/i.test(name);
+export const isModelFile = (name: string) =>
+  isArchive(name) || assetKind(name) === "3D models";
+
+export function assetKind(name: string): Kind {
+  const ext = extension(name);
+  if (
+    !ext &&
+    /^(readme|licen[cs]e|copying|notice|authors|changelog)$/i.test(name)
+  )
+    return "Documents";
+  return kinds.get(ext) ?? "Other";
+}
+
+// Only browser-decodable media is served inline. In particular, scripts,
+// HTML and vector artwork never receive an executable content type.
+const media: Record<string, string> = {
   png: "image/png",
+  apng: "image/apng",
   jpg: "image/jpeg",
   jpeg: "image/jpeg",
+  jpe: "image/jpeg",
+  jfif: "image/jpeg",
   webp: "image/webp",
   gif: "image/gif",
   avif: "image/avif",
+  bmp: "image/bmp",
+  ico: "image/x-icon",
   mp3: "audio/mpeg",
   wav: "audio/wav",
+  wave: "audio/wav",
   ogg: "audio/ogg",
+  oga: "audio/ogg",
+  opus: "audio/ogg",
   flac: "audio/flac",
   m4a: "audio/mp4",
+  aac: "audio/aac",
+  weba: "audio/webm",
   mp4: "video/mp4",
+  m4v: "video/mp4",
   webm: "video/webm",
+  ogv: "video/ogg",
+  mov: "video/quicktime",
+  mkv: "video/x-matroska",
   txt: "text/plain",
   md: "text/plain",
   json: "text/plain",
 };
-export const extension = (name: string) =>
-  name.split(".").slice(1).pop()?.toLowerCase() ?? "";
-export const isArchive = (name: string) => /\.(zip|rar|7z)$/i.test(name);
 export function mediaType(name: string) {
   const ext = extension(name);
-  return Object.hasOwn(formats, ext)
-    ? formats[ext]
-    : "application/octet-stream";
+  return Object.hasOwn(media, ext) ? media[ext] : "application/octet-stream";
 }
 
-export function assetKind(name: string) {
-  const ext = extension(name);
-  if (
-    [
-      "glb",
-      "gltf",
-      "obj",
-      "fbx",
-      "blend",
-      "stl",
-      "dae",
-      "usd",
-      "usdz",
-      "3ds",
-    ].includes(ext)
-  )
-    return "3D models";
-  if (
-    [
-      "ase",
-      "aseprite",
-      "psd",
-      "exr",
-      "tga",
-      "dds",
-      "hdr",
-      "tif",
-      "tiff",
-      "svg",
-    ].includes(ext)
-  )
-    return "Images";
-  if (["mid", "midi", "aiff", "aif"].includes(ext)) return "Audio";
-  if (ext === "uasset" || ext === "umap") return "Unreal assets";
-  if (ext === "uproject") return "Unreal projects";
-  if (ext === "unitypackage") return "Unity packages";
-  if (["zip", "7z", "rar", "tar", "gz"].includes(ext)) return "Archives";
-  if (["gd", "cs", "py", "shader", "glsl", "js", "ts"].includes(ext))
-    return "Tools";
-  switch (mediaType(name).split("/")[0]) {
-    case "audio":
-      return "Audio";
-    case "video":
-      return "Video";
-    case "image":
-      return "Images";
-    case "text":
-      return "Documents";
-    default:
-      return "Other";
-  }
-}
-export type Kind = ReturnType<typeof assetKind>;
 export function canHide(kind: Kind) {
   return kind === "Images" || kind === "Video";
 }

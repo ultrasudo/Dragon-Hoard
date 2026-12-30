@@ -94,3 +94,48 @@ export function mediaType(name: string) {
 export function canHide(kind: Kind) {
   return kind === "Images" || kind === "Video";
 }
+
+// Thumbnail decoding runs in the server worker. Send a specific raster
+// decoder, including for formats such as TGA that may lack a magic number.
+// A local original never needs an inline MIME type to have a card preview.
+const rasterFormats = new Map<
+  string,
+  import("@imagemagick/magick-wasm").MagickFormat
+>([
+  ["png", "PNG"],
+  ["apng", "PNG"],
+  ["jpg", "JPEG"],
+  ["jpeg", "JPEG"],
+  ["jpe", "JPEG"],
+  ["jfif", "JPEG"],
+  ["webp", "WEBP"],
+  ["gif", "GIF"],
+  ["bmp", "BMP"],
+  ["avif", "AVIF"],
+  ["ico", "ICO"],
+  ["ase", "ASEPRITE"],
+  ["aseprite", "ASEPRITE"],
+  ["dds", "DDS"],
+  ["exr", "EXR"],
+  ["hdr", "HDR"],
+  ["tga", "TGA"],
+  ["tif", "TIFF"],
+  ["tiff", "TIFF"],
+  ["psd", "PSD"],
+  ["psb", "PSB"],
+  ["xcf", "XCF"],
+  ["heic", "HEIC"],
+  ["heif", "HEIF"],
+  ["jxl", "JXL"],
+  ["jp2", "JP2"],
+  ["j2k", "J2K"],
+  ["qoi", "QOI"],
+  ["pcx", "PCX"],
+  ["pbm", "PBM"],
+  ["ppm", "PPM"],
+  ["pgm", "PGM"],
+  ["pfm", "PFM"],
+]);
+export function rasterFormat(name: string) {
+  return rasterFormats.get(extension(name));
+}

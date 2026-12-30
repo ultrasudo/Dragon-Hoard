@@ -1,13 +1,20 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rename, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileUrl } from "../src/api";
 import { Catalog } from "../src/catalog";
-import { assetKind, categories, extension, mediaType } from "../src/formats";
+import {
+  assetKind,
+  categories,
+  extension,
+  mediaType,
+  rasterFormat,
+} from "../src/formats";
 import { createApp } from "../src/http";
+import { pageSize } from "../src/limits";
 import { Library } from "../src/library";
 import { transfer } from "../src/transfer";
 
@@ -28,6 +35,29 @@ test("classification is independent of parent dots, case, and inline media safet
     "glb",
   ]) {
     assert.equal(mediaType("file." + ext), "application/octet-stream");
+    assert.equal(rasterFormat("file." + ext), undefined);
+  }
+});
+
+test("raster previews include native and artist formats while leaving originals downloadable", () => {
+  for (const ext of categories.Images.split(" ")) {
+    if (mediaType("asset." + ext).startsWith("image/"))
+      assert.ok(rasterFormat("asset." + ext), ext);
+  }
+  for (const ext of [
+    "tif",
+    "tga",
+    "aseprite",
+    "dds",
+    "psd",
+    "psb",
+    "exr",
+    "hdr",
+    "xcf",
+    "qoi",
+  ]) {
+    assert.ok(rasterFormat("asset." + ext.toUpperCase()), ext);
+    assert.equal(mediaType("asset." + ext), "application/octet-stream");
   }
 });
 
@@ -58,7 +88,7 @@ test("every registered extension and arbitrary originals survive a NAS disconnec
     "x-hoard-library": library.id,
   };
   await catalog.gallery(library, new URLSearchParams());
-  const samples = new Map<string, Buffer>();
+  const samples = new Map<string, Buffer<ArrayBuffer>>();
   for (const [kind, extensions] of Object.entries(categories)) {
     for (const ext of extensions.split(" ")) {
       const name = "Fixture " + samples.size + "." + ext.toUpperCase();
@@ -68,7 +98,6 @@ test("every registered extension and arbitrary originals survive a NAS disconnec
         Buffer.from(name),
       ]);
       samples.set(name, data);
-      await writeFile(join(root, name), data);
     }
   }
   for (const [name, data] of [
@@ -78,19 +107,33 @@ test("every registered extension and arbitrary originals survive a NAS disconnec
     ["Manual.html", Buffer.from("<script>throw 1</script>")],
     ["asset.version4.新", Buffer.from("custom")],
     ["No extension", Buffer.from("opaque")],
-  ] as const) {
+  ] as const)
+    samples.set(name, data);
+  for (const [name, data] of samples) {
     const response = await fetch(
       base + "/api/import?" + new URLSearchParams({ name }),
       { method: "POST", headers, body: data },
     );
     assert.equal(response.status, 201, name);
-    samples.set(name, data);
+    assert.equal((await response.json()).path, name);
   }
   const gallery = await catalog.gallery(
     library,
     new URLSearchParams("refresh=1"),
   );
   assert.equal(gallery.total, samples.size);
+  const found = new Set<string>();
+  for (let offset = 0; offset < samples.size; offset += pageSize) {
+    const page = await catalog.gallery(
+      library,
+      new URLSearchParams({ offset: String(offset) }),
+    );
+    for (const item of page.assets) {
+      assert.equal(item.kind, assetKind(item.name), item.path);
+      found.add(item.path);
+    }
+  }
+  assert.deepEqual(found, new Set(samples.keys()));
   assert.equal(
     await transfer(
       catalog,

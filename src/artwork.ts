@@ -1,6 +1,6 @@
 import type { Asset } from "./catalog";
 import type { Pack } from "./packs";
-import { mediaType } from "./formats";
+import { mediaType, rasterFormat } from "./formats";
 
 export const videoTypes = ["video/mp4", "video/webm"];
 export const previewTypes = [
@@ -53,6 +53,5 @@ export function assetArt(asset: Asset, pack?: Pack) {
       asset.unity.cover
     );
   if (asset.kind === "Audio" && pack) return packArt(pack);
-  if (mediaType(asset.name).startsWith("image/"))
-    return thumbnailUrl(asset.path);
+  if (rasterFormat(asset.name)) return thumbnailUrl(asset.path);
 }

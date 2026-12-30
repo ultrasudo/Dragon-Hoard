@@ -1,14 +1,18 @@
 import type { PreviewBytes } from "./artwork";
 import { Worker } from "node:worker_threads";
 import { stat } from "node:fs/promises";
-import { mediaType } from "./formats";
+import { rasterFormat } from "./formats";
+import { inlineLimit } from "./limits";
+import type { MagickFormat } from "@imagemagick/magick-wasm";
 
 // Serialize image decodes away from the desktop event loop.
 let worker: Worker | undefined;
 let queue: Promise<unknown> = Promise.resolve();
 const cache = new Map<string, Uint8Array>();
 
-function render(source: string | Uint8Array) {
+export type ThumbnailSource =
+  { file: string; format: MagickFormat } | Uint8Array;
+function render(source: ThumbnailSource) {
   const thread = (worker ??= new Worker(
     new URL(
       import.meta.url.endsWith(".ts")
@@ -62,12 +66,13 @@ export function thumbnail(file: string, signal: AbortSignal) {
   return enqueue(async () => {
     signal.throwIfAborted();
     const { size, mtimeMs } = await stat(file);
-    if (!mediaType(file).startsWith("image/") || size > 64 * 1024 * 1024)
-      throw new Error();
+    const format = rasterFormat(file);
+    if (!format || !size || size > inlineLimit)
+      throw new Error("Unsupported thumbnail");
     const key = JSON.stringify([file, mtimeMs, size]);
     const cached = cache.get(key);
     if (cached) return cached;
-    const { thumb: bytes } = await render(file);
+    const { thumb: bytes } = await render({ file, format });
     if (cache.size >= 128) cache.delete(cache.keys().next().value!);
     cache.set(key, bytes);
     return bytes;

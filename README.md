@@ -106,7 +106,7 @@ Source archives stay intact. To unpack a model, select its format and choose **E
 
 - Browse **All assets**, filter by type, or search across names, alternate filenames, relative paths, tags, publishers, creators, sources and licenses. Combine a type and a tag to narrow the gallery. Results are paginated in groups of 60.
 - Open an asset and type a tag in the inspector. Press Enter or + to save. Remove a tag with its × button. Tags are case-insensitive and support spaces.
-- Image cards load reduced WebP previews on demand. Supply an optional cover by placing `Knight.preview.png` next to `Knight.blend` and `Knight.fbx`. Both cards use that cover. JPEG and WebP covers also work. An unmatched cover stays visible as a regular image.
+- Image cards load reduced WebP previews on demand. The worker also tries the first frame or composite of Aseprite, PSD, PSB, XCF, TIFF, TGA, DDS, EXR, HDR, HEIF, QOI and other supported raster originals up to 64 MiB and 67,108,864 pixels. Layer editing and high dynamic range display still require the source application. Supply an optional cover by placing `Knight.preview.png` next to `Knight.blend` and `Knight.fbx`. Both cards use that cover. JPEG and WebP covers also work. An unmatched cover stays visible as a regular image.
 - Play supported audio from its card. Select a card for the full preview or a download. Unsupported assets show a type icon.
 
 **Import asset** and the library scan preserve ordinary files regardless of extension. Unknown types appear under **Other**. Search by filename or extension, attach credits and previews, and use **Save a copy** or **Download** for the original. The same file can be kept offline.

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Copy, ExternalLink } from "lucide-react";
 import { bytes } from "./api";
 import { sourceLink, sourceLimit } from "./assetDetails";
@@ -28,6 +28,57 @@ export function NetworkImport({
   const [failed, setFailed] = useState("");
   const [message, setMessage] = useState("");
   const [copied, setCopied] = useState(false);
+  const [links, setLinks] = useState("");
+  const [progress, setProgress] = useState("");
+  const [problem, setProblem] = useState("");
+  const downloading = useRef(false);
+  function stop() {
+    if (downloading.current) window.desktop?.stopDownload();
+    downloading.current = false;
+  }
+  useEffect(() => stop, []);
+  const queue = [
+    ...new Set(
+      links
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter(Boolean),
+    ),
+  ];
+  async function download() {
+    if (!window.desktop || downloading.current) return;
+    if (queue.some((item) => !sourceLink(item)))
+      return setProblem("Enter one direct HTTP or HTTPS link per line.");
+    downloading.current = true;
+    setProblem("");
+    const remaining = [];
+    try {
+      for (const [i, item] of queue.entries()) {
+        if (!downloading.current) {
+          remaining.push(...queue.slice(i));
+          break;
+        }
+        setProgress(
+          "Downloading " +
+            (i + 1) +
+            " of " +
+            queue.length +
+            " to the network drive…",
+        );
+        const error = await window.desktop.downloadModel(library, item);
+        if (error) {
+          remaining.push(item);
+          setProblem(error);
+        }
+      }
+      setLinks(remaining.join("\n"));
+    } catch {
+      setProblem("Could not finish the downloads. Check the network drive.");
+    } finally {
+      downloading.current = false;
+      setProgress("");
+    }
+  }
   const [main, setMain] = useState("");
   const [roles, setRoles] = useState<Record<string, Role>>({});
   const link = sourceLink(url.trim());
@@ -103,7 +154,7 @@ export function NetworkImport({
     });
   }
   return (
-    <Dialog title="Import from link" busy={false} close={close}>
+    <Dialog title="Import from link" busy={!!progress} close={close}>
       <div className="import-content inbox">
         <label className="field">
           Fab or store link
@@ -147,6 +198,32 @@ export function NetworkImport({
           <ExternalLink /> Open in default browser
         </button>
         {message && <p>{message}</p>}
+        <details className="direct-downloads">
+          <summary>Download direct file links to the NAS</summary>
+          <p>
+            Paste links that open files without a browser login. Dragon Hoard
+            saves them directly in the network folder.
+          </p>
+          <textarea
+            rows={3}
+            disabled={!!progress}
+            aria-label="Direct file links"
+            value={links}
+            placeholder="One file URL per line"
+            onChange={(event) => setLinks(event.target.value)}
+            spellCheck={false}
+          />
+          <button
+            className="import-pick"
+            disabled={!!progress || !listing || !!failed || !queue.length}
+            onClick={download}
+          >
+            Download {queue.length || ""}{" "}
+            {queue.length === 1 ? "file" : "files"} to NAS
+          </button>
+        </details>
+        {progress && <p role="status">{progress}</p>}
+        {problem && <p role="alert">{problem}</p>}
         {failed ? (
           <p role="alert">{failed}</p>
         ) : (
@@ -196,13 +273,17 @@ export function NetworkImport({
         {!!listing?.pending && <small>Checking for completed downloads…</small>}
       </div>
       <footer>
-        <button className="cancel" onClick={close}>
-          Cancel
+        <button className="cancel" onClick={progress ? stop : close}>
+          {progress ? "Stop downloads" : "Cancel"}
         </button>
         <button
           className="primary"
           disabled={
-            !primary || !!failed || !!listing?.pending || (!!url && !link)
+            !!progress ||
+            !primary ||
+            !!failed ||
+            !!listing?.pending ||
+            (!!url && !link)
           }
           onClick={proceed}
         >

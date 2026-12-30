@@ -22,12 +22,23 @@ Choose **Open library** once. Dragon Hoard remembers the last directory you pick
 
 **Open library** continues to open a local folder. For a fixed network library at launch, set `HOARD_NETWORK_ROOT` to its absolute, canonical mount path. This setting takes precedence over `HOARD_ROOT`. Catalog and cache data are local to each desktop.
 
+### Import a Fab or store download to the NAS
+
+Open a network drive in the desktop app and choose **From link**. The app creates a folder named `.dragon-hoard-downloads` on that drive and watches it while the dialog is open. Use one of these paths.
+
+- **Store listing** — Paste the listing URL, copy the network folder path and click **Open in default browser**. Sign in, accept the store terms if required and choose the files you want. Set your browser to ask where to save downloads and paste the folder path, or set that folder as its download location. Verify the browser actually saves to the share. Dragon Hoard cannot override the browser's settings or select protected downloads on a listing.
+- **Direct file URLs** — Expand **Download direct file links to the NAS**, paste one URL per line and click the download button. Dragon Hoard streams each file to the network drive without using a local downloads folder. This works for links that return model files, ZIPs or materials without browser sign-in. Use the browser for links requiring your session. Failed links stay in the box for retry. Store the listing URL in **Source** instead of temporary signed download URLs.
+
+Wait for your downloads to finish. All supported files in this folder are candidates, including files left from an earlier import. Choose the main model, check **Model** and **Materials** assignments and select **Skip** for unrelated files. **Review import** opens the ordinary import dialog with the chosen files. Confirm the formats and qualities, add a license or previews, then select **Move to library**. Original downloads are removed from the inbox only after the new asset folder has been published. Skipped files stay in the inbox. Allow space on the share for temporary copies while importing.
+
+The asset files stay on the NAS until you request offline copies. The desktop still maintains its local catalog and thumbnail cache. Choose **File format**, **Model quality** and **Material quality** in the inspector, then use **Keep selection offline** for that combination, or **Keep all versions offline** for the entire asset.
+
 ### Keep network assets on this computer
 
 - Open an asset and click **Make available offline**. Dragon Hoard copies the original file to your desktop storage, preserving its relative path. Use **Show in folder** to find it. **Local only** filters the gallery to downloaded assets.
 - Choose **Keep pack offline** for a pack or **Settings → Keep entire library offline** to copy all indexed assets, including preview-only files. Check free space before starting a large copy. Click **Stop transfer** to stop after keeping completed files.
 - The desktop app uses the local copy when available. **Update local copy** refreshes one file. **Settings → Sync local copies** checks existing copies against NAS file sizes and modification times. To include newly added files, rescan and copy the pack or library again.
-- **Free up space** removes the selected local copy after checking the NAS original is accessible and the local file still matches its saved checksum. Dragon Hoard also checks the checksum before replacing a local file. If you edit a downloaded file, move your work to a separate project folder before replacing it.
+- **Free up space** removes all local copies for the selected asset after checking the NAS original is accessible and the local file still matches its saved checksum. Dragon Hoard also checks the checksum before replacing a local file. If you edit a downloaded file, move your work to a separate project folder before replacing it.
 
 Sync runs on demand from the drive to this computer. Edits to offline copies stay local. Removed or renamed originals leave the previous copies on disk, accessible via **Settings → Open offline folder**. Each network library has its own folder under `Network/<library ID>/files` in Electron's user data directory. Transfers copy the selected asset files. Related textures and dependencies need to be selected separately or included in the same pack. JSON metadata, saved previews and the offline index stay in the desktop catalog or cache.
 

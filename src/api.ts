@@ -15,6 +15,8 @@ declare global {
       layout: () => Promise<Layout>;
       saveLayout: (value: Layout) => Promise<void>;
       choose: (network?: boolean) => Promise<boolean>;
+      downloadModel: (id: string, url: string) => Promise<string>;
+      stopDownload: () => void;
       openSource: (url: string) => Promise<void>;
     };
   }

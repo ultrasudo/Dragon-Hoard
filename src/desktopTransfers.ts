@@ -1,3 +1,4 @@
+import { directDownload, DownloadError } from "./directDownload";
 import { lstat } from "node:fs/promises";
 import { ipcMain, shell, type BrowserWindow } from "electron";
 import type { Catalog } from "./catalog";
@@ -41,6 +42,40 @@ export function desktopTransfers(
     if (event.senderFrame === win.webContents.mainFrame) active?.abort();
   });
   win.on("closed", () => active?.abort());
+
+  let downloading: AbortController | undefined;
+  ipcMain.handle("download-model", async (event, id: unknown, url: unknown) => {
+    const library = current();
+    if (
+      event.senderFrame !== win.webContents.mainFrame ||
+      !library?.drive ||
+      library.id !== id ||
+      typeof url !== "string" ||
+      downloading
+    )
+      return "Download unavailable.";
+    const controller = new AbortController();
+    downloading = controller;
+    try {
+      if (!(await library.drive.check()))
+        return "Reconnect the network drive first.";
+      const inbox = library.drive.inbox;
+      await inbox.checkFolder();
+      await directDownload(inbox.folder, url, controller.signal);
+      return "";
+    } catch (error) {
+      if (controller.signal.aborted) return "Download stopped.";
+      return error instanceof DownloadError
+        ? error.message
+        : "Download failed. Check the link and the network drive.";
+    } finally {
+      downloading = undefined;
+    }
+  });
+  ipcMain.on("stop-download", (event) => {
+    if (event.senderFrame === win.webContents.mainFrame) downloading?.abort();
+  });
+  win.on("closed", () => downloading?.abort());
 
   ipcMain.handle("reveal-copy", async (event, id: unknown, path: unknown) => {
     const library = current();

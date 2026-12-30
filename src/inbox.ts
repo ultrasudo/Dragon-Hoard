@@ -11,7 +11,7 @@ interface Candidate extends InboxFile {
   since: number;
 }
 
-function supported(name: string) {
+export function supportedDownload(name: string) {
   return (
     validLibraryName(name) &&
     (assetKind(name) === "3D models" ||
@@ -43,7 +43,7 @@ export class NetworkInbox {
     this.folder = join(directory, ".dragon-hoard-downloads");
   }
 
-  private async checkFolder() {
+  async checkFolder() {
     if (!(await lstat(this.folder)).isDirectory())
       throw new Error("Invalid inbox");
   }
@@ -67,7 +67,7 @@ export class NetworkInbox {
     const files: InboxFile[] = [];
     let pending = 0;
     for (const name of names) {
-      if (!supported(name)) continue;
+      if (!supportedDownload(name)) continue;
       const info = await this.inspect(name).catch(() => undefined);
       if (!info || names.has(name + ".part") || names.has(name + ".crdownload"))
         continue;

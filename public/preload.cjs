@@ -1,5 +1,7 @@
 const { contextBridge, ipcRenderer } = require("electron");
 contextBridge.exposeInMainWorld("desktop", {
+  downloadModel: (id, url) => ipcRenderer.invoke("download-model", id, url),
+  stopDownload: () => ipcRenderer.send("stop-download"),
   openSource: (url) => ipcRenderer.invoke("open-source", url),
   transfer: async (id, action, report) => {
     const listener = (_event, value) => report(value);

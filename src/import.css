@@ -395,3 +395,27 @@ dialog[open]:has(> .import-content) {
   border-radius: 6px;
   padding: 6px;
 }
+.direct-downloads {
+  font-size: 13px;
+  margin-bottom: 12px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.direct-downloads summary {
+  cursor: pointer;
+  color: var(--accent);
+}
+.direct-downloads p {
+  margin: 10px 0;
+}
+.direct-downloads textarea {
+  font: inherit;
+  color: inherit;
+  width: 100%;
+  padding: 8px;
+  background: #131517;
+  border: 1px solid #41444b;
+  border-radius: 6px;
+  resize: vertical;
+}

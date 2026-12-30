@@ -279,3 +279,59 @@ test("a rescan preserves previously cached thumbnails for offline access", async
   );
   assert.deepEqual(Buffer.from(thumbnail), bytes);
 });
+
+test("a shared cover follows offline assets until its final owner is freed", async (t) => {
+  const { root, library, catalog, gallery } = await fixture(t);
+  const cover = "Scene/Rock.preview.png";
+  await writeFile(join(root, cover), "artist-supplied cover");
+  await writeFile(join(root, "Scene/Rock.fbx"), "alternate");
+  const run = (kind: "asset" | "free", path: string) =>
+    transfer(
+      catalog,
+      library,
+      { kind, path },
+      new AbortController().signal,
+      () => {},
+    );
+  await gallery();
+  assert.equal(await run("asset", "Scene/Rock.obj"), 2);
+  assert.ok(library.drive!.copies.paths().has(cover));
+  assert.equal((await gallery("view=local")).total, 1);
+  await run("asset", "Scene/Rock.fbx");
+  assert.equal(await run("free", "Scene/Rock.obj"), 1);
+  assert.ok(library.drive!.copies.paths().has(cover));
+  assert.equal(await run("free", "Scene/Rock.fbx"), 2);
+  assert.equal(library.drive!.copies.paths().size, 0);
+  assert.equal(
+    await readFile(join(root, cover), "utf8"),
+    "artist-supplied cover",
+  );
+});
+
+test("interrupted Unreal copies report missing members and remain repairable", async (t) => {
+  const { root, library, catalog, gallery } = await fixture(t);
+  const path = "Scene/Chair.uasset",
+    payload = "Scene/Chair.uexp";
+  await writeFile(join(root, path), "package");
+  await writeFile(join(root, payload), "payload");
+  await gallery();
+  const signal = new AbortController().signal;
+  const copies = library.drive!.copies;
+  await copies.keep(path, join(root, path), signal, () => {});
+  const local = async () => (await gallery("view=local")).assets[0];
+  assert.deepEqual((await local()).partialCopy, {
+    count: 1,
+    total: 2,
+    first: path,
+    missingUnreal: true,
+  });
+  await transfer(catalog, library, { kind: "asset", path }, signal, () => {});
+  assert.equal((await local()).partialCopy, undefined);
+  await copies.free(path, signal);
+  assert.equal((await local()).partialCopy?.first, payload);
+  assert.equal(
+    await transfer(catalog, library, { kind: "free", path }, signal, () => {}),
+    1,
+  );
+  assert.equal((await gallery("view=local")).total, 0);
+});

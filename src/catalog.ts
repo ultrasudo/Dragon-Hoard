@@ -1,3 +1,4 @@
+import { partialCopy } from "./offlineGroup";
 import { ArchiveStore } from "./archives/store";
 import type { ArchiveSummary } from "./archives/reader";
 import { groupUnreal, unrealSummary } from "./unreal";
@@ -24,6 +25,7 @@ export type Asset = Entry & {
   alreadyAdded?: boolean;
   local?: boolean;
   localFiles?: string[];
+  partialCopy?: ReturnType<typeof partialCopy>;
   archive?: ArchiveSummary;
   unity?: UnitySummary;
   unreal?: ReturnType<typeof unrealSummary>;
@@ -178,36 +180,43 @@ export class Catalog {
         : undefined;
     const assets = rows.map<Asset>(
       ({
-        entry: { unrealFiles, ...entry },
+        entry: original,
         archive,
         kind,
         previewOnly,
         tags,
         packId,
         local,
-      }) => ({
-        ...entry,
-        archive,
-        unreal: unrealFiles && unrealSummary(unrealFiles),
-        unity:
-          kind === "Unity packages"
-            ? this.unity.summary(library.id, entry.path)
-            : undefined,
-        kind,
-        previewOnly,
-        tags,
-        packId,
-        alreadyAdded: used?.has(entry.path),
-        local,
-        localFiles:
-          index.copies && entry.files?.model
-            ? [entry.path, ...companions(entry.files)].filter((path) =>
-                index.copies!.has(path),
-              )
-            : undefined,
-        details: this.metadata.get(library.id, entry.path),
-        previews: this.previews.ids(library.id, { path: entry.path }),
-      }),
+      }) => {
+        const { unrealFiles, ...entry } = original;
+        return {
+          ...entry,
+          archive,
+          unreal: unrealFiles && unrealSummary(unrealFiles),
+          unity:
+            kind === "Unity packages"
+              ? this.unity.summary(library.id, entry.path)
+              : undefined,
+          kind,
+          previewOnly,
+          tags,
+          packId,
+          alreadyAdded: used?.has(entry.path),
+          local,
+          partialCopy:
+            local && index.copies
+              ? partialCopy(original, index.copies)
+              : undefined,
+          localFiles:
+            index.copies && entry.files
+              ? [entry.path, ...companions(entry.files)].filter((path) =>
+                  index.copies!.has(path),
+                )
+              : undefined,
+          details: this.metadata.get(library.id, entry.path),
+          previews: this.previews.ids(library.id, { path: entry.path }),
+        };
+      },
     );
     return {
       ...page,

@@ -35,6 +35,9 @@
   border-radius: 5px;
   display: flex;
 }
+.art .local-badge.partial {
+  color: var(--accent);
+}
 .art .local-badge svg {
   width: 15px;
   height: 15px;

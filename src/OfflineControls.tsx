@@ -193,8 +193,11 @@ export function OfflineAsset({
       {asset.local && (
         <strong>
           <HardDrive />
-          {asset.localFiles
-            ? "Local files · " + asset.localFiles.length
+          {asset.partialCopy
+            ? asset.partialCopy.count +
+              " of " +
+              asset.partialCopy.total +
+              " files offline"
             : "Available offline"}
         </strong>
       )}
@@ -217,7 +220,7 @@ export function OfflineAsset({
             path={
               asset.localFiles?.includes(variant)
                 ? variant
-                : (asset.localFiles?.[0] ?? asset.path)
+                : (asset.partialCopy?.first ?? asset.path)
             }
           />
           <button

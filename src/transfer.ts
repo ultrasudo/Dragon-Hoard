@@ -1,5 +1,5 @@
 import { materialsFor } from "./modelFiles";
-import { companions } from "./assetFiles";
+import { groupPaths, hasLocalFiles, ownedPaths } from "./offlineGroup";
 import type { Catalog } from "./catalog";
 import type { Entry, Library } from "./library";
 import { CopyError } from "./offlineFiles";
@@ -18,25 +18,25 @@ export interface Progress {
   total: number;
 }
 
-function withMetadata(entries: Entry[]) {
-  const paths = new Set<string>();
-  for (const entry of entries) {
-    paths.add(entry.path);
-    if (entry.files)
-      for (const file of companions(entry.files)) paths.add(file);
-    for (const path of entry.unrealFiles ?? []) paths.add(path);
-    for (const path of entry.unityMetadata ?? []) paths.add(path);
-  }
-  return [...paths];
-}
-
-function releasePaths(entry: Entry, copies: Set<string>) {
-  const paths = copies.delete(entry.path) ? [entry.path] : [];
-  if (entry.files)
-    for (const file of companions(entry.files))
-      if (copies.delete(file)) paths.push(file);
-  for (const path of entry.unrealFiles ?? [])
+function releasePaths(entry: Entry, entries: Entry[], copies: Set<string>) {
+  const paths = [];
+  for (const path of ownedPaths(entry)) {
     if (copies.delete(path)) paths.push(path);
+  }
+  const cover = entry.cover;
+  if (
+    cover &&
+    copies.has(cover) &&
+    !entries.some(
+      (other) =>
+        other !== entry &&
+        other.cover === cover &&
+        hasLocalFiles(other, copies),
+    )
+  ) {
+    paths.push(cover);
+    copies.delete(cover);
+  }
   // Walk from the file back up the tree. Keep each folder GUID while
   // another downloaded asset still uses the folder.
   for (const meta of (entry.unityMetadata ?? []).toReversed()) {
@@ -69,10 +69,9 @@ export async function transfer(
       const entry = entries.find((entry) => entry.path === action.path);
       if (!entry) throw new CopyError("Unknown asset.");
       paths =
-        action.kind === "free" &&
-        (entry.unityMetadata || entry.unrealFiles || entry.files)
-          ? releasePaths(entry, drive.copies.paths())
-          : withMetadata([entry]);
+        action.kind === "free"
+          ? releasePaths(entry, entries, drive.copies.paths())
+          : groupPaths([entry]);
       break;
     }
     case "variant": {
@@ -96,19 +95,22 @@ export async function transfer(
       if (entry.path === action.variant && entry.unrealFiles)
         paths.push(...entry.unrealFiles);
       if (files.licenseFile) paths.push(files.licenseFile);
+      if (entry.cover && !paths.includes(entry.cover)) paths.push(entry.cover);
+      if (entry.path === action.variant && entry.unityMetadata)
+        paths.push(...entry.unityMetadata);
       break;
     }
     case "sync":
       paths = [...drive.copies.paths()];
       break;
     case "all":
-      paths = withMetadata(entries);
+      paths = groupPaths(entries);
       break;
     case "pack": {
       if (!action.pack || !catalog.packs.has(library.id, action.pack))
         throw new CopyError("Unknown pack.");
       const index = catalog.packs.index(library.id);
-      paths = withMetadata(
+      paths = groupPaths(
         entries.filter((entry) => index.include(entry)?.id === action.pack),
       );
       break;

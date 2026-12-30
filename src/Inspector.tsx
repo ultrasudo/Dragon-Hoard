@@ -227,7 +227,12 @@ export function Inspector({
         path === entry.path &&
         (entry.kind === "Unreal projects" ||
           entry.kind === "Unreal assets") && (
-          <UnrealDetails entry={entry} size={size} library={library} />
+          <UnrealDetails
+            entry={entry}
+            size={size}
+            library={library}
+            offline={offline}
+          />
         )
       )}
       {entry.files?.model &&

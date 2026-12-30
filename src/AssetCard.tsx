@@ -80,7 +80,14 @@ export function AssetCard({
             <Icon />
           )}
           {!selecting && asset.local && (
-            <div className="local-badge" title="Available offline">
+            <div
+              className={
+                asset.partialCopy ? "local-badge partial" : "local-badge"
+              }
+              title={
+                asset.partialCopy ? "Some files offline" : "Available offline"
+              }
+            >
               <HardDrive />
             </div>
           )}

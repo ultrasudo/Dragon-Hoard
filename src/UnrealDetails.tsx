@@ -8,10 +8,12 @@ export function UnrealDetails({
   entry,
   size,
   library,
+  offline,
 }: {
   entry: Asset;
   size?: number;
   library: string;
+  offline: boolean;
 }) {
   const project = unrealProject(entry.name);
   const [engine, setEngine] = useState("");
@@ -46,17 +48,24 @@ export function UnrealDetails({
             files.maps +
             (files.maps === 1 ? " map" : " maps")}
       </p>
-      {files && size !== undefined && size >= 0 && (
-        <a
-          className="asset-license"
-          href={
-            "/api/unreal?" + new URLSearchParams({ library, asset: entry.path })
-          }
-          download
-        >
-          <Download />{" "}
-          {project ? "Download project (ZIP)" : "Asset + companions (ZIP)"}
-        </a>
+      {files && offline && entry.partialCopy?.missingUnreal ? (
+        <p>Reconnect to download the complete Unreal package.</p>
+      ) : (
+        files &&
+        size !== undefined &&
+        size >= 0 && (
+          <a
+            className="asset-license"
+            href={
+              "/api/unreal?" +
+              new URLSearchParams({ library, asset: entry.path })
+            }
+            download
+          >
+            <Download />{" "}
+            {project ? "Download project (ZIP)" : "Asset + companions (ZIP)"}
+          </a>
+        )
       )}
       {project && !files && (
         <p>

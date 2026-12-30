@@ -1,3 +1,4 @@
+import { hasLocalFiles } from "./offlineGroup";
 import type { ArchiveSummary } from "./archives/reader";
 import { previewTypes } from "./artwork";
 import { assetKind, canHide, mediaType, type Kind } from "./formats";
@@ -153,11 +154,7 @@ export class GalleryIndex {
       };
       const artwork =
         canHide(kind) && previewTypes.includes(mediaType(entry.name));
-      const local =
-        !!copies &&
-        (copies.has(entry.path) ||
-          (!!entry.files?.model &&
-            entry.files.formats.some((path) => copies.has(path))));
+      const local = !!copies && hasLocalFiles(entry, copies);
       if (copies) row.local = local;
       const document = entry.files?.licenseFile;
       if (document)

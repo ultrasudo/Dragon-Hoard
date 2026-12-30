@@ -136,6 +136,16 @@ Click **Create pack** to open it. Choose a pack in the sidebar to filter its con
 
 Packs group files in the open library without moving them. To add a downloaded ZIP, extract it into the library first, refresh and link the extracted folder. ZIP files appear under **Archives**.
 
+## Import Unreal Engine assets and projects
+
+- **Loose asset or map** — Choose **Import asset**, select a `.uasset` or `.umap` and use **Add companions** for matching `.uexp`, `.ubulk` or `.uptnl` files. The files stay side by side under their original names. **From link** also recognizes matching payloads for the selected main file. Import one loose package at a time.
+- **Project folder** — Choose **Unreal project** and pick a folder containing one `.uproject`. Dragon Hoard copies the descriptor and supported subfolders into one asset folder. Review the file count and skipped files before importing. You can attach credits, a license and previews as usual. If the project is already on the NAS, keep it in its own folder and choose **Rescan**.
+- **Project ZIP** — Choose **Import asset** or **From link** and set the ZIP format to **Unreal project**. The archive stays intact. To index the project contents, extract it first and import the folder instead. Use **Unreal** for individual model ZIPs intended for Unreal.
+
+Choose **Unreal assets** or **Unreal projects** in the library. Search for a mesh or map by filename to find its project. The inspector reads the engine association from the descriptor when available and shows asset and map counts. **Download project (ZIP)** and **Make available offline** preserve the project tree. A loose package with companions has an **Asset + companions (ZIP)** option. Use Unreal Editor to open the project. A loose package may require other assets at their original content paths. Dragon Hoard does not render Unreal binaries or resolve their internal references.
+
+Project imports keep `Content`, `Config`, `Source`, `Build`, `Binaries`, `Plugins`, `Platforms`, `Resources`, `Shaders`, `Extras`, `Documentation`, `Localization`, `Restricted` and `ThirdParty`. A matching project PNG such as `Forest.png` beside `Forest.uproject` supplies the cover. Hidden folders, build caches (`Saved`, `Intermediate`, `DerivedDataCache`) and unrelated root files are excluded. Use an intact ZIP if you need custom folders outside these locations.
+
 ## Browse Unity packages
 
 Import a `.unitypackage` as a single asset or put it in your library and refresh. Choose **Unity packages** and select a package to index it. **Browse package** lets you search the original Unity paths and open included PNG previews. You can do this without installing Unity.

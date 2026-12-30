@@ -8,6 +8,7 @@ export function Picker({
   multiple,
   directory,
   accept,
+  toolbarLabel,
 }: {
   children: React.ReactNode;
   title: string;
@@ -16,6 +17,7 @@ export function Picker({
   multiple?: boolean;
   directory?: boolean;
   accept?: string;
+  toolbarLabel?: string;
 }) {
   const ref = useRef<HTMLInputElement>(null);
   return (
@@ -34,9 +36,14 @@ export function Picker({
           event.target.value = "";
         }}
       />
-      <button className="import-pick" onClick={() => ref.current?.click()}>
+      <button
+        className={toolbarLabel ? "new-pack import-button" : "import-pick"}
+        aria-label={toolbarLabel}
+        title={toolbarLabel}
+        onClick={() => ref.current?.click()}
+      >
         {children}
-        {title}
+        {toolbarLabel ? <span>{title}</span> : title}
       </button>
     </>
   );

@@ -162,7 +162,10 @@ export function VariantFields({
         ))}
       </div>
       {!model.upload && (
-        <small>Choose the 3D format inside a ZIP to attach materials.</small>
+        <small>
+          Choose the ZIP’s format, including Unreal project for a full project
+          archive.
+        </small>
       )}
     </div>
   );

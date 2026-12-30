@@ -1,3 +1,4 @@
+import { selectProject } from "../src/unrealImport";
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import {
@@ -843,4 +844,169 @@ test("loose Unreal assets and maps own only matching payloads", async (t) => {
       ["Street.umap", 2],
     ],
   );
+});
+
+test("folder imports retain Unreal paths, portable credits and only supported project content", async (t) => {
+  const { send, gallery, root, library, tmp } = await setup(t);
+  function from(path: string) {
+    const file = new File([path], path.split("/").pop()!);
+    Object.defineProperty(file, "webkitRelativePath", { value: path });
+    return file;
+  }
+  const project = from("Export/Forest/Forest.uproject");
+  const files = [
+    project,
+    from("Export/Forest/Content/Props/Tree.uasset"),
+    from("Export/Forest/Content/Scenes/Test.umap"),
+    from("Export/Forest/Config/DefaultGame.ini"),
+    from("Export/Forest/Forest.png"),
+    from("Export/Forest/Content/Saved/First.uasset"),
+    from("Export/Forest/Plugins/Foliage/Content/Tree.uasset"),
+    from("Export/Forest/Saved/Screenshots/cache.png"),
+    from("Export/Forest/Plugins/Foliage/Intermediate/test.cpp"),
+    from("Export/Forest/.git/config"),
+    from("Export/external.txt"),
+  ];
+  const { primary, members, skipped } = selectProject(files);
+  assert.equal(skipped, 4);
+  assert.equal(primary, project);
+  assert.throws(() => selectProject([...files, from("Export/Other.uproject")]));
+  assert.throws(() => selectProject([files[1]]));
+  const upload = importBody(
+    credits,
+    primary,
+    [],
+    [image],
+    terms,
+    undefined,
+    members,
+  );
+  const response = await send(upload, primary.name);
+  assert.equal(response.status, 201, response.ok ? "" : await response.text());
+  assert.equal((await send(upload, primary.name)).status, 409);
+  const first = await gallery();
+  assert.equal(first.total, 1);
+  assert.equal(first.assets[0].previews.length, 1);
+  assert.equal(first.assets[0].files?.licenseFile, "Forest/License/Terms.txt");
+  assert.equal(first.assets[0].details.creator, credits.creator);
+  assert.equal(first.assets[0].cover, "Forest/Forest.png");
+  assert.deepEqual(first.assets[0].unreal, { files: 7, assets: 3, maps: 1 });
+  assert.equal(library.drive!.copies.paths().size, 0);
+  for (const { path } of members)
+    assert.equal(
+      await readFile(join(root, "Forest", path), "utf8"),
+      "Export/Forest/" + path,
+    );
+  const fresh = new Catalog(join(tmp, "fresh.sqlite"));
+  t.after(() => fresh.close());
+  const restored = await fresh.gallery(
+    await Library.open(root),
+    new URLSearchParams(),
+  );
+  assert.equal(restored.total, 1);
+  assert.deepEqual(restored.assets[0].unreal, first.assets[0].unreal);
+  assert.equal(restored.assets[0].details.source, credits.source);
+});
+
+test("Unreal uploads reject traversal, unrelated payloads and path collisions without publishing partial projects", async (t) => {
+  const { send, root } = await setup(t);
+  const upload = (name: string, paths: string[]) =>
+    send(
+      importBody(
+        credits,
+        new File(["data"], name),
+        [],
+        [],
+        undefined,
+        undefined,
+        paths.map((path) => ({ path, file: primary })),
+      ),
+      name,
+    );
+  for (const paths of [
+    ["Content/../../escape"],
+    ["Content/bad\\name"],
+    ["Content/.git/config"],
+    ["Content/CON.uasset"],
+    ["Content/child.uproject"],
+    ["Config/File.ini", "config/FILE.ini"],
+    ["Content/Art", "Content/Art/file"],
+    ["Content/Art/file", "Content/Art"],
+    ["License/x.txt"],
+  ])
+    assert.equal(
+      (await upload("Forest.uproject", paths)).status,
+      400,
+      paths.join(", "),
+    );
+  assert.equal((await upload("Tree.uasset", ["Other.uexp"])).status, 400);
+  assert.deepEqual(await readdir(root), []);
+  assert.equal(
+    (await upload("Tree.uasset", ["Tree.uexp", "Tree.ubulk"])).status,
+    201,
+  );
+  assert.equal(
+    await readFile(join(root, "Tree/Tree.uexp"), "utf8"),
+    "primary model",
+  );
+});
+
+test("a labeled Unreal project archive keeps its ZIP and library classification", async (t) => {
+  const { send, gallery, root } = await setup(t);
+  const zip = new File(["original archive"], "Canyon_UE5_project.zip");
+  const version = suggestVariant(zip.name);
+  assert.equal(version.format, "Unreal project");
+  const payload = importBody(credits, zip, [], [], undefined, {
+    variants: [version],
+    materials: [],
+  });
+  assert.equal((await send(payload, zip.name)).status, 201);
+  assert.equal((await gallery()).assets[0].kind, "Unreal projects");
+  assert.equal(
+    await readFile(join(root, "Canyon_UE5_project", zip.name), "utf8"),
+    "original archive",
+  );
+});
+
+test("Unreal downloads move matching payloads from the network inbox and leave other files alone", async (t) => {
+  const { library, root, send, gallery } = await setup(t);
+  const inbox = library.drive!.inbox;
+  const { folder } = await inbox.list();
+  const names = [
+    "Sword.uasset",
+    "Sword.uexp",
+    "Sword.ubulk",
+    "Sword.uptnl",
+    "Shield.umap",
+    "Shield.uexp",
+    "Scene.uproject",
+  ];
+  for (const name of names) await writeFile(join(folder, name), name);
+  assert.equal((await inbox.list()).pending, names.length);
+  await delay(1550);
+  const { files } = await inbox.list();
+  const main = files.find((item) => item.name === "Sword.uasset")!;
+  const parts = files
+    .filter((item) => item !== main && item.name.startsWith("Sword."))
+    .map((file) => ({ path: file.name, file }));
+  const payload = importBody(
+    credits,
+    main,
+    [],
+    [],
+    undefined,
+    undefined,
+    parts,
+  );
+  const response = await send(payload, main.name);
+  assert.equal(response.status, 201, response.ok ? "" : await response.text());
+  const data = await gallery();
+  assert.equal(data.total, 1);
+  assert.equal(data.assets[0].unreal?.files, 4);
+  assert.equal(
+    await readFile(join(root, "Sword/Sword.uexp"), "utf8"),
+    "Sword.uexp",
+  );
+  assert.deepEqual((await readdir(folder)).sort(), names.slice(4).sort());
+  assert.equal(library.drive!.copies.paths().size, 0);
 });

@@ -1,3 +1,4 @@
+import { unrealPackage, unrealPayload, unrealProject } from "./unreal";
 import { randomUUID } from "node:crypto";
 import { copyFile, lstat, mkdir, readdir, unlink } from "node:fs/promises";
 import { constants } from "node:fs";
@@ -14,7 +15,10 @@ interface Candidate extends InboxFile {
 export function supportedDownload(name: string) {
   return (
     validLibraryName(name) &&
-    (assetKind(name) === "3D models" ||
+    (unrealPackage(name) ||
+      unrealPayload(name) ||
+      unrealProject(name) ||
+      assetKind(name) === "3D models" ||
       [
         "zip",
         "exr",

@@ -1,3 +1,4 @@
+import { checkUnrealPaths } from "./unrealImport";
 import { constants } from "node:fs";
 import {
   copyFile,
@@ -16,7 +17,7 @@ import {
   assetPaths,
   checkFiles,
   companions,
-  maxManifestBytes,
+  manifestLimit,
 } from "./assetFiles";
 import type { Catalog } from "./catalog";
 import { videoTypes } from "./artwork";
@@ -80,7 +81,12 @@ function parseManifest(text: string, name: string, size: number) {
         throw new ImportError("Choose an attached license file.");
       delete paths.licenseFile;
     }
-    const ordered = [name, ...companions(paths)];
+    const members = checkUnrealPaths(
+      name,
+      value.unreal ?? [],
+      validLibraryName,
+    );
+    const ordered = [name, ...companions(paths), ...members];
     const sizes: number[] = value.sizes;
     if (
       !Array.isArray(sizes) ||
@@ -126,7 +132,7 @@ function parseManifest(text: string, name: string, size: number) {
   } catch (error) {
     if (error instanceof ImportError) throw error;
     throw new ImportError(
-      "Check the credits, filenames, materials and preview types. Remove any duplicates.",
+      "Check the credits, file paths, materials and preview types. Remove any duplicates.",
     );
   }
 }
@@ -183,7 +189,7 @@ export async function importBundle(
   if (
     !Number.isSafeInteger(prefix) ||
     prefix <= 0 ||
-    prefix > maxManifestBytes ||
+    prefix > manifestLimit(name) ||
     prefix > size
   )
     throw new ImportError("Invalid import details.");

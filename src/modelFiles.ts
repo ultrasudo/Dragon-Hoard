@@ -26,6 +26,7 @@ export const archiveFormats = [
   "FBX",
   "glTF",
   "Unreal",
+  "Unreal project",
   "GLB",
   "OBJ",
   "USDZ",
@@ -82,8 +83,16 @@ export function suggestVariant(name: string): Variant {
     ext === "gltf" ? "glTF" : ext === "blend" ? "Blender" : ext.toUpperCase();
   if (ext === "zip") {
     const parts = tokens(name);
-    if (parts.some((part) => ["ue", "ue4", "ue5", "unreal"].includes(part)))
-      format = "Unreal";
+    const engine = parts.some((part) =>
+      ["ue", "ue4", "ue5", "unreal"].includes(part),
+    );
+    if (
+      parts.includes("uproject") ||
+      parts.includes("unrealproject") ||
+      (engine && parts.includes("project"))
+    )
+      format = "Unreal project";
+    else if (engine) format = "Unreal";
     else
       format =
         archiveFormats.find(

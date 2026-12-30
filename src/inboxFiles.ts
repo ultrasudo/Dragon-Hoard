@@ -11,4 +11,5 @@ export interface InboxBatch {
   formats: InboxFile[];
   materials: ModelUpload["materials"];
   source: string;
+  companions?: InboxFile[];
 }

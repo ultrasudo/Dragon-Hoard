@@ -20,8 +20,19 @@ export function packageMember(primary: string, path: string) {
 
 // Only claim known project trees. An unrelated file beside a .uproject
 // must stay visible, even when the descriptor is at the library root.
-export const generatedDirectory = (name: string) =>
-  /^(Intermediate|Saved|DerivedDataCache)$/i.test(name);
+// Project and plugin build caches are disposable. A folder with the
+// same name inside Content can hold real assets.
+export function generatedPath(path: string) {
+  for (const part of path.split("/")) {
+    if (/^Content$/i.test(part)) return false;
+    if (/^(Intermediate|Saved|DerivedDataCache)$/i.test(part)) return true;
+  }
+  return false;
+}
+
+function projectImage(primary: string, path: string) {
+  return path === primary.replace(/\.uproject$/i, ".png");
+}
 const projectFolders =
   /^(Content|Config|Source|Build|Binaries|Plugins|Platforms|Resources|Shaders|Extras|Documentation|Localization|Restricted|ThirdParty)$/i;
 export function projectMember(path: string) {
@@ -29,11 +40,9 @@ export function projectMember(path: string) {
   return (
     parts.length > 1 &&
     projectFolders.test(parts[0]) &&
+    !generatedPath(path) &&
     !parts.some(
-      (part) =>
-        part.startsWith(".") ||
-        generatedDirectory(part) ||
-        /^(?:@eaDir|#recycle)$/i.test(part),
+      (part) => part.startsWith(".") || /^(?:@eaDir|#recycle)$/i.test(part),
     ) &&
     !unrealProject(path) &&
     !/\.dragon-hoard\.json$/i.test(path)
@@ -42,7 +51,7 @@ export function projectMember(path: string) {
 
 export function unrealMember(primary: string, path: string) {
   return unrealProject(primary)
-    ? projectMember(path)
+    ? projectMember(path) || projectImage(primary, path)
     : packageMember(primary, path);
 }
 
@@ -74,16 +83,13 @@ export function groupUnreal(entries: Entry[]) {
 
   function projectFor(path: string) {
     if (!projects.size || unrealProject(path)) return;
-    for (
-      let slash = path.lastIndexOf("/");
-      slash >= 0;
-      slash = path.lastIndexOf("/", slash - 1)
-    ) {
-      const root = path.slice(0, slash + 1);
-      if (projects.has(root))
-        return projectMember(path.slice(root.length)) && projects.get(root);
+    let root = path.slice(0, path.lastIndexOf("/") + 1);
+    while (root && !projects.has(root)) {
+      root = root.slice(0, root.lastIndexOf("/", root.length - 2) + 1);
     }
-    return projectMember(path) && projects.get("");
+    const project = projects.get(root);
+    if (project && unrealMember(project.name, path.slice(root.length)))
+      return project;
   }
 
   return entries.filter((entry) => {
@@ -92,6 +98,8 @@ export function groupUnreal(entries: Entry[]) {
       project ||
       (unrealPayload(entry.name) && packages.get(packageKey(entry.path)));
     if (!owner) return true;
+    if (project && projectImage(project.path, entry.path))
+      project.cover ??= entry.path;
     const files = (owner.unrealFiles ??= []);
     files.push(entry.path);
     if (project && entry.cover && !files.includes(entry.cover))

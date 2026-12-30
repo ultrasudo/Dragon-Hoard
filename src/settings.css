@@ -194,6 +194,20 @@ main > .title {
     );
   }
 }
+@container (max-width: 455px) {
+  main > header {
+    height: auto;
+    padding-block: 8px;
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+  main > header > label {
+    flex-basis: 100%;
+  }
+  main > header > button {
+    padding-inline: 8px;
+  }
+}
 @media (max-width: 600px) {
   #settings .sidebar-setting {
     display: none;

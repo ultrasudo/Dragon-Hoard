@@ -4,10 +4,18 @@ import { bytes } from "./api";
 import { sourceLink, sourceLimit } from "./assetDetails";
 import { Dialog } from "./Dialog";
 import { assetKind, extension } from "./formats";
+import {
+  packageMember,
+  unrealPackage,
+  unrealPayload,
+  unrealProject,
+} from "./unreal";
 import { materialQuality, qualityOf } from "./modelFiles";
 import type { InboxBatch, InboxFile } from "./inboxFiles";
 
-type Role = "Model" | "Materials" | "Skip";
+type Role = "Model" | "Materials" | "Companion" | "Skip";
+const unrealAsset = (name: string) =>
+  unrealPackage(name) || unrealProject(name);
 interface Listing {
   folder: string;
   files: InboxFile[];
@@ -185,6 +193,20 @@ export function NetworkImport({
     models.find((f) => extension(f.name) === "glb") ??
     models[0];
 
+  function selectedRole(file: InboxFile): Role {
+    // Only move a loose package as the primary, with its own payloads.
+    // Unrelated packages must stay intact for a later import.
+    if (file === primary) return "Model";
+    if (unrealAsset(file.name)) return "Skip";
+    if (unrealPayload(file.name))
+      return primary && packageMember(primary.name, file.name)
+        ? role(file)
+        : "Skip";
+    if (primary && unrealAsset(primary.name) && !roles[file.inboxToken])
+      return "Skip";
+    return role(file);
+  }
+
   function proceed() {
     if (!primary) return;
     const source = link ? new URL(link) : undefined;
@@ -192,9 +214,12 @@ export function NetworkImport({
     review({
       primary,
       source: source ? source.origin + source.pathname : "",
-      formats: models.filter((f) => f !== primary),
+      companions: files.filter((file) => selectedRole(file) === "Companion"),
+      formats: models.filter(
+        (f) => f !== primary && selectedRole(f) === "Model",
+      ),
       materials: files
-        .filter((f) => role(f) === "Materials")
+        .filter((f) => selectedRole(f) === "Materials")
         .map((file) => ({
           file,
           quality: materialQuality(file.name),
@@ -283,7 +308,7 @@ export function NetworkImport({
               ? "Connecting to the network drive…"
               : files.length
                 ? files.length +
-                  " files detected. Choose the main model and skip unrelated files."
+                  " files detected. Choose the main asset and skip unrelated files."
                 : "Waiting for downloads…"}
           </p>
         )}
@@ -303,19 +328,28 @@ export function NetworkImport({
               </div>
               <select
                 aria-label={"Use " + file.name + " as"}
-                value={role(file)}
-                onChange={(e) =>
+                value={selectedRole(file)}
+                onChange={(e) => {
+                  if (unrealAsset(file.name) && e.target.value === "Model")
+                    setMain(file.inboxToken);
                   setRoles({
                     ...roles,
                     [file.inboxToken]: e.target.value as Role,
-                  })
-                }
+                  });
+                }}
               >
                 {defaultRole(file.name) === "Model" ||
                 extension(file.name) === "zip" ? (
-                  <option>Model</option>
+                  <option value="Model">
+                    {unrealAsset(file.name) ? "Asset" : "Model"}
+                  </option>
                 ) : null}
-                <option>Materials</option>
+                {unrealPayload(file.name)
+                  ? primary &&
+                    packageMember(primary.name, file.name) && (
+                      <option>Companion</option>
+                    )
+                  : !unrealAsset(file.name) && <option>Materials</option>}
                 <option>Skip</option>
               </select>
             </div>
@@ -345,6 +379,8 @@ export function NetworkImport({
   );
 }
 function defaultRole(name: string): Role {
+  if (unrealAsset(name)) return "Model";
+  if (unrealPayload(name)) return "Companion";
   const ext = extension(name);
   if (ext === "zip")
     return /(?:^|[_ .-])(exr|maps?|textures?|materials?)(?:[_ .-]|$)/i.test(

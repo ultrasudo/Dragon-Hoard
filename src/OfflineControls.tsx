@@ -203,7 +203,8 @@ export function OfflineAsset({
         onClick={() => request({ kind: "asset", path: asset.path })}
       >
         {asset.local ? <RefreshCw /> : <Download />}
-        {asset.files?.model
+        {asset.files?.model &&
+        (asset.kind !== "Unreal projects" || asset.files.formats.length > 0)
           ? "Keep all versions offline"
           : asset.local
             ? "Update local copy"

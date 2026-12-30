@@ -103,8 +103,14 @@ export class GalleryIndex {
       const tags = tagsByPath.get(entry.path) ?? [];
       const model = entry.files?.model;
       const primary = assetKind(entry.name);
-      const kind =
-        model && !primary.startsWith("Unreal") ? "3D models" : primary;
+      const projectArchive = model?.variants.some(
+        (v) => v.name === entry.name && v.format === "Unreal project",
+      );
+      const kind = projectArchive
+        ? "Unreal projects"
+        : model && !primary.startsWith("Unreal")
+          ? "3D models"
+          : primary;
       // A NUL separates fields so a literal search cannot straddle two values.
       const credit = credits.get(entry.path);
       const text =

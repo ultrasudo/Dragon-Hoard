@@ -1,3 +1,4 @@
+import { unrealProject } from "./unreal";
 import { constants } from "node:fs";
 import { copyFile, link, lstat, open, unlink } from "node:fs/promises";
 import { join } from "node:path";
@@ -19,7 +20,7 @@ function filename(res: Response, url: string) {
       : decodeURIComponent(path.split("/").pop()!);
   if (!supportedDownload(name))
     throw new DownloadError(
-      "Expected a model, ZIP or material file. For store pages use the browser.",
+      "Expected a model, Unreal file, ZIP or material file. For store pages use the browser.",
     );
   return name;
 }
@@ -42,12 +43,19 @@ export async function directDownload(
     if (
       response.status !== 200 ||
       !response.body ||
-      /(?:html|json|xml)/i.test(response.headers.get("content-type") ?? "")
+      /(?:html|xml)/i.test(response.headers.get("content-type") ?? "")
     )
       throw new DownloadError(
         "This link did not return a file. Sign in or download through your browser.",
       );
     const name = filename(response, url);
+    if (
+      /json/i.test(response.headers.get("content-type") ?? "") &&
+      !unrealProject(name)
+    )
+      throw new DownloadError(
+        "This link returned JSON instead of an asset file.",
+      );
     if (!(await lstat(folder)).isDirectory())
       throw new DownloadError("The downloads folder changed.");
     const dest = join(folder, name);

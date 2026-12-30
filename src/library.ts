@@ -1,4 +1,4 @@
-import { generatedDirectory, unrealProject } from "./unreal";
+import { generatedPath, unrealProject } from "./unreal";
 import type { AssetFiles } from "./assetFiles";
 import { NetworkDrive } from "./networkDrive";
 import { metadataSuffix } from "./assetDetails";
@@ -107,7 +107,7 @@ export class Library {
   }
 
   async scan(): Promise<Listing> {
-    const pending: (Entry & { inProject?: boolean })[] = [
+    const pending: (Entry & { projectRoot?: string })[] = [
       { name: "", path: "" },
     ];
     const entries: Entry[] = [];
@@ -117,7 +117,7 @@ export class Library {
       const {
         path: parent,
         unityMetadata: inherited,
-        inProject,
+        projectRoot,
       } = pending.pop()!;
       try {
         const children = await readdir(await this.resolve(parent), {
@@ -126,18 +126,18 @@ export class Library {
         // Unity keeps GUIDs in neighboring .meta files, including for folders.
         // Leave unmatched metadata visible in the library.
         const siblings = new Map(children.map((child) => [child.name, child]));
-        const project =
-          inProject ||
-          children.some(
-            (child) =>
-              child.isFile() &&
-              unrealProject(child.name) &&
-              allowed(child.name),
-          );
+        const project = children.some(
+          (child) =>
+            child.isFile() && unrealProject(child.name) && allowed(child.name),
+        )
+          ? parent
+          : projectRoot;
         for (const child of children) {
-          if (project && child.isDirectory() && generatedDirectory(child.name))
-            continue;
-          if (child.isFile() && child.name.endsWith(".meta")) {
+          if (
+            project === undefined &&
+            child.isFile() &&
+            child.name.endsWith(".meta")
+          ) {
             const original = siblings.get(child.name.slice(0, -5));
             if (original?.isFile() || original?.isDirectory()) continue;
           }
@@ -146,11 +146,20 @@ export class Library {
             sidecars.add(path.slice(0, -metadataSuffix.length));
           if (!allowed(child.name)) continue;
           const entry: Entry = { name: child.name, path };
-          if (siblings.get(child.name + ".meta")?.isFile())
+          if (
+            project === undefined &&
+            siblings.get(child.name + ".meta")?.isFile()
+          )
             entry.unityMetadata = [...(inherited ?? []), path + ".meta"];
           else if (inherited) entry.unityMetadata = inherited;
-          if (child.isDirectory())
-            pending.push({ ...entry, inProject: project });
+          if (child.isDirectory()) {
+            if (
+              project !== undefined &&
+              generatedPath(path.slice(project ? project.length + 1 : 0))
+            )
+              continue;
+            pending.push({ ...entry, projectRoot: project });
+          }
           if (child.isFile()) entries.push(entry);
         }
       } catch (error) {

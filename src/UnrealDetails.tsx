@@ -32,6 +32,13 @@ export function UnrealDetails({
     return () => controller.abort();
   }, [project, entry.path, size]);
 
+  if (entry.kind === "Unreal projects" && !project)
+    return (
+      <p>
+        Unreal Engine project archive. Extract it to open the .uproject in
+        Unreal Editor.
+      </p>
+    );
   const files = entry.unreal;
   return (
     <>
@@ -40,7 +47,11 @@ export function UnrealDetails({
         {files ? " · " + files.files + " files" : ""}
         {files &&
           project &&
-          " · " + files.assets + " assets · " + files.maps + " maps"}
+          " · " +
+            files.assets +
+            (files.assets === 1 ? " asset · " : " assets · ") +
+            files.maps +
+            (files.maps === 1 ? " map" : " maps")}
       </p>
       {files && size !== undefined && size >= 0 && (
         <a

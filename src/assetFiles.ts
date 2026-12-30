@@ -1,3 +1,5 @@
+import type { UnrealFile } from "./unrealImport";
+import { unrealProject } from "./unreal";
 import type { ImportFile } from "./inboxFiles";
 import { previewTypes } from "./artwork";
 import { checkModel, type ModelFiles, type ModelUpload } from "./modelFiles";
@@ -90,7 +92,9 @@ export interface SavedLicense {
 }
 
 export const manifestHeader = "x-hoard-manifest-size";
-export const maxManifestBytes = 128 * 1024;
+// A project can carry tens of thousands of relative content paths.
+export const manifestLimit = (name: string) =>
+  unrealProject(name) ? 16 * 1024 * 1024 : 128 * 1024;
 
 // The JSON prefix describes each following file in order. Blob parts keep
 // the original files on disk, including models too large for an ArrayBuffer.
@@ -101,6 +105,7 @@ export function importBody(
   previews: File[],
   licenseFile?: File | SavedLicense,
   model?: ModelUpload,
+  unreal: UnrealFile[] = [],
 ) {
   const files: AssetFiles = {
     formats: formats.map((file) => file.name),
@@ -125,6 +130,7 @@ export function importBody(
     licenseFile && "asset" in licenseFile ? licenseFile.asset : undefined;
   if (licenseFile instanceof File) parts.push(licenseFile);
   if (model) parts.push(...model.materials.map((item) => item.file));
+  for (const item of unreal) parts.push(item.file);
   const downloads = parts.map((item) =>
     "inboxToken" in item ? item.inboxToken : null,
   );
@@ -133,11 +139,12 @@ export function importBody(
       ...credits,
       files,
       licenseFrom,
+      unreal: unreal.length ? unreal.map((item) => item.path) : undefined,
       downloads: downloads.some(Boolean) ? downloads : undefined,
       sizes: parts.map((file, index) => (downloads[index] ? 0 : file.size)),
     }),
   ]);
-  if (manifest.size > maxManifestBytes)
+  if (manifest.size > manifestLimit(primary.name))
     throw new Error("Too many filenames for one asset.");
   const uploads = parts.filter((part): part is File => !("inboxToken" in part));
   return { body: new Blob([manifest, ...uploads]), size: manifest.size };

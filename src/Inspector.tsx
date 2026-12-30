@@ -155,7 +155,10 @@ export function Inspector({
           entry.kind === "Unreal assets") && (
           <UnrealDetails entry={entry} size={size} library={library} />
         )}
-      {entry.files?.model ? (
+      {entry.files?.model &&
+      (entry.kind !== "Unreal projects" ||
+        formats.length > 0 ||
+        entry.files.model.materials.length > 0) ? (
         <>
           <ModelChoices entry={entry} path={path} choose={choose} />
           <ModelMaterials

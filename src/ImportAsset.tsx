@@ -1,4 +1,7 @@
 import type { InboxBatch, ImportFile } from "./inboxFiles";
+import { unrealPackage, unrealProject } from "./unreal";
+import { selectProject, type UnrealFile } from "./unrealImport";
+import { UnrealImportFields } from "./UnrealImportFields";
 import { NetworkImport } from "./NetworkImport";
 import { useRef, useState } from "react";
 import {
@@ -47,32 +50,61 @@ interface Props {
 }
 
 export function ImportAsset(props: Props) {
-  const input = useRef<HTMLInputElement>(null);
+  const [project, setProject] = useState<ReturnType<typeof selectProject>>();
+  const [invalid, setInvalid] = useState("");
   const [file, setFile] = useState<ImportFile>();
   const [inbox, setInbox] = useState(false);
   const [batch, setBatch] = useState<InboxBatch>();
+  function chooseProject(files: File[]) {
+    try {
+      const next = selectProject(files);
+      setInvalid("");
+      setProject(next);
+      setFile(next.primary);
+    } catch (error) {
+      setInvalid((error as Error).message);
+    }
+  }
   return (
     <>
-      <input
-        ref={input}
-        type="file"
-        hidden
-        aria-label="Asset file"
-        onChange={(e) => {
-          const selected = e.target.files?.[0];
-          if (selected) setFile(selected);
-          e.target.value = "";
-        }}
-      />
-      <button
-        className="new-pack import-button"
-        aria-label="Import asset"
+      <Picker
         title="Import asset"
-        onClick={() => input.current?.click()}
+        inputLabel="Asset file"
+        toolbarLabel="Import asset"
+        choose={([file]) => setFile(file)}
       >
         <Upload />
-        <span>Import asset</span>
-      </button>
+      </Picker>
+      <Picker
+        title="Unreal project"
+        inputLabel="Unreal project folder"
+        toolbarLabel="Import Unreal project"
+        directory
+        multiple
+        choose={chooseProject}
+      >
+        <FolderOpen />
+      </Picker>
+      {invalid && (
+        <Dialog
+          title="Import Unreal project"
+          busy={false}
+          close={() => setInvalid("")}
+        >
+          <p role="alert">{invalid}</p>
+          <footer>
+            <Picker
+              title="Choose folder"
+              inputLabel="Choose another Unreal project"
+              directory
+              multiple
+              choose={chooseProject}
+            >
+              <FolderOpen />
+            </Picker>
+          </footer>
+        </Dialog>
+      )}
       {!!props.library.drive && window.desktop && (
         <button
           className="new-pack import-button"
@@ -101,9 +133,11 @@ export function ImportAsset(props: Props) {
           {...props}
           file={file}
           batch={batch}
+          project={project}
           close={() => {
             setFile(undefined);
             setBatch(undefined);
+            setProject(undefined);
           }}
         />
       )}
@@ -116,8 +150,22 @@ function ImportDialog({
   imported,
   file,
   batch,
+  project,
   close,
-}: Props & { file: ImportFile; batch?: InboxBatch; close: () => void }) {
+}: Props & {
+  file: ImportFile;
+  batch?: InboxBatch;
+  project?: ReturnType<typeof selectProject>;
+  close: () => void;
+}) {
+  const [members, setMembers] = useState<UnrealFile[]>(
+    () =>
+      project?.members ??
+      batch?.companions?.map((file) => ({ file, path: file.name })) ??
+      [],
+  );
+  const [skipped, setSkipped] = useState(project?.skipped ?? 0);
+  const unreal = unrealProject(file.name) || unrealPackage(file.name);
   const [name, setName] = useState(file.name);
   const [credits, setCredits] = useState({
     creator: "",
@@ -136,6 +184,8 @@ function ImportDialog({
   const model = useModelImport(file, formats, destination, batch?.materials);
   const grouped = !!(
     batch ||
+    members.length ||
+    unrealProject(file.name) ||
     model.changed ||
     model.materials.length ||
     licenseFile ||
@@ -146,6 +196,7 @@ function ImportDialog({
   const files = [
     file,
     ...formats,
+    ...members.map((item) => item.file),
     ...previews,
     ...model.materials.map((m) => m.file),
     ...(licenseFile instanceof File ? [licenseFile] : []),
@@ -224,6 +275,7 @@ function ImportDialog({
             previews,
             licenseFile,
             model.upload,
+            members,
           )
         : undefined;
       const headers: Record<string, string> = {
@@ -276,9 +328,22 @@ function ImportDialog({
             File name
             <input
               value={name}
+              readOnly={unreal}
               onChange={(event) => setName(event.target.value)}
             />
           </label>
+          {unreal && (
+            <UnrealImportFields
+              name={file.name}
+              members={members}
+              skipped={skipped}
+              change={(next, count) => {
+                setMembers(next);
+                setSkipped(count);
+              }}
+              error={setError}
+            />
+          )}
           <div className="import-row model-add">
             <div>
               <b>{model.upload ? "Model quality" : "Other formats"}</b>

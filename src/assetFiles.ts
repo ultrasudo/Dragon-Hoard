@@ -15,10 +15,13 @@ export function checkFiles(
   valid: (name: string) => boolean,
   primary: string,
 ) {
-  function names(list: string[]) {
+  function names(list: string[], validated?: Set<string>) {
     if (
       !Array.isArray(list) ||
-      list.some((name) => typeof name !== "string" || !valid(name))
+      list.some(
+        (name) =>
+          typeof name !== "string" || (!valid(name) && !validated?.has(name)),
+      )
     )
       throw new Error(
         "Choose valid filenames without reserved suffixes or folders.",
@@ -29,10 +32,12 @@ export function checkFiles(
     )
       throw new Error("Two files have the same name. Rename one or remove it.");
   }
-  names(value.formats);
+  const variants =
+    value.model === undefined
+      ? undefined
+      : checkModel(value.model, value.formats, valid, primary);
+  names(value.formats, variants);
   names(value.previews);
-  if (value.model !== undefined)
-    checkModel(value.model, value.formats, valid, primary);
   if (value.licenseFile !== undefined) names([value.licenseFile]);
   if (
     value.previews.length > maxPreviews ||
@@ -91,7 +96,7 @@ export const maxManifestBytes = 128 * 1024;
 export function importBody(
   credits: import("./assetDetails").Credits,
   primary: File,
-  formats: File[],
+  formats: (File | { file: File; name: string })[],
   previews: File[],
   licenseFile?: File | SavedLicense,
   model?: ModelUpload,
@@ -108,7 +113,11 @@ export function importBody(
       })),
     },
   };
-  const parts = [primary, ...formats, ...previews];
+  const parts = [
+    primary,
+    ...formats.map((item) => ("file" in item ? item.file : item)),
+    ...previews,
+  ];
   // A reused license is copied on the server. The source asset is only
   // part of the request, never part of the portable metadata.
   const licenseFrom =

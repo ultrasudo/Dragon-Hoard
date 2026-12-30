@@ -99,8 +99,51 @@ export function isModel(variant: Variant) {
   );
 }
 
-export function variantFor(model: ModelFiles | undefined, name: string) {
-  return model?.variants.find((v) => v.name === name) ?? suggestVariant(name);
+// Keep original filenames. Only variants with a repeated name need a
+// quality subfolder under Formats. The primary stays at the asset root.
+export function planVariants(
+  rows: { file: File; variant: Variant }[],
+  primary: File,
+  destination: string,
+) {
+  const names = new Set<string>();
+  const duplicate = new Set<string>();
+  const levels = new Set<string>();
+  const variants = new Map<File, Variant>();
+  let conflict = "";
+  for (const { file, variant } of rows) {
+    const name = file === primary ? destination : file.name;
+    const key = name.normalize().toLowerCase();
+    if (names.has(key)) duplicate.add(key);
+    names.add(key);
+    const level = variant.quality + "/" + key;
+    if (levels.has(level))
+      conflict =
+        name +
+        " appears twice at the same model quality. Choose a different quality for one file.";
+    levels.add(level);
+    variants.set(file, { ...variant, name });
+  }
+  for (const [file, variant] of variants) {
+    if (
+      file !== primary &&
+      duplicate.has(variant.name.normalize().toLowerCase())
+    )
+      variant.name = variant.quality + "/" + variant.name;
+  }
+  return { variants, conflict };
+}
+
+export function variantFor(
+  model: ModelFiles | undefined,
+  asset: string,
+  path: string,
+) {
+  const name = path.split("/").pop()!;
+  const folder = asset.slice(0, asset.lastIndexOf("/") + 1) + "Formats/";
+  const key = path === asset ? name : path.slice(folder.length);
+  const variant = model?.variants.find((v) => v.name === key);
+  return variant ? { ...variant, name } : suggestVariant(name);
 }
 
 // Entries have library-relative paths. Export shared files beside the
@@ -133,6 +176,7 @@ export function checkModel(
     "Check model variants, material names and quality levels.",
   );
   if (
+    !Array.isArray(formats) ||
     !Array.isArray(model.variants) ||
     !Array.isArray(model.materials) ||
     Object.keys(model).some((k) => k !== "variants" && k !== "materials")
@@ -140,31 +184,39 @@ export function checkModel(
     throw invalid;
   const allowed = new Set([primary, ...formats]);
   const names = new Set<string>();
+  const levels = new Set<string>();
   for (const variant of model.variants) {
     const { name, format, quality } = variant;
+    if (typeof name !== "string" || !modelQualities.includes(quality))
+      throw invalid;
+    // Only the declared quality may precede a model filename.
+    const file = name.startsWith(quality + "/")
+      ? name.slice(quality.length + 1)
+      : name;
+    const key = quality + "/" + file.normalize().toLowerCase();
     if (
-      typeof name !== "string" ||
-      !valid(name) ||
+      !valid(file) ||
+      levels.has(key) ||
       names.has(name) ||
       !allowed.has(name) ||
-      !modelQualities.includes(quality) ||
       Object.keys(variant).some(
         (k) => !["name", "format", "quality"].includes(k),
       ) ||
-      (extension(name) === "zip"
+      (extension(file) === "zip"
         ? !archiveFormats.some((f) => f === format)
-        : assetKind(name) !== "3D models" ||
-          format !== suggestVariant(name).format)
+        : assetKind(file) !== "3D models" ||
+          format !== suggestVariant(file).format)
     )
       throw invalid;
     names.add(name);
+    levels.add(key);
   }
   if (!model.variants.some(isModel)) throw invalid;
   const used = new Set<string>();
   const allFiles = new Set<string>();
   const allFolders = new Set<string>();
   const reserved = new Set(
-    [...allowed].map((n) => n.normalize().toLowerCase()),
+    [...allowed].map((n) => n.split("/").pop()!.normalize().toLowerCase()),
   );
   for (const item of model.materials) {
     const { quality, path } = item;
@@ -193,4 +245,5 @@ export function checkModel(
     allFiles.add(key);
     used.add(quality + key);
   }
+  return names;
 }

@@ -20,8 +20,7 @@ export function ModelChoices({
 }) {
   const model = entry.files?.model;
   const choices = [entry.path, ...(entry.files?.formats ?? [])].map((file) => {
-    const name = file.split("/").pop()!;
-    const variant = variantFor(model, name);
+    const variant = variantFor(model, entry.path, file);
     return { ...variant, path: file };
   });
   const current = choices.find((c) => c.path === path)!;
@@ -95,7 +94,7 @@ export function ModelMaterials({
   path: string;
   available: boolean;
 }) {
-  const { quality } = variantFor(model, path.split("/").pop()!);
+  const { quality } = variantFor(model, asset, path);
   const sets = new Set(model.materials.map((m) => m.quality));
   if (sets.size > 1) sets.delete("Shared");
   const levels = [...sets];

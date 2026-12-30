@@ -19,6 +19,8 @@ import { importBody, manifestHeader } from "../src/assetFiles";
 import { previewUrl, isVideoPreview } from "../src/artwork";
 import {
   materialQuality,
+  planVariants,
+  variantFor,
   suggestVariant,
   type ModelUpload,
 } from "../src/modelFiles";
@@ -375,6 +377,104 @@ test("Fab model formats and materials of different qualities stay on one card an
     assert.ok(!bytes.includes(text));
   await rename(away, root);
   assert.equal(await run("free"), 7);
+});
+
+test("same-named model qualities keep distinct mesh files through import, rescan and offline transfer", async (t) => {
+  const { send, get, gallery, library, catalog, root } = await setup(t);
+  const rows = (["Raw", "High", "Medium", "Low"] as const).map((quality) => ({
+    file: new File([quality + " mesh"], "Onion.fbx"),
+    variant: { ...suggestVariant("Onion.fbx"), quality },
+  }));
+  const [main, ...others] = rows;
+  const { variants, conflict } = planVariants(rows, main.file, main.file.name);
+  assert.equal(conflict, "");
+  const formats = others.map(({ file }) => ({
+    file,
+    name: variants.get(file)!.name,
+  }));
+  const body = importBody(credits, main.file, formats, [], undefined, {
+    variants: [...variants.values()],
+    materials: [],
+  });
+  const result = await send(body, main.file.name);
+  assert.equal(result.status, 201, result.ok ? "" : await result.text());
+  const { path } = await result.json();
+  const data = await gallery("refresh=1&q=fbx+low");
+  assert.equal(data.total, 1);
+  const [asset] = data.assets;
+  const files = asset.files!;
+  assert.deepEqual(
+    files.formats,
+    others.map(
+      ({ variant }) => "Onion/Formats/" + variant.quality + "/Onion.fbx",
+    ),
+  );
+  const paths = [path, ...files.formats];
+  for (const [i, location] of paths.entries()) {
+    const variant = variantFor(files.model, path, location);
+    assert.deepEqual(variant, rows[i].variant);
+    const res = await get(
+      "/api/file?" + new URLSearchParams({ path: location }) + "&download",
+    );
+    assert.equal(await res.text(), variant.quality + " mesh");
+  }
+  const json = JSON.parse(
+    await readFile(join(root, path + ".dragon-hoard.json"), "utf8"),
+  );
+  assert.deepEqual(json.files.formats, [
+    "High/Onion.fbx",
+    "Medium/Onion.fbx",
+    "Low/Onion.fbx",
+  ]);
+  assert.equal(
+    await transfer(
+      catalog,
+      library,
+      { kind: "asset", path },
+      new AbortController().signal,
+      () => {},
+    ),
+    4,
+  );
+  for (const [i, location] of paths.entries())
+    assert.equal(
+      await readFile(join(library.drive!.copies.root, location), "utf8"),
+      await rows[i].file.text(),
+    );
+});
+
+test("model quality folders require the matching variant and a single safe filename", async (t) => {
+  const { send, root } = await setup(t);
+  const main = { ...suggestVariant(primary.name), quality: "High" as const };
+  const other = new File(["different"], "tree.FBX");
+  const rows = [
+    { file: primary, variant: main },
+    { file: other, variant: { ...main, name: other.name } },
+  ];
+  assert.match(
+    planVariants(rows, primary, primary.name).conflict,
+    /same model quality/,
+  );
+  for (const name of [
+    "High/tree.FBX",
+    "Low/Tree.fbx",
+    "High/../Tree.fbx",
+    "High/nested/Tree.fbx",
+    "../Tree.fbx",
+    "High/.hidden.fbx",
+    "High/CON.fbx",
+  ]) {
+    const body = importBody(
+      credits,
+      primary,
+      [{ file: other, name }],
+      [],
+      undefined,
+      { variants: [main, { ...main, name }], materials: [] },
+    );
+    assert.equal((await send(body)).status, 400, name);
+  }
+  assert.deepEqual(await readdir(root), []);
 });
 
 test("reject unsafe material directories, conflicting files and unrelated variants", async (t) => {

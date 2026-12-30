@@ -22,7 +22,7 @@ export function bytes(n: number) {
   );
 }
 
-export async function saveImageSelection(
+export async function saveMediaSelection(
   library: string,
   paths: Set<string>,
   hide: boolean,

@@ -22,7 +22,7 @@ import {
   Plus,
   X,
 } from "lucide-react";
-import { ImageVisibility } from "./ImageVisibility";
+import { MediaVisibility } from "./MediaVisibility";
 import { Inspector } from "./Inspector";
 import { AssetCard } from "./AssetCard";
 import "./style.css";
@@ -41,7 +41,7 @@ function App() {
     openAsset,
     marked,
     mark,
-    images,
+    media,
     refresh,
     choose,
     imported,
@@ -165,8 +165,8 @@ function App() {
                     <button onClick={managePackPreviews}>
                       <ImagePlus />
                       {current.previews.length
-                        ? "Preview images (" + current.previews.length + ")"
-                        : "Add preview images"}
+                        ? "Previews (" + current.previews.length + ")"
+                        : "Add previews"}
                     </button>
                     <button onClick={() => setEditing("edit")}>
                       <Pencil />
@@ -195,7 +195,7 @@ function App() {
                   <X />
                 </button>
               )}
-              {!marked && images.length > 1 && (
+              {!marked && media.length > 1 && (
                 <button
                   className="select-images"
                   disabled={busy}
@@ -205,7 +205,7 @@ function App() {
                   }}
                 >
                   {previewOnly ? <Eye /> : <EyeOff />}
-                  {previewOnly ? "Restore images" : "Hide images"}
+                  {previewOnly ? "Restore media" : "Hide media"}
                 </button>
               )}
               {busy && <small>Updating…</small>}
@@ -235,17 +235,17 @@ function App() {
                 <button
                   onClick={() =>
                     mark(
-                      marked.size === images.length
+                      marked.size === media.length
                         ? new Set()
-                        : new Set(images.map((asset) => asset.path)),
+                        : new Set(media.map((asset) => asset.path)),
                     )
                   }
                 >
-                  {marked.size === images.length
+                  {marked.size === media.length
                     ? "Clear page"
-                    : "Select images on page"}
+                    : "Select media on page"}
                 </button>
-                <ImageVisibility
+                <MediaVisibility
                   library={data.id}
                   paths={marked}
                   hide={!previewOnly}
@@ -264,11 +264,11 @@ function App() {
                   {data.total
                     ? "No matching assets."
                     : previewOnly
-                      ? "No preview-only images. Mark an image in the inspector or when adding previews."
+                      ? "No preview-only files. Mark an image or video in the inspector or when adding previews."
                       : current
                         ? "This pack has no visible assets."
                         : data.previewOnlyCount
-                          ? "All images are in Preview only."
+                          ? "All files are in Preview only."
                           : "Your library is empty."}
                 </p>
               )}

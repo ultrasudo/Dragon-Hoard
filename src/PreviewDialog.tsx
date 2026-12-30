@@ -1,11 +1,24 @@
-import { maxPreviews, maxUploadBytes, imageLimit } from "./limits";
-import { saveImageSelection } from "./api";
+import {
+  maxPreviews,
+  maxUploadBytes,
+  imageLimit,
+  maxVideoBytes,
+  videoLimit,
+} from "./limits";
+import { saveMediaSelection } from "./api";
 import { PreviewGallery } from "./PreviewGallery";
 import { AssetPicker } from "./AssetPicker";
 import { useRef, useState } from "react";
 import { ImagePlus, Star, Trash2, LibraryBig } from "lucide-react";
 import { Dialog } from "./Dialog";
-import { previewTypes, type PreviewTarget } from "./artwork";
+import { mediaType } from "./formats";
+import {
+  coverId,
+  isVideoPreview,
+  videoTypes,
+  previewTypes,
+  type PreviewTarget,
+} from "./artwork";
 
 export interface PreviewSelection {
   target: PreviewTarget;
@@ -28,6 +41,7 @@ export function PreviewDialog({
 }: Props) {
   const input = useRef<HTMLInputElement>(null);
   const [ids, setIds] = useState(previews);
+  const cover = coverId(ids);
   const [current, setCurrent] = useState(previews[0]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -51,7 +65,7 @@ export function PreviewDialog({
   ) {
     if (files && files.length + ids.length > maxPreviews) {
       setMessage(
-        `Choose up to ${maxPreviews - ids.length} more images (${maxPreviews} total).`,
+        `Choose up to ${maxPreviews - ids.length} more previews (${maxPreviews} total).`,
       );
       return;
     }
@@ -60,7 +74,7 @@ export function PreviewDialog({
     setMessage("");
     try {
       if (action === "library") {
-        const res = await saveImageSelection(library, paths, hide, target);
+        const res = await saveMediaSelection(library, paths, hide, target);
         saved = (await res.json()) as string[];
         setIds(saved);
         choose(saved[saved.length - paths.size]);
@@ -68,13 +82,25 @@ export function PreviewDialog({
         return;
       }
       for (const file of files ?? [undefined]) {
-        if (file && file.size > maxUploadBytes)
-          throw new Error(`Choose images up to ${imageLimit} each.`);
+        const type = file && mediaType(file.name);
+        const headers: Record<string, string> = { "X-Hoard-Library": library };
+        if (file && type) {
+          if (!previewTypes.includes(type))
+            throw new Error("Choose a PNG, JPEG, WebP, MP4 or WebM file.");
+          const video = videoTypes.includes(type);
+          if (file.size > (video ? maxVideoBytes : maxUploadBytes))
+            throw new Error(
+              video
+                ? `For clips over ${videoLimit}, choose a video from the library.`
+                : `Choose images up to ${imageLimit} each.`,
+            );
+          headers["Content-Type"] = type;
+        }
         const params = new URLSearchParams({ ...target, action });
         if (!file) params.set("image", current);
         const res = await fetch("/api/previews?" + params, {
           method: "POST",
-          headers: { "X-Hoard-Library": library },
+          headers,
           body: file,
         });
         if (!res.ok)
@@ -97,14 +123,13 @@ export function PreviewDialog({
     }
   }
   return (
-    <Dialog title="Preview images" subtitle={name} close={close} busy={busy}>
+    <Dialog title="Previews" subtitle={name} close={close} busy={busy}>
       <div className="artwork-editor">
         <p>
           {picking
-            ? `Choose PNG, JPEG or WebP images up to ${imageLimit} each.` +
-              (ids.length ? "" : " The first selection becomes the cover.")
+            ? `Images up to ${imageLimit} each. Videos play from their original library files. The first image is the default cover.`
             : "pack" in target
-              ? "Audio files inherit the pack cover unless they have their own preview."
+              ? "Audio files inherit the pack cover unless they have their own cover image."
               : "The cover takes priority over any existing artwork for this file."}
         </p>
         {picking ? (
@@ -120,7 +145,7 @@ export function PreviewDialog({
                 checked={hide}
                 onChange={(event) => setHide(event.target.checked)}
               />
-              Mark selected images as preview-only
+              Mark selected files as preview-only
             </label>
             <p className="hide-hint">
               Hide originals from the asset library. Restore them anytime in
@@ -138,13 +163,15 @@ export function PreviewDialog({
                   choose={choose}
                 />
                 <div className="preview-actions">
-                  <button
-                    disabled={busy || current === ids[0]}
-                    onClick={() => edit("cover")}
-                  >
-                    <Star />
-                    {current === ids[0] ? "Cover image" : "Set as cover"}
-                  </button>
+                  {!isVideoPreview(current) && (
+                    <button
+                      disabled={busy || current === cover}
+                      onClick={() => edit("cover")}
+                    >
+                      <Star />
+                      {current === cover ? "Cover image" : "Set as cover"}
+                    </button>
+                  )}
                   {ids.length > 1 && (
                     <small aria-live="polite">
                       {ids.indexOf(current) + 1} / {ids.length}
@@ -182,10 +209,13 @@ export function PreviewDialog({
               onClick={() => input.current?.click()}
             >
               <ImagePlus />
-              {busy ? "Saving…" : "Add images"}
+              {busy ? "Saving…" : "Add files"}
               <small>
-                PNG, JPEG or WebP · {imageLimit} each · {ids.length}/
-                {maxPreviews}
+                PNG, JPEG or WebP up to {imageLimit} · MP4 or WebM up to{" "}
+                {videoLimit}
+              </small>
+              <small>
+                {ids.length} / {maxPreviews} previews
               </small>
             </button>
             <button

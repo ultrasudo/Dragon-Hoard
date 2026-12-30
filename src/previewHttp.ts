@@ -1,11 +1,28 @@
-import { pageSize, maxPreviews, maxUploadBytes, imageLimit } from "./limits";
+import {
+  pageSize,
+  maxPreviews,
+  maxUploadBytes,
+  imageLimit,
+  maxVideoBytes,
+  videoLimit,
+} from "./limits";
 import { buffer } from "node:stream/consumers";
 import { stat, readFile } from "node:fs/promises";
-import { assetKind, mediaType } from "./formats";
+import { pipeline } from "node:stream/promises";
+import { sendFile } from "./media";
+import { mediaRange } from "./byteRange";
+import { checkVideoFile } from "./video";
+import type { SelectedPreview } from "./previews";
+import { assetKind, canHide, mediaType } from "./formats";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Library } from "./library";
 import type { Catalog } from "./catalog";
-import { previewTypes, type PreviewTarget, type PreviewBytes } from "./artwork";
+import {
+  previewTypes,
+  videoTypes,
+  isVideoPreview,
+  type PreviewTarget,
+} from "./artwork";
 import { preparePreview } from "./thumbnails";
 
 class PreviewError extends Error {
@@ -52,33 +69,39 @@ async function addSelected(
   const store = catalog.previews;
   if (paths.length + store.ids(library.id, target).length > maxPreviews)
     throw new PreviewError(
-      "Not enough preview slots. Remove a preview or select fewer images.",
+      "Not enough preview slots. Remove a preview or select fewer files.",
     );
   const used = store.sources(library.id, target);
-  const images = new Map<string, PreviewBytes>();
+  const selection = new Map<string, SelectedPreview>();
   for (const path of paths) {
     if (used.has(path))
       throw new PreviewError(
         "This selection includes an existing preview. Reopen the picker to refresh.",
       );
-    if (!previewTypes.includes(mediaType(path)))
-      throw new PreviewError("Choose PNG, JPEG or WebP images.", 415);
+    const type = mediaType(path);
+    if (!previewTypes.includes(type))
+      throw new PreviewError("Choose PNG, JPEG, WebP, MP4 or WebM files.", 415);
     try {
       const file = await library.assertFile(path);
+      if (videoTypes.includes(type)) {
+        await checkVideoFile(file, type);
+        selection.set(path, { video: type });
+        continue;
+      }
       checkSize((await stat(file)).size);
       const data = await readFile(file, { signal });
       checkSize(data.length);
-      images.set(path, await preparePreview(data, signal));
+      selection.set(path, await preparePreview(data, signal));
     } catch {
       throw new PreviewError(
         "Cannot load " +
           path +
-          ". Check the file and size limits. No images were added.",
+          ". Check the file and size limits. No previews were added.",
       );
     }
   }
   signal.throwIfAborted();
-  store.addFromLibrary(library.id, target, images, hide);
+  store.addFromLibrary(library.id, target, selection, hide);
 }
 
 export async function servePreview(
@@ -92,6 +115,19 @@ export async function servePreview(
   const store = catalog.previews;
   const image = params.get("image") ?? "";
   if (req.method !== "POST") {
+    if (isVideoPreview(image)) {
+      if (params.has("thumb")) {
+        res.writeHead(404).end();
+        return;
+      }
+      const video = store.video(library.id, image);
+      if (video.path !== undefined)
+        return sendFile(res, await library.assertFile(video.path), false);
+      res.setHeader("Content-Type", mediaType(image));
+      const range = mediaRange(res, video.size);
+      if (range) await pipeline(video.parts(range.start, range.end), res);
+      return;
+    }
     const bytes = store.read(library.id, image, params.has("thumb"));
     if (!bytes) {
       res.writeHead(404).end();
@@ -117,8 +153,10 @@ export async function servePreview(
     if (action === "visibility") {
       const { paths, hide } = await readSelection(req, pageSize);
       for (const path of paths) {
-        if (assetKind(path) !== "Images")
-          throw new PreviewError("Only images can be marked preview-only.");
+        if (!canHide(assetKind(path)))
+          throw new PreviewError(
+            "Only images and videos can be marked preview-only.",
+          );
         await library.assertFile(path);
       }
       store.visibility(library.id, paths, hide);
@@ -140,13 +178,25 @@ export async function servePreview(
         signal,
       );
     } else if (action === "add") {
-      if (!previewTypes.includes(req.headers["content-type"] ?? ""))
-        throw new PreviewError("Choose a PNG, JPEG or WebP image.", 415);
-      checkSize(Number(req.headers["content-length"]));
-      const bytes = await preparePreview(await buffer(req), signal);
-      if ("pack" in target && !catalog.packs.has(library.id, target.pack))
-        throw new Error();
-      store.add(library.id, target, bytes);
+      const type = req.headers["content-type"] ?? "";
+      const size = Number(req.headers["content-length"]);
+      if (!previewTypes.includes(type))
+        throw new PreviewError(
+          "Choose a PNG, JPEG, WebP, MP4 or WebM file.",
+          415,
+        );
+      if (videoTypes.includes(type)) {
+        if (!Number.isSafeInteger(size) || size <= 0 || size > maxVideoBytes)
+          throw new PreviewError(
+            `Choose a video up to ${videoLimit} or select it from the library.`,
+            413,
+          );
+        await store.addVideo(library.id, target, type, req, size, signal);
+      } else {
+        checkSize(size);
+        const bytes = await preparePreview(await buffer(req), signal);
+        store.add(library.id, target, bytes);
+      }
     } else {
       store.change(library.id, target, image, action);
     }
@@ -166,7 +216,7 @@ export async function servePreview(
       .writeHead(400)
       .end(
         action === "add"
-          ? "Cannot add preview. Check the image, size and preview limit."
+          ? "Cannot add preview. Check the format, size and preview limit."
           : "Could not save changes. Refresh to continue.",
       );
   }

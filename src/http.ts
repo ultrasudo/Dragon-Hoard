@@ -1,42 +1,14 @@
 import { importAsset } from "./importHttp";
-import { mediaRange } from "./byteRange";
+import { sendFile } from "./media";
 import { MetadataError } from "./sidecar";
 import { servePreview } from "./previewHttp";
 import { PackError } from "./packs";
 import { Catalog } from "./catalog";
 import { thumbnail } from "./thumbnails";
-import { createServer, type ServerResponse } from "node:http";
-import { open, readFile, lstat } from "node:fs/promises";
+import { createServer } from "node:http";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { pipeline } from "node:stream/promises";
-import { mediaType } from "./formats";
 import type { Library } from "./library";
-
-async function sendFile(res: ServerResponse, file: string, download: boolean) {
-  if (!(await lstat(file)).isFile()) throw new Error("Not a file");
-  const handle = await open(file);
-  try {
-    const stat = await handle.stat();
-    if (!stat.isFile()) throw new Error("Not a file");
-    const size = stat.size;
-    const type = mediaType(file);
-    if (download || type === "application/octet-stream")
-      res.setHeader(
-        "Content-Disposition",
-        "attachment; filename*=UTF-8''" +
-          encodeURIComponent(file.split(/[\\/]/).pop()!),
-      );
-    res.setHeader("Content-Type", type);
-    const range = mediaRange(res, size);
-    if (!range) return;
-    await pipeline(
-      handle.createReadStream({ ...range, autoClose: false }),
-      res,
-    );
-  } finally {
-    await handle.close();
-  }
-}
 
 export function createApp(
   current: () => Library | undefined,

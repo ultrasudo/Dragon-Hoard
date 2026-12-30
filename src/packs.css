@@ -262,6 +262,8 @@ dialog fieldset {
   margin-top: 10px;
 }
 .upload small {
+  text-align: center;
+  white-space: normal;
   font-size: 12px;
 }
 .featured {
@@ -272,6 +274,7 @@ dialog fieldset {
   border-radius: 9px;
   overflow: hidden;
 }
+.featured video,
 .featured img {
   width: 100%;
   object-fit: contain;
@@ -296,7 +299,7 @@ dialog fieldset {
 .strip button[aria-pressed="true"] {
   border-color: var(--accent);
 }
-.strip svg {
+.strip button > svg {
   position: absolute;
   right: 4px;
   bottom: 4px;
@@ -392,6 +395,17 @@ dialog:has(.art-grid) {
   width: 23px;
   text-align: center;
 }
+.clip-icon {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  margin: auto;
+  font-size: 10px;
+  color: var(--accent);
+}
+.art-choice .clip-icon,
 .art-choice img {
   width: 100%;
   aspect-ratio: 1.3;

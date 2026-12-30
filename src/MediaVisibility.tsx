@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { Eye, EyeOff } from "lucide-react";
-import { saveImageSelection } from "./api";
+import { saveMediaSelection } from "./api";
 
-export function ImageVisibility({
+export function MediaVisibility({
   paths,
   hide,
   library,
@@ -19,7 +19,7 @@ export function ImageVisibility({
     setBusy(true);
     setError("");
     try {
-      await saveImageSelection(library, paths, hide);
+      await saveMediaSelection(library, paths, hide);
       changed();
     } catch (err) {
       setError(

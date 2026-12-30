@@ -1,6 +1,6 @@
 # Dragon Hoard
 
-Explore a searchable gallery of game assets on your desktop or NAS. The library combines files from nested directories, preserving their original names and locations. It stores packs, preview images and tags separately from the assets.
+Explore a searchable gallery of game assets on your desktop or NAS. The library combines files from nested directories, preserving their original names and locations. It stores packs, previews and tags separately from the assets.
 
 ## Desktop
 
@@ -53,17 +53,20 @@ Click **Create pack** to open it. Choose a pack in the sidebar to filter its con
 
 Packs group files in the open library without moving them. To add a downloaded ZIP, extract it into the library first, refresh and link the extracted folder. Compressed files appear under **Archives**.
 
-## Add preview images
+## Add preview images and videos
 
-Open a pack or select an asset in the gallery. Click **Add preview images**, or **Preview images** if you already have some. Use **Add images** to upload files from your device. To reuse images in your library, follow these steps.
+Open a pack or select an asset. Click **Add previews**, or **Previews** if you have some already. Use **Add files** to upload one or more images and videos from your device. Each pack or asset can have up to 100 previews in any combination.
 
-1. Click **Choose from library**. For a pack, the picker starts with **This pack**. Switch to **All images** to include images from elsewhere in the library.
-2. Click several thumbnails in the order you want them. The numbers show the order. Search, switch scopes or change pages without losing your selection. If the pack or file has no saved previews, the first selection becomes the cover.
-3. Optionally check **Mark selected images as preview-only** to hide the originals from the gallery. Click **Add previews** with the selected count to save the batch. If any image fails, the whole selection stays unsaved.
+- **PNG, JPEG and WebP** images can be up to 12 MiB and 40 megapixels each. Dragon Hoard saves a scaled WebP copy and a thumbnail. The first still image becomes the default cover, even if you added a video first.
+- **MP4 and WebM** videos play with standard controls. Codec support depends on your device. Uploaded videos are stored in the catalog and can be up to 256 MiB each. For larger clips, use **Import asset** or place them in the library, then choose them from there. Library videos stream directly from their original paths with no size cap. Moving or renaming a linked clip will interrupt playback until you restore the file or add it again from its new location.
+
+To reuse files already in the library, follow these steps.
+
+1. Click **Choose from library**. For a pack, the picker starts with **This pack**. Switch to **All media** to include files from anywhere in the library.
+2. Click images or videos in the order you want them. The numbers show the order. You can search, switch scopes or change pages without losing your selection.
+3. Optionally check **Mark selected files as preview-only** to hide the originals from the gallery. Click **Add previews** with the selected count to save the batch. If any file fails validation the whole selection stays unsaved.
 
 Use the arrows beside the thumbnails to move through previews. With a thumbnail focused, press the left or right arrow key to browse, or Home and End to jump to the first or last preview. Choose **Set as cover** on a saved image to change the thumbnail. Removing a saved preview leaves the original file and its visibility setting intact.
-
-Each pack or file can have up to 100 PNG, JPEG or WebP previews. Each image can be up to 12 MiB and 40 megapixels. The catalog keeps a scaled WebP copy and a thumbnail. The source image stays untouched.
 
 Audio cards and their players automatically use the first available image in this order.
 
@@ -72,19 +75,19 @@ Audio cards and their players automatically use the first available image in thi
 3. The pack's chosen cover.
 4. An existing PNG, JPEG or WebP named `cover`, `folder`, `front`, `thumbnail`, `preview`, `artwork` or the pack name. Dragon Hoard looks in the linked folder itself or among the selected assets of a custom pack.
 
-Removing the last individual preview restores the next available cover. Changing the pack cover updates all tracks that inherit it.
+Removing the last individual cover image restores the next available cover. Changing the pack cover updates all tracks that inherit it.
 
 ## Keep artwork out of the asset gallery
 
-- For one image, open its inspector and click **Mark preview-only**.
-- For several images on the same gallery page, click **Hide images**, select the images, then click **Mark preview-only**. This also works for artwork added before the multi-select picker was available.
-- Open **Preview only** in the sidebar or mobile pack menu to find hidden originals. Click **Restore as asset** in the inspector or use **Restore images** to restore several together.
+- For one image or video, open its inspector and click **Mark preview-only**.
+- For several images or videos on the same gallery page, click **Hide media**, select the files, then click **Mark preview-only**. This also works for artwork added before the multi-select picker was available.
+- Open **Preview only** in the sidebar or mobile pack menu to find hidden originals. Click **Restore as asset** in the inspector or use **Restore media** to restore several together.
 
-Preview-only images stay in their original folders and keep their tags, pack membership and cover assignments. They remain available in the preview picker. The setting applies across the library and excludes these files from normal asset searches and counts. Restoring a file keeps its saved previews.
+Preview-only files stay in their original folders and keep their tags, pack membership and cover assignments. They remain available in the preview picker. The setting applies across the library and excludes these files from normal asset searches and counts. Restoring a file keeps its saved previews.
 
 ## Catalog storage
 
-Desktop catalog data lives in `catalog.sqlite` in Electron's user data directory. Compose uses the persistent `catalog` volume mounted at `/data`. Everyone signed in to the same server can edit its shared metadata, packs, previews and tags. Desktop and server catalogs are independent. Keep a separate backup of the catalog for packs, preview-only settings, saved artwork and any metadata saved only in the catalog.
+Desktop catalog data lives in `catalog.sqlite` in Electron's user data directory. Compose uses the persistent `catalog` volume mounted at `/data`. Everyone signed in to the same server can edit its shared metadata, packs, previews and tags. Desktop and server catalogs are independent. Keep a separate backup of the catalog for packs, preview-only settings, saved artwork, uploaded videos and any metadata saved only in the catalog.
 
 Catalog entries are keyed by library root and relative file path. A replacement at the same path can inherit previous details. Moving a file with its JSON restores the credits and tags at its new location. Other catalog data stays associated with the original path. Use a separate Compose project and volume for each NAS library because every container sees its library at `/library`.
 

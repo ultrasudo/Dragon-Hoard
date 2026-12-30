@@ -1,6 +1,6 @@
 import { pageSize } from "./limits";
 import { useState, useEffect } from "react";
-import { Search, ChevronLeft, ChevronRight } from "lucide-react";
+import { Film, Search, ChevronLeft, ChevronRight } from "lucide-react";
 import type { Gallery } from "./catalog";
 import type { Pack } from "./packs";
 import type { PreviewTarget } from "./artwork";
@@ -82,8 +82,8 @@ export function AssetPicker({ paths, onChange, pack, artwork }: PickerProps) {
           <Search />
           <input
             type="search"
-            placeholder={artwork ? "Find images" : "Find assets"}
-            aria-label={artwork ? "Find images" : "Find assets"}
+            placeholder={artwork ? "Find images or videos" : "Find assets"}
+            aria-label={artwork ? "Find images or videos" : "Find assets"}
             value={q}
             onChange={(event) => {
               search(event.target.value);
@@ -109,7 +109,7 @@ export function AssetPicker({ paths, onChange, pack, artwork }: PickerProps) {
                 page(0);
               }}
             >
-              All images
+              All media
             </button>
           </div>
         )}
@@ -166,9 +166,9 @@ export function AssetPicker({ paths, onChange, pack, artwork }: PickerProps) {
         ) : !data.matched ? (
           <p>
             {inPack
-              ? "No matching images in this pack. Try All images."
+              ? "No matching images or videos in this pack. Try All media."
               : artwork
-                ? "No matching images."
+                ? "No matching images or videos."
                 : "No matching assets"}
           </p>
         ) : (
@@ -185,13 +185,20 @@ export function AssetPicker({ paths, onChange, pack, artwork }: PickerProps) {
                   disabled={a.alreadyAdded || (!checked && !remaining)}
                   onClick={() => toggle([a.path], checked)}
                 >
-                  <img
-                    loading="lazy"
-                    alt=""
-                    src={
-                      "/api/thumbnail?" + new URLSearchParams({ path: a.path })
-                    }
-                  />
+                  {a.kind === "Video" ? (
+                    <span className="clip-icon">
+                      <Film />
+                    </span>
+                  ) : (
+                    <img
+                      loading="lazy"
+                      alt=""
+                      src={
+                        "/api/thumbnail?" +
+                        new URLSearchParams({ path: a.path })
+                      }
+                    />
+                  )}
                   {checked && <b>{[...paths].indexOf(a.path) + 1}</b>}
                   <span>{a.name}</span>
                   <small>

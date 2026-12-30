@@ -13,7 +13,7 @@ import {
   Square,
   SquareCheck,
 } from "lucide-react";
-import { extension, mediaType } from "./formats";
+import { canHide, extension, mediaType } from "./formats";
 import { fileUrl } from "./api";
 import type { Asset } from "./catalog";
 
@@ -49,7 +49,7 @@ export function AssetCard({
       <button
         className="card"
         title={asset.path}
-        disabled={selecting && asset.kind !== "Images"}
+        disabled={selecting && !canHide(asset.kind)}
         onClick={open}
         aria-pressed={selected}
       >
@@ -64,7 +64,7 @@ export function AssetCard({
           ) : (
             <Icon />
           )}
-          {selecting && asset.kind === "Images" && (
+          {selecting && canHide(asset.kind) && (
             <div className="image-mark">
               {selected ? <SquareCheck /> : <Square />}
             </div>

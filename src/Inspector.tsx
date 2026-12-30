@@ -1,12 +1,12 @@
 import { MetadataEditor } from "./MetadataEditor";
 import type { AssetDetails } from "./assetDetails";
-import { assetArt, previewUrl } from "./artwork";
+import { assetArt, coverId, previewUrl } from "./artwork";
 import type { Pack } from "./packs";
 import { lazy, Suspense, useEffect, useState } from "react";
-import { Download, X, File, ImagePlus, Package } from "lucide-react";
-import { ImageVisibility } from "./ImageVisibility";
+import { Download, X, File, Film, ImagePlus, Package } from "lucide-react";
+import { MediaVisibility } from "./MediaVisibility";
 import { bytes, fileUrl } from "./api";
-import { extension, mediaType } from "./formats";
+import { canHide, extension, mediaType } from "./formats";
 import type { Asset as Entry } from "./catalog";
 import { Tags, type EditTag } from "./Tags";
 
@@ -78,6 +78,7 @@ export function Inspector({
   previews: () => void;
   openPack: () => void;
 }) {
+  const cover = coverId(entry.previews);
   const [size, setSize] = useState<number>();
   useEffect(() => {
     const controller = new AbortController();
@@ -116,18 +117,18 @@ export function Inspector({
       <button className="preview-link" onClick={previews}>
         {entry.previews.length ? (
           <>
-            <img alt="" src={previewUrl(entry.previews[0], true)} />
-            Preview images ({entry.previews.length})
+            {cover ? <img alt="" src={previewUrl(cover, true)} /> : <Film />}
+            Previews ({entry.previews.length})
           </>
         ) : (
           <>
             <ImagePlus />
-            Add preview images
+            Add previews
           </>
         )}
       </button>
-      {entry.kind === "Images" && (
-        <ImageVisibility
+      {canHide(entry.kind) && (
+        <MediaVisibility
           paths={new Set([entry.path])}
           hide={!entry.previewOnly}
           library={library}

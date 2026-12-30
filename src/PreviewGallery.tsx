@@ -1,6 +1,7 @@
-import { useEffect, useRef } from "react";
-import { ChevronLeft, ChevronRight, Star } from "lucide-react";
-import { previewUrl } from "./artwork";
+import { useEffect, useRef, useState } from "react";
+import { ChevronLeft, ChevronRight, Film, Star } from "lucide-react";
+import { extension } from "./formats";
+import { coverId, isVideoPreview, previewUrl } from "./artwork";
 
 interface Props {
   ids: string[];
@@ -9,10 +10,31 @@ interface Props {
   choose: (id: string) => void;
 }
 
+function VideoPreview({ id }: { id: string }) {
+  const [failed, setFailed] = useState(false);
+  if (failed)
+    return (
+      <p role="alert">
+        Video unavailable. Check the original file and codec support.
+      </p>
+    );
+  return (
+    <video
+      aria-label="Selected video"
+      controls
+      playsInline
+      preload="metadata"
+      src={previewUrl(id)}
+      onError={() => setFailed(true)}
+    />
+  );
+}
+
 export function PreviewGallery({ ids, current, busy, choose }: Props) {
   const strip = useRef<HTMLDivElement>(null);
   const active = useRef<HTMLButtonElement>(null);
   const index = ids.indexOf(current);
+  const cover = coverId(ids);
   const multiple = ids.length > 1;
 
   useEffect(() => {
@@ -28,7 +50,11 @@ export function PreviewGallery({ ids, current, busy, choose }: Props) {
   return (
     <>
       <div className="featured">
-        <img alt="Selected preview" src={previewUrl(current)} />
+        {isVideoPreview(current) ? (
+          <VideoPreview key={current} id={current} />
+        ) : (
+          <img alt="Selected preview" src={previewUrl(current)} />
+        )}
       </div>
       <div
         className="preview-navigation"
@@ -69,14 +95,23 @@ export function PreviewGallery({ ids, current, busy, choose }: Props) {
             <button
               key={id}
               ref={id === current ? active : undefined}
-              aria-label={"Preview " + (i + 1)}
+              aria-label={
+                (isVideoPreview(id) ? "Video preview " : "Preview ") + (i + 1)
+              }
               aria-pressed={id === current}
               tabIndex={id === current ? 0 : -1}
               disabled={busy}
               onClick={() => choose(id)}
             >
-              <img loading="lazy" alt="" src={previewUrl(id, true)} />
-              {!i && <Star />}
+              {isVideoPreview(id) ? (
+                <span className="clip-icon">
+                  <Film />
+                  {extension(id).toUpperCase()}
+                </span>
+              ) : (
+                <img loading="lazy" alt="" src={previewUrl(id, true)} />
+              )}
+              {id === cover && <Star />}
             </button>
           ))}
         </div>

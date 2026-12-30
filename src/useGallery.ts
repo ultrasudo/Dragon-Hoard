@@ -1,4 +1,5 @@
 import { useEffect, useReducer, useRef, useState } from "react";
+import { canHide } from "./formats";
 import type { Gallery, Asset } from "./catalog";
 import { normalizeTag } from "./assetDetails";
 export const initial = {
@@ -17,7 +18,7 @@ export function useGallery() {
   const [busy, setBusy] = useState(true);
   const [selected, select] = useState<Asset>();
   const [marked, mark] = useState<Set<string>>();
-  const images = data?.assets.filter((asset) => asset.kind === "Images") ?? [];
+  const media = data?.assets.filter((asset) => canHide(asset.kind)) ?? [];
   function openAsset(asset: Asset) {
     if (!marked) {
       select(asset);
@@ -160,7 +161,7 @@ export function useGallery() {
     openAsset,
     marked,
     mark,
-    images,
+    media,
     refresh,
     choose,
     imported,

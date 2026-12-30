@@ -2,7 +2,20 @@ import type { Asset } from "./catalog";
 import type { Pack } from "./packs";
 import { mediaType } from "./formats";
 
-export const previewTypes = ["image/png", "image/jpeg", "image/webp"];
+export const videoTypes = ["video/mp4", "video/webm"];
+export const previewTypes = [
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+  ...videoTypes,
+];
+// Keep existing image identifiers and URLs stable. Video IDs include their container.
+export function isVideoPreview(id: string) {
+  return id.startsWith("video-") && videoTypes.includes(mediaType(id));
+}
+export function coverId(ids: string[]) {
+  return ids.find((id) => !isVideoPreview(id));
+}
 export type PreviewTarget = { pack: string } | { path: string };
 export interface PreviewBytes {
   thumb: Uint8Array;
@@ -20,11 +33,13 @@ function thumbnailUrl(path: string) {
   return "/api/thumbnail?" + new URLSearchParams({ path });
 }
 export function packArt(pack: Pack) {
-  if (pack.previews.length) return previewUrl(pack.previews[0], true);
+  const cover = coverId(pack.previews);
+  if (cover) return previewUrl(cover, true);
   if (pack.cover) return thumbnailUrl(pack.cover);
 }
 export function assetArt(asset: Asset, pack?: Pack) {
-  if (asset.previews.length) return previewUrl(asset.previews[0], true);
+  const cover = coverId(asset.previews);
+  if (cover) return previewUrl(cover, true);
   if (asset.cover) return thumbnailUrl(asset.cover);
   if (asset.kind === "Audio" && pack) return packArt(pack);
   if (mediaType(asset.name).startsWith("image/"))

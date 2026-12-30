@@ -76,3 +76,6 @@ export function assetKind(name: string) {
   }
 }
 export type Kind = ReturnType<typeof assetKind>;
+export function canHide(kind: Kind) {
+  return kind === "Images" || kind === "Video";
+}

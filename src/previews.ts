@@ -1,15 +1,21 @@
-import { maxPreviews } from "./limits";
+import { maxPreviews, maxVideoBytes } from "./limits";
 import { transaction } from "./transaction";
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import type { PreviewBytes, PreviewTarget } from "./artwork";
+import { videoId, writeVideo, videoParts } from "./video";
+import {
+  isVideoPreview,
+  type PreviewBytes,
+  type PreviewTarget,
+} from "./artwork";
 
 function owner(target: PreviewTarget) {
   return "pack" in target ? ["pack", target.pack] : ["asset", target.path];
 }
 
-// Images are independent of the read-only library. Query their IDs for
-// gallery pages and read the binary data only when a preview is visible.
+export type SelectedPreview = PreviewBytes | { video: string };
+
+// Gallery pages list IDs only. Read binary data on demand.
 export class PreviewStore {
   constructor(private db: DatabaseSync) {
     db.exec(`
@@ -25,6 +31,11 @@ export class PreviewStore {
    preview TEXT PRIMARY KEY REFERENCES previews(id) ON DELETE CASCADE,
    path TEXT NOT NULL
  );
+ CREATE TABLE IF NOT EXISTS preview_video_chunks (
+   preview TEXT REFERENCES previews(id) ON DELETE CASCADE,
+   part INTEGER NOT NULL, data BLOB NOT NULL, PRIMARY KEY(preview,part)
+ ) WITHOUT ROWID;
+ DELETE FROM previews WHERE kind='upload' AND CAST(owner AS INTEGER)<unixepoch()-86400;
  CREATE INDEX IF NOT EXISTS preview_owner ON previews(library,kind,owner);
  CREATE TRIGGER IF NOT EXISTS remove_pack_previews AFTER DELETE ON packs
  BEGIN
@@ -63,34 +74,37 @@ export class PreviewStore {
   visibility(library: string, paths: string[], hidden: boolean) {
     transaction(this.db, () => this.setHidden(library, paths, hidden));
   }
-  // Decode before taking the write lock. Recheck membership and capacity
-  // here so concurrent editors cannot leave a partially hidden batch.
+  private checkTarget(library: string, target: PreviewTarget, count: number) {
+    if (this.ids(library, target).length + count > maxPreviews)
+      throw new Error("Too many previews");
+    if (
+      "pack" in target &&
+      !this.db
+        .prepare("SELECT 1 FROM packs WHERE library=? AND id=?")
+        .get(library, target.pack)
+    )
+      throw new Error("Pack no longer available");
+  }
+  // Validate files before taking the write lock. Recheck membership and
+  // capacity here so competing edits cannot leave a partially hidden batch.
   addFromLibrary(
     library: string,
     target: PreviewTarget,
-    images: Map<string, PreviewBytes>,
+    selection: Map<string, SelectedPreview>,
     hide: boolean,
   ) {
     transaction(this.db, () => {
       const used = this.sources(library, target);
-      if (this.ids(library, target).length + images.size > maxPreviews)
-        throw new Error("Too many previews");
-      if (
-        "pack" in target &&
-        !this.db
-          .prepare("SELECT 1 FROM packs WHERE library=? AND id=?")
-          .get(library, target.pack)
-      )
-        throw new Error("Pack no longer available");
+      this.checkTarget(library, target, selection.size);
       const link = this.db.prepare(
         "INSERT INTO preview_sources(preview,path) VALUES(?,?)",
       );
-      for (const [path, bytes] of images) {
+      for (const [path, bytes] of selection) {
         if (used.has(path)) throw new Error("Duplicate preview");
         const id = this.insert(library, target, bytes);
         link.run(id, path);
       }
-      if (hide) this.setHidden(library, [...images.keys()], true);
+      if (hide) this.setHidden(library, [...selection.keys()], true);
     });
   }
   ids(library: string, target: PreviewTarget) {
@@ -111,25 +125,92 @@ export class PreviewStore {
       .get(library, id)?.data as Uint8Array | undefined;
   }
   add(library: string, target: PreviewTarget, bytes: PreviewBytes) {
-    if (this.ids(library, target).length >= maxPreviews)
-      throw new Error("Too many previews");
-    return this.insert(library, target, bytes);
+    return transaction(this.db, () => {
+      this.checkTarget(library, target, 1);
+      return this.insert(library, target, bytes);
+    });
   }
-  private insert(library: string, target: PreviewTarget, bytes: PreviewBytes) {
-    const id = randomUUID();
+  private insert(
+    library: string,
+    target: PreviewTarget,
+    bytes: SelectedPreview,
+  ) {
+    const video = "video" in bytes;
+    const id = video ? videoId(bytes.video) : randomUUID();
+    const empty = Buffer.alloc(0);
     this.db
       .prepare(
         "INSERT INTO previews(id,library,kind,owner,thumb,image) VALUES(?,?,?,?,?,?)",
       )
-      .run(id, library, ...owner(target), bytes.thumb, bytes.image);
+      .run(
+        id,
+        library,
+        ...owner(target),
+        video ? empty : bytes.thumb,
+        video ? empty : bytes.image,
+      );
     return id;
+  }
+  async addVideo(
+    library: string,
+    target: PreviewTarget,
+    type: string,
+    body: AsyncIterable<Buffer>,
+    size: number,
+    signal: AbortSignal,
+  ) {
+    if (!Number.isSafeInteger(size) || size <= 0 || size > maxVideoBytes)
+      throw new Error("Invalid video size");
+    this.checkTarget(library, target, 1);
+    const id = videoId(type);
+    this.db
+      .prepare(
+        "INSERT INTO previews(id,library,kind,owner,thumb,image) VALUES(?,?,'upload',unixepoch(),X'',X'')",
+      )
+      .run(id, library);
+    try {
+      await writeVideo(this.db, id, body, size, signal);
+      transaction(this.db, () => {
+        this.checkTarget(library, target, 1);
+        this.db
+          .prepare("UPDATE previews SET kind=?, owner=? WHERE id=?")
+          .run(...owner(target), id);
+      });
+    } catch (error) {
+      this.db.prepare("DELETE FROM previews WHERE id=?").run(id);
+      throw error;
+    }
+  }
+  video(library: string, id: string) {
+    const row = this.db
+      .prepare(
+        `
+      SELECT path FROM previews LEFT JOIN preview_sources ON preview=id
+      WHERE library=? AND id=? AND kind IN ('asset','pack')
+    `,
+      )
+      .get(library, id);
+    if (!row) throw new Error("Unknown preview");
+    if (typeof row.path === "string") return { path: row.path };
+    const size = Number(
+      this.db
+        .prepare(
+          "SELECT sum(length(data)) AS size FROM preview_video_chunks WHERE preview=?",
+        )
+        .get(id)?.size,
+    );
+    return {
+      size,
+      parts: (start: number, end: number) =>
+        videoParts(this.db, id, start, end),
+    };
   }
   change(library: string, target: PreviewTarget, id: string, action: string) {
     if (!this.ids(library, target).includes(id))
       throw new Error("Unknown preview");
     if (action === "remove") {
       this.db.prepare("DELETE FROM previews WHERE id=?").run(id);
-    } else if (action === "cover") {
+    } else if (action === "cover" && !isVideoPreview(id)) {
       this.db
         .prepare(
           "UPDATE previews SET priority=(id=?) WHERE library=? AND kind=? AND owner=?",

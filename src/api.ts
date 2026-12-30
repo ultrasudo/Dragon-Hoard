@@ -6,7 +6,7 @@ declare global {
     desktop?: {
       layout: () => Promise<Layout>;
       saveLayout: (value: Layout) => Promise<void>;
-      choose: () => Promise<boolean>;
+      choose: (network?: boolean) => Promise<boolean>;
       openSource: (url: string) => Promise<void>;
     };
   }

@@ -1,3 +1,4 @@
+import type { DriveStatus } from "./networkDrive";
 import { GalleryIndex } from "./galleryIndex";
 import { normalizeTag } from "./assetDetails";
 import type { AssetDetails } from "./assetDetails";
@@ -18,6 +19,7 @@ export type Asset = Entry & {
   alreadyAdded?: boolean;
 };
 export interface Gallery {
+  drive?: DriveStatus;
   root: string;
   id: string;
   assets: Asset[];
@@ -78,13 +80,17 @@ export class Catalog {
   }
 
   invalidate(library: Library) {
+    library.drive?.invalidate();
     if (this.snapshot?.library === library) this.snapshot = undefined;
   }
 
   scan(library: Library, refresh = false) {
     if (this.snapshot?.library !== library || refresh) {
-      const scan = library.scan().then(async (listing) => {
-        await this.metadata.restore(library, listing);
+      const read = library.drive
+        ? library.drive.listing(library, refresh)
+        : library.scan();
+      const scan = read.then(async (listing) => {
+        if (!listing.cached) await this.metadata.restore(library, listing);
         return listing;
       });
       this.cached = undefined;
@@ -161,6 +167,7 @@ export class Catalog {
     );
     return {
       ...page,
+      drive: library.drive?.status(),
       root,
       id: library.id,
       assets,

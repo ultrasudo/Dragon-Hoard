@@ -110,16 +110,53 @@ export function useGallery() {
     };
   }, [filters, revision]);
 
-  async function choose() {
+  const drive = data?.drive;
+  useEffect(() => {
+    if (!drive) return;
+    const controller = new AbortController();
+    let pending = false;
+    async function check() {
+      if (pending || document.hidden) return;
+      pending = true;
+      try {
+        const response = await fetch("/api/drive/status", {
+          signal: controller.signal,
+        });
+        if (!response.ok) return;
+        const status = await response.json();
+        if (!controller.signal.aborted && status.online !== drive?.online) {
+          if (status.online) rescan.current = true;
+          reload();
+        }
+      } catch {
+        // Closing or switching the library cancels the status request.
+      } finally {
+        pending = false;
+      }
+    }
+    const timer = setInterval(check, 30000);
+    window.addEventListener("focus", check);
+    return () => {
+      controller.abort();
+      clearInterval(timer);
+      window.removeEventListener("focus", check);
+    };
+  }, [drive]);
+
+  async function choose(network = false) {
     try {
-      if (await window.desktop?.choose()) {
+      if (await window.desktop?.choose(network)) {
+        setError("");
+        mark(undefined);
         select(undefined);
         setData(undefined);
         setFilters(initial);
         reload();
       }
     } catch {
-      setError("Unable to open this library.");
+      setError(
+        "Unable to open this library. Check that the folder is mounted and readable.",
+      );
     }
   }
 

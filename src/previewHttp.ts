@@ -122,7 +122,7 @@ export async function servePreview(
       }
       const video = store.video(library.id, image);
       if (video.path !== undefined)
-        return sendFile(res, await library.assertFile(video.path), false);
+        return sendFile(res, await library.mediaFile(video.path), false);
       res.setHeader("Content-Type", mediaType(image));
       const range = mediaRange(res, video.size);
       if (range) await pipeline(video.parts(range.start, range.end), res);

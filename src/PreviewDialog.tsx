@@ -27,6 +27,7 @@ export interface PreviewSelection {
 }
 interface Props extends PreviewSelection {
   library: string;
+  readOnly: boolean;
   close: () => void;
   update: (ids: string[]) => void;
 }
@@ -34,6 +35,7 @@ interface Props extends PreviewSelection {
 export function PreviewDialog({
   target,
   name,
+  readOnly,
   previews,
   library,
   close,
@@ -163,7 +165,7 @@ export function PreviewDialog({
                   choose={choose}
                 />
                 <div className="preview-actions">
-                  {!isVideoPreview(current) && (
+                  {!readOnly && !isVideoPreview(current) && (
                     <button
                       disabled={busy || current === cover}
                       onClick={() => edit("cover")}
@@ -178,6 +180,7 @@ export function PreviewDialog({
                     </small>
                   )}
                   <button
+                    hidden={readOnly}
                     className="danger"
                     disabled={busy}
                     onClick={() =>
@@ -190,45 +193,49 @@ export function PreviewDialog({
                 </div>
               </>
             )}
-            <input
-              hidden
-              ref={input}
-              aria-label="Preview files"
-              type="file"
-              multiple
-              accept={previewTypes.join(",")}
-              onChange={(e) => {
-                const files = Array.from(e.target.files ?? []);
-                if (files.length) void edit("add", files);
-                e.target.value = "";
-              }}
-            />
-            <button
-              disabled={busy || ids.length >= maxPreviews}
-              className="upload"
-              onClick={() => input.current?.click()}
-            >
-              <ImagePlus />
-              {busy ? "Saving…" : "Add files"}
-              <small>
-                PNG, JPEG or WebP up to {imageLimit} · MP4 or WebM up to{" "}
-                {videoLimit}
-              </small>
-              <small>
-                {ids.length} / {maxPreviews} previews
-              </small>
-            </button>
-            <button
-              className="pick-library"
-              disabled={busy || ids.length >= maxPreviews}
-              onClick={() => {
-                setMessage("");
-                setPicking(true);
-              }}
-            >
-              <LibraryBig />
-              Choose from library
-            </button>
+            {!readOnly && (
+              <>
+                <input
+                  hidden
+                  ref={input}
+                  aria-label="Preview files"
+                  type="file"
+                  multiple
+                  accept={previewTypes.join(",")}
+                  onChange={(e) => {
+                    const files = Array.from(e.target.files ?? []);
+                    if (files.length) void edit("add", files);
+                    e.target.value = "";
+                  }}
+                />
+                <button
+                  disabled={busy || ids.length >= maxPreviews}
+                  className="upload"
+                  onClick={() => input.current?.click()}
+                >
+                  <ImagePlus />
+                  {busy ? "Saving…" : "Add files"}
+                  <small>
+                    PNG, JPEG or WebP up to {imageLimit} · MP4 or WebM up to{" "}
+                    {videoLimit}
+                  </small>
+                  <small>
+                    {ids.length} / {maxPreviews} previews
+                  </small>
+                </button>
+                <button
+                  className="pick-library"
+                  disabled={busy || ids.length >= maxPreviews}
+                  onClick={() => {
+                    setMessage("");
+                    setPicking(true);
+                  }}
+                >
+                  <LibraryBig />
+                  Choose from library
+                </button>
+              </>
+            )}
           </>
         )}
         {message && <p role="alert">{message}</p>}

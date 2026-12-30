@@ -13,6 +13,15 @@ npm start
 
 Choose **Open library** once. Dragon Hoard remembers the last directory you picked. Set `HOARD_ROOT` to override it at launch. Use **Refresh library** to rescan after adding or changing files.
 
+## Use a mounted NAS in the desktop app
+
+1. Connect to the Synology shared folder in your operating system. Map a network drive in Windows, connect to an SMB share in Finder or mount the share on Linux.
+2. In Dragon Hoard, choose **Settings → Open network drive** and select the mounted asset folder. The desktop app uses your operating system's permissions. You can skip the Container Manager setup for this workflow.
+3. Keep using the same mount path. The first scan saves a searchable index locally. Subsequent launches use that index. Click **Rescan** to pick up external changes, including changes to JSON metadata. The app keeps up to 2,048 recently loaded thumbnails between scans. Manually added image and video previews are still stored in your desktop catalog.
+4. If the drive disconnects, you can browse saved entries and previews. Editing is disabled while offline. Remount the share and click **Reconnect**. An empty mount point after a previously populated scan is treated as disconnected to preserve the last catalog.
+
+**Open library** continues to open a local folder. For a fixed network library at launch, set `HOARD_NETWORK_ROOT` to its absolute, canonical mount path. This setting takes precedence over `HOARD_ROOT`. Catalog and cache data are local to each desktop.
+
 ## Change the layout
 
 Use **Grid view** or **List view** beside the asset count. Open **Settings** in the top bar to resize thumbnails, hide secondary details or collapse the desktop sidebar. **Reset layout** restores the defaults. These preferences stay on this device and survive restarts. The browser keeps a separate layout for each site.

@@ -9,6 +9,8 @@ import { initial, useGallery } from "./useGallery";
 import { MetadataDrafts } from "./MetadataEditor";
 import { createRoot } from "react-dom/client";
 import {
+  HardDrive,
+  Network,
   Package,
   ImagePlus,
   Pencil,
@@ -68,10 +70,17 @@ function App() {
         previews: current.previews,
       });
   }
+  const offline = data?.drive?.online === false;
   const add = (
-    <button className="primary" onClick={choose}>
+    <button className="primary" onClick={() => choose()}>
       <Plus />
       Open library
+    </button>
+  );
+  const networkButton = window.desktop && (
+    <button className="network-button" onClick={() => choose(true)}>
+      <Network />
+      Open network drive
     </button>
   );
   const pages = data ? Math.ceil(data.matched / pageSize) : 0;
@@ -100,8 +109,10 @@ function App() {
               onChange={(e) => filter({ q: e.target.value })}
             />
           </label>
-          {data && <ImportAsset library={data} imported={imported} />}
-          {data && (
+          {data && !offline && (
+            <ImportAsset library={data} imported={imported} />
+          )}
+          {data && !offline && (
             <button
               title="Add pack"
               aria-label="Add pack"
@@ -115,7 +126,19 @@ function App() {
           <button title="Refresh library" disabled={busy} onClick={refresh}>
             <RefreshCw />
           </button>
-          <Settings preferences={preferences} />
+          <Settings preferences={preferences}>
+            {window.desktop && (
+              <fieldset className="library-settings">
+                <legend>Library</legend>
+                {data && <p>{data.drive?.directory ?? data.root}</p>}
+                <button onClick={() => choose()}>
+                  <HardDrive />
+                  Open local folder
+                </button>
+                {networkButton}
+              </fieldset>
+            )}
+          </Settings>
         </header>
         {error ? (
           <p role="alert">{error}</p>
@@ -125,11 +148,24 @@ function App() {
             <h2>Start your library</h2>
             <p>Choose your collection to see all its assets here.</p>
             {add}
+            {networkButton}
           </section>
         ) : !data ? (
           <p>Reading library…</p>
         ) : (
           <>
+            {data.drive && (
+              <div className={"drive-bar" + (offline ? " offline" : "")}>
+                <Network />
+                <span title={data.drive.directory}>{data.root}</span>
+                <small role="status">
+                  {offline ? "Drive offline" : "Network drive"}
+                </small>
+                <button disabled={busy} onClick={refresh}>
+                  {offline ? "Reconnect" : "Rescan"}
+                </button>
+              </div>
+            )}
             {(data.packs.length > 0 ||
               data.previewOnlyCount > 0 ||
               previewOnly) && (
@@ -160,6 +196,7 @@ function App() {
                   className="pack-art"
                   onClick={managePackPreviews}
                   aria-label="View pack artwork"
+                  disabled={offline && !current.previews.length}
                 >
                   {packArt(current) ? (
                     <img src={packArt(current)} alt="Pack cover" />
@@ -174,13 +211,19 @@ function App() {
                   </small>
                   <h2>{current.name}</h2>
                   <div className="pack-tools">
-                    <button onClick={managePackPreviews}>
+                    <button
+                      disabled={offline && !current.previews.length}
+                      onClick={managePackPreviews}
+                    >
                       <ImagePlus />
                       {current.previews.length
                         ? "Previews (" + current.previews.length + ")"
                         : "Add previews"}
                     </button>
-                    <button onClick={() => setEditing("edit")}>
+                    <button
+                      disabled={offline}
+                      onClick={() => setEditing("edit")}
+                    >
                       <Pencil />
                       Edit pack
                     </button>
@@ -208,7 +251,7 @@ function App() {
                   <X />
                 </button>
               )}
-              {!marked && media.length > 1 && (
+              {!offline && !marked && media.length > 1 && (
                 <button
                   className="select-images"
                   disabled={busy}
@@ -282,7 +325,9 @@ function App() {
                         ? "This pack has no visible assets."
                         : data.previewOnlyCount
                           ? "All files are in Preview only."
-                          : "Your library is empty."}
+                          : offline
+                            ? "Connect the drive to scan your library."
+                            : "Your library is empty."}
                 </p>
               )}
               <div
@@ -314,7 +359,8 @@ function App() {
       </main>
       {data && selected && (
         <Inspector
-          key={selected.path}
+          key={data.id + selected.path + offline}
+          offline={offline}
           entry={selected}
           library={data.id}
           visibilityChanged={reload}
@@ -352,6 +398,7 @@ function App() {
       {data && preview && (
         <PreviewDialog
           {...preview}
+          readOnly={offline}
           library={data.id}
           close={() => setPreview(undefined)}
           update={(ids) => {

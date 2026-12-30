@@ -1,3 +1,4 @@
+import { NetworkDrive } from "./networkDrive";
 import { metadataSuffix } from "./assetDetails";
 import { createHash } from "node:crypto";
 import { lstat, readdir, realpath } from "node:fs/promises";
@@ -13,6 +14,7 @@ export interface Listing {
   entries: Entry[];
   sidecars: Set<string>;
   skipped: number;
+  cached?: boolean;
 }
 
 function allowed(name: string) {
@@ -28,8 +30,23 @@ function allowed(name: string) {
 
 export class Library {
   readonly id: string;
-  private constructor(private directory: string) {
+  readonly drive?: NetworkDrive;
+  private constructor(
+    readonly directory: string,
+    cache?: string,
+  ) {
     this.id = createHash("sha256").update(directory).digest("hex");
+    if (cache) this.drive = new NetworkDrive(directory, join(cache, this.id));
+  }
+
+  static network(directory: string, cache: string) {
+    return new Library(directory, cache);
+  }
+
+  async mediaFile(path: string) {
+    if (this.drive && !this.drive.online)
+      throw new Error("Network drive unavailable");
+    return this.assertFile(path);
   }
   importTarget(name: string) {
     if (

@@ -199,3 +199,48 @@ main > .title {
     display: none;
   }
 }
+.asset-fields {
+  min-width: 0;
+  border: none;
+  padding: 0;
+  margin: 0;
+}
+button[hidden] {
+  display: none;
+}
+.library-settings p {
+  margin: 4px 0 10px;
+  overflow-wrap: anywhere;
+}
+.library-settings button {
+  width: 100%;
+}
+.network-button {
+  color: var(--accent);
+}
+.empty .network-button {
+  margin: 0 auto;
+}
+.drive-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 20px;
+  font-size: 13px;
+  border-bottom: 1px solid var(--line);
+}
+.drive-bar small,
+.drive-bar svg {
+  color: #87d4ac;
+  flex: none;
+}
+.drive-bar.offline small,
+.drive-bar.offline svg {
+  color: var(--accent);
+}
+.drive-bar button {
+  font-size: 12px;
+  padding: 6px;
+  margin-left: auto;
+}

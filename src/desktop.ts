@@ -11,12 +11,20 @@ import { createApp } from "./http";
 
 async function start() {
   const lastLibrary = join(app.getPath("userData"), "last-library.txt");
-  const root =
-    process.env.HOARD_ROOT ??
-    (await readFile(lastLibrary, "utf8").catch(() => ""));
-  let library = root
-    ? await Library.open(root).catch(() => undefined)
-    : undefined;
+  const cache = join(app.getPath("userData"), "Network");
+  // Existing last-library.txt files contain a plain local path.
+  const saved = await readFile(lastLibrary, "utf8").catch(() => "");
+  const root = process.env.HOARD_NETWORK_ROOT
+    ? "network:" + process.env.HOARD_NETWORK_ROOT
+    : (process.env.HOARD_ROOT ?? saved);
+  let library: Library | undefined;
+  try {
+    if (root.startsWith("network:"))
+      library = Library.network(root.slice("network:".length), cache);
+    else if (root) library = await Library.open(root);
+  } catch {
+    console.warn("Could not restore the last library.");
+  }
   const authorization = "Bearer " + randomUUID();
   const catalog = new Catalog(join(app.getPath("userData"), "catalog.sqlite"));
   const server = createApp(() => library, authorization, catalog).listen(
@@ -77,16 +85,23 @@ async function start() {
     if (!link) throw new Error("Expected an HTTP or HTTPS source");
     await shell.openExternal(link);
   });
-  ipcMain.handle("choose", async (event) => {
+  ipcMain.handle("choose", async (event, network: unknown) => {
     if (event.senderFrame !== win.webContents.mainFrame) return false;
     const { filePaths } = await dialog.showOpenDialog(win, {
+      title:
+        network === true
+          ? "Choose a folder on a mounted network drive"
+          : "Choose a local library",
       properties: ["openDirectory"],
     });
     if (!filePaths.length) return false;
-    library = await Library.open(filePaths[0]);
-    await writeFile(lastLibrary, filePaths[0]).catch(() =>
-      console.warn("Could not remember library"),
-    );
+    const folder = await Library.open(filePaths[0]);
+    library =
+      network === true ? Library.network(folder.directory, cache) : folder;
+    await writeFile(
+      lastLibrary,
+      (network === true ? "network:" : "") + folder.directory,
+    ).catch(() => console.warn("Could not remember library"));
     return true;
   });
   app.on("window-all-closed", () => {

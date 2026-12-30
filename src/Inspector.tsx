@@ -59,6 +59,7 @@ function Preview({
 }
 export function Inspector({
   entry,
+  offline,
   library,
   visibilityChanged,
   metadataSaved,
@@ -70,6 +71,7 @@ export function Inspector({
 }: {
   entry: Entry;
   library: string;
+  offline: boolean;
   visibilityChanged: () => void;
   metadataSaved: (details: AssetDetails) => void;
   close: () => void;
@@ -101,7 +103,11 @@ export function Inspector({
         {size === undefined ? (
           "Loading…"
         ) : size < 0 ? (
-          "File unavailable"
+          offline ? (
+            "Connect the network drive to preview this asset."
+          ) : (
+            "File unavailable"
+          )
         ) : (
           <Preview entry={entry} size={size} pack={pack} />
         )}
@@ -114,7 +120,11 @@ export function Inspector({
           <span>{pack.name}</span>
         </button>
       )}
-      <button className="preview-link" onClick={previews}>
+      <button
+        disabled={offline && !entry.previews.length}
+        className="preview-link"
+        onClick={previews}
+      >
         {entry.previews.length ? (
           <>
             {cover ? <img alt="" src={previewUrl(cover, true)} /> : <Film />}
@@ -127,7 +137,7 @@ export function Inspector({
           </>
         )}
       </button>
-      {canHide(entry.kind) && (
+      {!offline && canHide(entry.kind) && (
         <MediaVisibility
           paths={new Set([entry.path])}
           hide={!entry.previewOnly}
@@ -135,22 +145,26 @@ export function Inspector({
           changed={visibilityChanged}
         />
       )}
-      <Tags tags={entry.tags} edit={edit} />
-      <MetadataEditor entry={entry} library={library} saved={metadataSaved} />
+      <fieldset className="asset-fields" disabled={offline}>
+        <Tags tags={entry.tags} edit={edit} />
+        <MetadataEditor entry={entry} library={library} saved={metadataSaved} />
+      </fieldset>
       <dl>
         <dt>Format</dt>
         <dd>{extension(entry.name).toUpperCase() || "—"}</dd>
         <dt>File size</dt>
         <dd>{size != null && size >= 0 ? bytes(size) : "—"}</dd>
       </dl>
-      <a
-        className="primary"
-        download={entry.name}
-        href={fileUrl(entry.path) + "&download"}
-      >
-        <Download />
-        {window.desktop ? "Save a copy" : "Download"}
-      </a>
+      {(!offline || (size !== undefined && size >= 0)) && (
+        <a
+          className="primary"
+          download={entry.name}
+          href={fileUrl(entry.path) + "&download"}
+        >
+          <Download />
+          {window.desktop ? "Save a copy" : "Download"}
+        </a>
+      )}
     </aside>
   );
 }

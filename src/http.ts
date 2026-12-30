@@ -39,6 +39,25 @@ export function createApp(
       const { pathname, searchParams } = new URL(req.url!, "http://localhost");
       const path = searchParams.get("path") ?? "";
       const library = current();
+      if (
+        pathname === "/api/drive/status" &&
+        library?.drive &&
+        req.method === "GET"
+      ) {
+        await library.drive.check();
+        res
+          .writeHead(200, { "Content-Type": "application/json" })
+          .end(JSON.stringify(library.drive.status()));
+        return;
+      }
+      if (
+        req.method === "POST" &&
+        library?.drive &&
+        (!library.drive.online || !(await library.drive.check()))
+      ) {
+        res.writeHead(503).end("Reconnect the network drive to make changes.");
+        return;
+      }
       if (pathname === "/api/previews" && library) {
         await servePreview(
           req,
@@ -129,15 +148,14 @@ export function createApp(
           .writeHead(200, { "Content-Type": "application/json" })
           .end(JSON.stringify(data));
       } else if (pathname === "/api/thumbnail" && library) {
-        const image = await thumbnail(
-          await library.assertFile(path),
-          controller.signal,
-        );
+        const image = library.drive
+          ? await library.drive.thumbnail(library, path, controller.signal)
+          : await thumbnail(await library.assertFile(path), controller.signal);
         res.writeHead(200, { "Content-Type": "image/webp" }).end(image);
       } else if (pathname === "/api/file" && library) {
         await sendFile(
           res,
-          await library.resolve(path),
+          await library.mediaFile(path),
           searchParams.has("download"),
         );
       } else {

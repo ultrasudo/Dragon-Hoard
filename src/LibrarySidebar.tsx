@@ -66,7 +66,12 @@ export function LibrarySidebar({
             </button>
             <div className="group-heading">
               <h4>Packs</h4>
-              <button aria-label="New pack" title="New pack" onClick={addPack}>
+              <button
+                disabled={data.drive?.online === false}
+                aria-label="New pack"
+                title="New pack"
+                onClick={addPack}
+              >
                 <Plus />
               </button>
             </div>

@@ -96,7 +96,24 @@ function parseManifest(text: string, name: string, size: number) {
       )
     )
       throw new ImportError("Remove the main file from other formats.");
-    const files = ordered.map((path, index) => ({ path, size: sizes[index] }));
+    const downloads: (string | null)[] | undefined = value.downloads;
+    if (
+      downloads !== undefined &&
+      (!Array.isArray(downloads) ||
+        downloads.length !== ordered.length ||
+        downloads.some(
+          (id, i) =>
+            id !== null && (typeof id !== "string" || !id || sizes[i] !== 0),
+        ) ||
+        new Set(downloads.filter(Boolean)).size !==
+          downloads.filter(Boolean).length)
+    )
+      throw new ImportError("Invalid network download selection.");
+    const files = ordered.map((path, index) => ({
+      path,
+      size: sizes[index],
+      token: downloads?.[index],
+    }));
     for (const file of files) {
       if (!file.path.startsWith("Previews/")) continue;
       const limit = videoTypes.includes(mediaType(file.path))
@@ -189,6 +206,7 @@ export async function importBundle(
   );
   const stage = await mkdtemp(join(library.directory, ".hoard-import-"));
   let published = false;
+  const moved: (() => Promise<void>)[] = [];
   try {
     if (licenseFrom && metadata.files?.licenseFile)
       await copyLicense(
@@ -206,6 +224,19 @@ export async function importBundle(
         await mkdir(join(stage, file.path.slice(0, slash)), {
           recursive: true,
         });
+      if (file.token) {
+        if (!library.drive)
+          throw new ImportError("Select a network drive first.");
+        try {
+          moved.push(await library.drive.inbox.copy(file.token, dest));
+        } catch {
+          throw new ImportError(
+            "A download changed or could not be copied. Check the network drive and reselect the files.",
+            409,
+          );
+        }
+        continue;
+      }
       const handle = await open(dest, "wx");
       try {
         await handle.writeFile(input.take(file.size));
@@ -222,6 +253,10 @@ export async function importBundle(
     signal.throwIfAborted();
     await rename(stage, target);
     published = true;
+    for (const finish of moved)
+      await finish().catch(() =>
+        console.warn("Original kept in the network inbox."),
+      );
     return folder + "/" + name;
   } finally {
     if (!published) await rm(stage, { recursive: true, force: true });

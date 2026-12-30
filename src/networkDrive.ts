@@ -1,3 +1,4 @@
+import { NetworkInbox } from "./inbox";
 import { OfflineFiles } from "./offlineFiles";
 import { DatabaseSync } from "node:sqlite";
 import { mkdirSync, realpathSync } from "node:fs";
@@ -24,6 +25,7 @@ function contains(parent: string, child: string) {
 // This database can be opened before the OS has mounted the drive.
 export class NetworkDrive {
   readonly copies: OfflineFiles;
+  readonly inbox: NetworkInbox;
   private db: DatabaseSync;
   private scannedAt = 0;
   private hadFiles = false;
@@ -45,6 +47,7 @@ export class NetworkDrive {
     if (contains(directory, local) || contains(local, directory))
       throw new Error("The cache must be separate from the network drive.");
     this.db = new DatabaseSync(join(local, "network.sqlite"));
+    this.inbox = new NetworkInbox(directory);
     this.copies = new OfflineFiles(this.db, join(local, "files"));
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS snapshot (

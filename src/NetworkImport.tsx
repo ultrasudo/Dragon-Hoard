@@ -1,0 +1,224 @@
+import { useEffect, useState } from "react";
+import { Copy, ExternalLink } from "lucide-react";
+import { bytes } from "./api";
+import { sourceLink, sourceLimit } from "./assetDetails";
+import { Dialog } from "./Dialog";
+import { assetKind, extension } from "./formats";
+import { materialQuality, qualityOf } from "./modelFiles";
+import type { InboxBatch, InboxFile } from "./inboxFiles";
+
+type Role = "Model" | "Materials" | "Skip";
+interface Listing {
+  folder: string;
+  files: InboxFile[];
+  pending: number;
+}
+
+export function NetworkImport({
+  library,
+  close,
+  review,
+}: {
+  library: string;
+  close: () => void;
+  review: (batch: InboxBatch) => void;
+}) {
+  const [url, setUrl] = useState("");
+  const [listing, setListing] = useState<Listing>();
+  const [failed, setFailed] = useState("");
+  const [message, setMessage] = useState("");
+  const [copied, setCopied] = useState(false);
+  const [main, setMain] = useState("");
+  const [roles, setRoles] = useState<Record<string, Role>>({});
+  const link = sourceLink(url.trim());
+  useEffect(() => {
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    async function refresh() {
+      try {
+        const res = await fetch("/api/inbox", {
+          method: "POST",
+          headers: { "X-Hoard-Library": library },
+          signal: controller.signal,
+        });
+        if (!res.ok) throw new Error(await res.text());
+        const data: Listing = await res.json();
+        if (!controller.signal.aborted) {
+          setListing(data);
+          setFailed("");
+        }
+      } catch (error) {
+        if (!controller.signal.aborted)
+          setFailed(
+            error instanceof Error ? error.message : "Check the network drive.",
+          );
+      }
+      if (!controller.signal.aborted) timer = setTimeout(refresh, 1800);
+    }
+    void refresh();
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+    };
+  }, [library]);
+  async function open() {
+    if (!link || !window.desktop) return;
+    try {
+      await window.desktop.openSource(link);
+      setMessage(
+        "Finish any store sign-in or download choices in your browser.",
+      );
+    } catch {
+      setMessage("Could not open your default browser.");
+    }
+  }
+  function role(file: InboxFile): Role {
+    return roles[file.inboxToken] ?? defaultRole(file.name);
+  }
+  const files = listing?.files ?? [];
+  const models = files.filter((f) => role(f) === "Model");
+  const primary =
+    models.find((f) => f.inboxToken === main) ??
+    models.find(
+      (f) => extension(f.name) === "glb" && qualityOf(f.name) === "High",
+    ) ??
+    models.find((f) => extension(f.name) === "glb") ??
+    models[0];
+
+  function proceed() {
+    if (!primary) return;
+    const source = link ? new URL(link) : undefined;
+    // Never write signed download parameters to shared metadata.
+    review({
+      primary,
+      source: source ? source.origin + source.pathname : "",
+      formats: models.filter((f) => f !== primary),
+      materials: files
+        .filter((f) => role(f) === "Materials")
+        .map((file) => ({
+          file,
+          quality: materialQuality(file.name),
+          path: file.name,
+        })),
+    });
+  }
+  return (
+    <Dialog title="Import from link" busy={false} close={close}>
+      <div className="import-content inbox">
+        <label className="field">
+          Fab or store link
+          <input
+            placeholder="https://www.fab.com/listings/…"
+            type="url"
+            maxLength={sourceLimit}
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+          />
+        </label>
+        <p>
+          Set your browser to ask where to save downloads. Save all files for
+          one model in this network folder.
+        </p>
+        {listing && (
+          <div className="import-destination">
+            <code>{listing.folder}</code>
+            <button
+              aria-label="Copy download folder"
+              title="Copy download folder"
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(listing.folder);
+                  setCopied(true);
+                } catch {
+                  setMessage("Select the folder path and copy it manually.");
+                }
+              }}
+            >
+              <Copy />
+              {copied ? "Copied" : "Copy"}
+            </button>
+          </div>
+        )}
+        <button
+          className="import-pick"
+          disabled={!listing || !!failed || !link}
+          onClick={open}
+        >
+          <ExternalLink /> Open in default browser
+        </button>
+        {message && <p>{message}</p>}
+        {failed ? (
+          <p role="alert">{failed}</p>
+        ) : (
+          <p role="status">
+            {!listing
+              ? "Connecting to the network drive…"
+              : files.length
+                ? files.length +
+                  " files detected. Choose the main model and skip unrelated files."
+                : "Waiting for downloads…"}
+          </p>
+        )}
+        <div className="inbox-files">
+          {files.map((file) => (
+            <div key={file.inboxToken}>
+              <input
+                type="radio"
+                aria-label={"Main file " + file.name}
+                checked={file === primary}
+                disabled={role(file) !== "Model"}
+                onChange={() => setMain(file.inboxToken)}
+              />
+              <div title={file.name}>
+                {file.name}
+                <small>{bytes(file.size)}</small>
+              </div>
+              <select
+                aria-label={"Use " + file.name + " as"}
+                value={role(file)}
+                onChange={(e) =>
+                  setRoles({
+                    ...roles,
+                    [file.inboxToken]: e.target.value as Role,
+                  })
+                }
+              >
+                {defaultRole(file.name) === "Model" ||
+                extension(file.name) === "zip" ? (
+                  <option>Model</option>
+                ) : null}
+                <option>Materials</option>
+                <option>Skip</option>
+              </select>
+            </div>
+          ))}
+        </div>
+        {!!listing?.pending && <small>Checking for completed downloads…</small>}
+      </div>
+      <footer>
+        <button className="cancel" onClick={close}>
+          Cancel
+        </button>
+        <button
+          className="primary"
+          disabled={
+            !primary || !!failed || !!listing?.pending || (!!url && !link)
+          }
+          onClick={proceed}
+        >
+          Review import
+        </button>
+      </footer>
+    </Dialog>
+  );
+}
+function defaultRole(name: string): Role {
+  const ext = extension(name);
+  if (ext === "zip")
+    return /(?:^|[_ .-])(exr|maps?|textures?|materials?)(?:[_ .-]|$)/i.test(
+      name,
+    )
+      ? "Materials"
+      : "Model";
+  return assetKind(name) === "3D models" ? "Model" : "Materials";
+}

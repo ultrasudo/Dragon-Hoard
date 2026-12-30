@@ -1,9 +1,12 @@
+import type { InboxBatch, ImportFile } from "./inboxFiles";
+import { NetworkImport } from "./NetworkImport";
 import { useRef, useState } from "react";
 import {
   FolderOpen,
   Layers,
   ImagePlus,
   LibraryBig,
+  Link2,
   Paperclip,
   Upload,
   X,
@@ -39,13 +42,15 @@ import {
 import "./import.css";
 
 interface Props {
-  library: { id: string; root: string };
+  library: { id: string; root: string; drive?: unknown };
   imported: (path: string) => void;
 }
 
 export function ImportAsset(props: Props) {
   const input = useRef<HTMLInputElement>(null);
-  const [file, setFile] = useState<File>();
+  const [file, setFile] = useState<ImportFile>();
+  const [inbox, setInbox] = useState(false);
+  const [batch, setBatch] = useState<InboxBatch>();
   return (
     <>
       <input
@@ -68,12 +73,38 @@ export function ImportAsset(props: Props) {
         <Upload />
         <span>Import asset</span>
       </button>
+      {!!props.library.drive && window.desktop && (
+        <button
+          className="new-pack import-button"
+          title="Import from link"
+          aria-label="Import from link"
+          onClick={() => setInbox(true)}
+        >
+          <Link2 />
+          <span>From link</span>
+        </button>
+      )}
+      {inbox && (
+        <NetworkImport
+          library={props.library.id}
+          close={() => setInbox(false)}
+          review={(next) => {
+            setBatch(next);
+            setFile(next.primary);
+            setInbox(false);
+          }}
+        />
+      )}
       {file && (
         <ImportDialog
           key={props.library.id}
           {...props}
           file={file}
-          close={() => setFile(undefined)}
+          batch={batch}
+          close={() => {
+            setFile(undefined);
+            setBatch(undefined);
+          }}
         />
       )}
     </>
@@ -84,15 +115,16 @@ function ImportDialog({
   library,
   imported,
   file,
+  batch,
   close,
-}: Props & { file: File; close: () => void }) {
+}: Props & { file: ImportFile; batch?: InboxBatch; close: () => void }) {
   const [name, setName] = useState(file.name);
   const [credits, setCredits] = useState({
     creator: "",
-    source: "",
+    source: batch?.source ?? "",
     license: "",
   });
-  const [formats, setFormats] = useState<File[]>([]);
+  const [formats, setFormats] = useState<ImportFile[]>(batch?.formats ?? []);
   const [previews, setPreviews] = useState<File[]>([]);
   const [licenseFile, setLicenseFile] = useState<File | SavedLicense>();
   const [pickingLicense, setPickingLicense] = useState(false);
@@ -101,8 +133,9 @@ function ImportDialog({
   const [error, setError] = useState("");
   const pending = useRef<AbortController | null>(null);
   const destination = name.trim();
-  const model = useModelImport(file, formats, destination);
+  const model = useModelImport(file, formats, destination, batch?.materials);
   const grouped = !!(
+    batch ||
     model.changed ||
     model.materials.length ||
     licenseFile ||
@@ -167,7 +200,7 @@ function ImportDialog({
               ".",
           );
       }
-      setPreviews(next);
+      setPreviews([...previews, ...files]);
     }
     setError("");
   }
@@ -203,7 +236,7 @@ function ImportDialog({
         {
           method: "POST",
           headers,
-          body: bundle?.body ?? file,
+          body: bundle?.body ?? (file instanceof File ? file : undefined),
           signal: controller.signal,
         },
       );
@@ -363,6 +396,12 @@ function ImportDialog({
           </div>
           <ImportPreviews files={previews} change={setPreviews} />
         </fieldset>
+        {batch && (
+          <p>
+            Selected downloads move into this asset folder on the network drive.
+            You can choose local copies later.
+          </p>
+        )}
         <div className="import-destination">
           <FolderOpen />
           <div>
@@ -377,7 +416,7 @@ function ImportDialog({
       )}
       <footer>
         <small role="status">
-          {files.length} {files.length === 1 ? "upload" : "uploads"} ·{" "}
+          {files.length} {files.length === 1 ? "file" : "files"} ·{" "}
           {bytes(files.reduce((sum, item) => sum + item.size, 0))}
         </small>
         <button
@@ -391,7 +430,7 @@ function ImportDialog({
           disabled={busy || !destination || !!model.conflict}
           onClick={submit}
         >
-          {busy ? "Importing…" : "Import"}
+          {busy ? "Importing…" : batch ? "Move to library" : "Import"}
         </button>
       </footer>
       {pickingLicense && (
@@ -409,7 +448,7 @@ function FileChip({
   file,
   remove,
 }: {
-  file: File | SavedLicense;
+  file: ImportFile | SavedLicense;
   remove: () => void;
 }) {
   return (

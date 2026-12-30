@@ -1,3 +1,4 @@
+import type { ImportFile } from "./inboxFiles";
 import { assetKind, extension } from "./formats";
 
 export const modelQualities = [
@@ -46,7 +47,7 @@ export interface ModelFiles {
   materials: Material[];
 }
 export interface ModelUpload extends ModelFiles {
-  materials: (Material & { file: File })[];
+  materials: (Material & { file: ImportFile })[];
 }
 
 function tokens(name: string) {
@@ -102,14 +103,14 @@ export function isModel(variant: Variant) {
 // Keep original filenames. Only variants with a repeated name need a
 // quality subfolder under Formats. The primary stays at the asset root.
 export function planVariants(
-  rows: { file: File; variant: Variant }[],
-  primary: File,
+  rows: { file: ImportFile; variant: Variant }[],
+  primary: ImportFile,
   destination: string,
 ) {
   const names = new Set<string>();
   const duplicate = new Set<string>();
   const levels = new Set<string>();
-  const variants = new Map<File, Variant>();
+  const variants = new Map<ImportFile, Variant>();
   let conflict = "";
   for (const { file, variant } of rows) {
     const name = file === primary ? destination : file.name;

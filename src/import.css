@@ -359,3 +359,39 @@ dialog[open]:has(> .import-content) {
     flex: 1 1 100%;
   }
 }
+.inbox .import-pick {
+  margin: 12px 0;
+}
+.inbox code {
+  font-size: 12px;
+  user-select: all;
+}
+.inbox .import-destination button {
+  margin-left: auto;
+  flex: none;
+  color: var(--accent);
+}
+.inbox-files {
+  max-height: 34vh;
+  overflow: auto;
+}
+.inbox-files > div {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) 112px;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  border-top: 1px solid var(--line);
+}
+.inbox-files input {
+  accent-color: var(--accent);
+}
+.inbox-files select {
+  background: #131517;
+  color: inherit;
+  border: 1px solid #41444b;
+  border-radius: 6px;
+  padding: 6px;
+}

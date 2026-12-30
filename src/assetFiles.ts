@@ -1,3 +1,4 @@
+import type { ImportFile } from "./inboxFiles";
 import { previewTypes } from "./artwork";
 import { checkModel, type ModelFiles, type ModelUpload } from "./modelFiles";
 import { mediaType } from "./formats";
@@ -95,8 +96,8 @@ export const maxManifestBytes = 128 * 1024;
 // the original files on disk, including models too large for an ArrayBuffer.
 export function importBody(
   credits: import("./assetDetails").Credits,
-  primary: File,
-  formats: (File | { file: File; name: string })[],
+  primary: ImportFile,
+  formats: (ImportFile | { file: ImportFile; name: string })[],
   previews: File[],
   licenseFile?: File | SavedLicense,
   model?: ModelUpload,
@@ -124,15 +125,20 @@ export function importBody(
     licenseFile && "asset" in licenseFile ? licenseFile.asset : undefined;
   if (licenseFile instanceof File) parts.push(licenseFile);
   if (model) parts.push(...model.materials.map((item) => item.file));
+  const downloads = parts.map((item) =>
+    "inboxToken" in item ? item.inboxToken : null,
+  );
   const manifest = new Blob([
     JSON.stringify({
       ...credits,
       files,
       licenseFrom,
-      sizes: parts.map((file) => file.size),
+      downloads: downloads.some(Boolean) ? downloads : undefined,
+      sizes: parts.map((file, index) => (downloads[index] ? 0 : file.size)),
     }),
   ]);
   if (manifest.size > maxManifestBytes)
     throw new Error("Too many filenames for one asset.");
-  return { body: new Blob([manifest, ...parts]), size: manifest.size };
+  const uploads = parts.filter((part): part is File => !("inboxToken" in part));
+  return { body: new Blob([manifest, ...uploads]), size: manifest.size };
 }

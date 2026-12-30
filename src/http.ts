@@ -60,7 +60,28 @@ export function createApp(
         res.writeHead(503).end("Reconnect the network drive to make changes.");
         return;
       }
-      if (pathname === "/api/unity" && library) {
+      if (
+        pathname === "/api/inbox" &&
+        library?.drive &&
+        req.method === "POST"
+      ) {
+        if (req.headers["x-hoard-library"] !== library.id) {
+          res.writeHead(409).end("Library changed. Reopen the import dialog.");
+          return;
+        }
+        try {
+          const result = await library.drive.inbox.list();
+          res
+            .writeHead(200, { "Content-Type": "application/json" })
+            .end(JSON.stringify(result));
+        } catch {
+          res
+            .writeHead(403)
+            .end(
+              "Cannot open the downloads folder on this network drive. Check write access.",
+            );
+        }
+      } else if (pathname === "/api/unity" && library) {
         await serveUnity(
           req,
           res,

@@ -1,3 +1,4 @@
+import type { ImportFile } from "./inboxFiles";
 import { FolderPlus, Plus, X } from "lucide-react";
 import { useState } from "react";
 import { bytes } from "./api";
@@ -23,15 +24,16 @@ export function modelCandidate(name: string) {
 }
 
 export function useModelImport(
-  primary: File,
-  formats: File[],
+  primary: ImportFile,
+  formats: ImportFile[],
   destination: string,
+  initial: Materials = [],
 ) {
   const [newQuality, setNewQuality] = useState<Variant["quality"] | "Auto">(
     "Auto",
   );
-  const [materials, setMaterials] = useState<Materials>([]);
-  const [edits, setEdits] = useState(new Map<File, Variant>());
+  const [materials, setMaterials] = useState<Materials>(initial);
+  const [edits, setEdits] = useState(new Map<ImportFile, Variant>());
   const variants = [];
   const other = [];
   for (const file of [primary, ...formats]) {
@@ -47,7 +49,7 @@ export function useModelImport(
         materials,
       }
     : undefined;
-  function edit(files: File[], patch: Partial<Variant>) {
+  function edit(files: ImportFile[], patch: Partial<Variant>) {
     const next = new Map(edits);
     for (const file of files)
       next.set(file, {
@@ -85,7 +87,7 @@ export function VariantFields({
   remove,
 }: {
   model: ReturnType<typeof useModelImport>;
-  remove: (file: File) => void;
+  remove: (file: ImportFile) => void;
 }) {
   const { primary, variants, edit } = model;
   const unmarked = variants.filter(({ variant }) => variant.format === "ZIP");

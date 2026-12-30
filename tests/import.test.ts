@@ -8,6 +8,7 @@ import {
   readdir,
   rename,
   rm,
+  symlink,
   writeFile,
 } from "node:fs/promises";
 import { request } from "node:http";
@@ -15,6 +16,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
+import type { InboxFile } from "../src/inboxFiles";
 import { importBody, manifestHeader } from "../src/assetFiles";
 import { previewUrl, isVideoPreview } from "../src/artwork";
 import {
@@ -269,6 +271,106 @@ test("license reuse rejects arbitrary files, stale selections and a changed libr
   assert.equal((await send(reuse(), "Pine.fbx")).status, 409);
   assert.deepEqual(await readdir(root), ["Tree"]);
   assert.equal((await gallery("refresh=1&view=licenses")).total, 0);
+});
+
+test("the NAS download inbox groups finished files with no local transfer and preserves failed imports", async (t) => {
+  const { base, gallery, library, send, root, tmp } = await setup(t);
+  const list = (id = library.id) =>
+    fetch(base + "/api/inbox", {
+      method: "POST",
+      headers: { authorization: "Bearer test", "X-Hoard-Library": id },
+    });
+  assert.equal((await list("old")).status, 409);
+  const { folder } = await (await list()).json();
+  assert.equal(folder, join(root, ".dragon-hoard-downloads"));
+  const names = [
+    "Onion_high.glb",
+    "Onion_gltf_mid.zip",
+    "Onion_exr_raw.zip",
+    "old.obj",
+    "updated.fbx",
+  ];
+  for (const name of [
+    ...names,
+    "partial.glb.crdownload",
+    "busy.zip",
+    "busy.zip.part",
+    "other.txt",
+  ])
+    await writeFile(join(folder, name), name);
+  await symlink(join(folder, names[0]), join(folder, "outside.obj"));
+  const initial = await (await list()).json();
+  assert.equal(initial.pending, names.length);
+  assert.deepEqual(initial.files, []);
+  assert.equal((await gallery("refresh=1")).total, 0);
+  await delay(1550);
+  const { files }: { files: InboxFile[] } = await (await list()).json();
+  assert.deepEqual(files.map((f) => f.name).sort(), [...names].sort());
+  const [main, other, texture, , changed] = names.map((name) =>
+    files.find((f) => f.name === name)!,
+  );
+  await writeFile(join(folder, changed.name), "replaced content");
+  const fail = await send(importBody(credits, changed, [], []), changed.name);
+  assert.equal(fail.status, 409);
+  assert.equal(
+    (
+      await send(
+        importBody(credits, { ...main, inboxToken: "../other.obj" }, [], []),
+        main.name,
+      )
+    ).status,
+    409,
+  );
+  const make = (previews: File[]) =>
+    importBody(credits, main, [other], previews, terms, {
+      variants: [suggestVariant(main.name), suggestVariant(other.name)],
+      materials: [{ file: texture, path: texture.name, quality: "Raw" }],
+    });
+  const invalid = await send(
+    make([new File(["broken"], "bad.png")]),
+    main.name,
+  );
+  assert.equal(invalid.status, 400);
+  assert.equal(await readFile(join(folder, main.name), "utf8"), main.name);
+  const data = make([]);
+  assert.equal(data.body.size - data.size, terms.size);
+  const res = await send(data, main.name);
+  assert.equal(res.status, 201, res.ok ? "" : await res.text());
+  const assets = await gallery("refresh=1");
+  assert.equal(assets.total, 1);
+  const [asset] = assets.assets;
+  assert.equal(asset.details.source, credits.source);
+  assert.equal(await readFile(join(root, asset.path), "utf8"), main.name);
+  assert.equal(
+    await readFile(join(root, asset.files!.formats[0]), "utf8"),
+    other.name,
+  );
+  assert.equal(
+    await readFile(join(root, asset.files!.model!.materials[0].path), "utf8"),
+    texture.name,
+  );
+  assert.equal(library.drive!.copies.paths().size, 0);
+  const stored = await readFile(
+    join(root, asset.path + ".dragon-hoard.json"),
+    "utf8",
+  );
+  assert.ok(
+    !stored.includes("inboxToken") && !stored.includes(main.inboxToken),
+  );
+  const remaining = await readdir(folder);
+  for (const name of [main.name, other.name, texture.name])
+    assert.ok(!remaining.includes(name));
+  for (const name of [
+    "old.obj",
+    "updated.fbx",
+    "other.txt",
+    "busy.zip",
+    "partial.glb.crdownload",
+  ])
+    assert.ok(remaining.includes(name));
+  await rename(folder, join(tmp, "elsewhere"));
+  await symlink(join(tmp, "elsewhere"), folder, "dir");
+  assert.equal((await list()).status, 403);
 });
 
 test("Fab model formats and materials of different qualities stay on one card and export independently", async (t) => {

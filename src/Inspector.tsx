@@ -9,15 +9,8 @@ import type { AssetDetails } from "./assetDetails";
 import { assetArt, coverId, previewUrl } from "./artwork";
 import type { Pack } from "./packs";
 import { lazy, Suspense, useEffect, useState } from "react";
-import {
-  Archive,
-  Download,
-  X,
-  File,
-  Film,
-  ImagePlus,
-  Package,
-} from "lucide-react";
+import { Archive, Download, X, Film, ImagePlus, Package } from "lucide-react";
+import { FilePreview, FontPreview } from "./FilePreview";
 import { MediaVisibility } from "./MediaVisibility";
 import { bytes, fileUrl } from "./api";
 import { assetKind, canHide, extension, isArchive, mediaType } from "./formats";
@@ -38,11 +31,31 @@ function Preview({
   const family = mediaType(entry.name).split("/")[0];
   const [failed, setFailed] = useState(false);
   const onError = () => setFailed(true);
-  const artwork = assetArt(entry, pack);
+  const [coverFailed, setCoverFailed] = useState(false);
+  const artwork = !coverFailed && assetArt(entry, pack);
   const cover = artwork ? (
-    <img className="cover-art" alt={entry.name + " cover"} src={artwork} />
+    <img
+      className="cover-art"
+      alt={entry.name + " cover"}
+      src={artwork}
+      onError={() => setCoverFailed(true)}
+    />
   ) : null;
-  if (failed) return cover ?? <p>Preview unavailable</p>;
+  if (!size) return <p>Empty file</p>;
+  if (failed) {
+    const note =
+      family === "audio" || family === "video"
+        ? "This device could not play the file."
+        : "This device could not display the image.";
+    return cover ? (
+      <>
+        {cover}
+        <p>{note}</p>
+      </>
+    ) : (
+      <FilePreview url={url} size={size} note={note} />
+    );
+  }
   if (family === "audio")
     return (
       <>
@@ -60,23 +73,33 @@ function Preview({
       </>
     );
   if (family === "video") return <video controls src={url} onError={onError} />;
-  if (size > 64 * 1024 * 1024) return <p>Too large for inline preview</p>;
+  if (
+    entry.kind === "Fonts" &&
+    /\.(woff2?|ttf|otf)$/i.test(entry.name) &&
+    size <= 16 * 1024 * 1024
+  )
+    return <FontPreview url={url} size={size} />;
+  if (size > 64 * 1024 * 1024)
+    return (
+      <FilePreview
+        url={url}
+        size={size}
+        note={
+          family === "image" || extension(entry.name) === "glb"
+            ? "Inline viewer limit is 64 MiB."
+            : undefined
+        }
+      />
+    );
   if (family === "image")
     return <img src={url} alt={entry.name} onError={onError} />;
-  if (family === "text" && size < 512000)
-    return <iframe title="File contents" sandbox="" src={url} />;
   if (extension(entry.name) === "glb")
     return (
       <Suspense fallback="Loading viewer…">
         <Model url={url} />
       </Suspense>
     );
-  return (
-    <>
-      <File size={38} />
-      <p>No inline preview</p>
-    </>
-  );
+  return <FilePreview url={url} size={size} />;
 }
 export function Inspector({
   entry,

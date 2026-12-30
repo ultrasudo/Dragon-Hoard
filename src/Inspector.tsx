@@ -96,18 +96,21 @@ export function Inspector({
     path === entry.path
       ? entry
       : { ...entry, path, name, kind: assetKind(name), unity: undefined };
-  const [size, setSize] = useState<number>();
+  const [measurement, setMeasurement] = useState<{
+    path: string;
+    size: number;
+  }>();
+  const size = measurement?.path === path ? measurement.size : undefined;
   useEffect(() => {
     const controller = new AbortController();
-    setSize(undefined);
+    function measured(size: number) {
+      if (!controller.signal.aborted) setMeasurement({ path, size });
+    }
     fetch(fileUrl(path), { method: "HEAD", signal: controller.signal })
-      .then((res) => {
-        if (!controller.signal.aborted)
-          setSize(res.ok ? Number(res.headers.get("Content-Length")) : -1);
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setSize(-1);
-      });
+      .then((res) =>
+        measured(res.ok ? Number(res.headers.get("Content-Length")) : -1),
+      )
+      .catch(() => measured(-1));
     return () => controller.abort();
   }, [path]);
   return (
@@ -144,7 +147,11 @@ export function Inspector({
       {formats.length > 0 && (
         <label className="field asset-formats">
           File format
-          <select value={path} onChange={(e) => choose(e.target.value)}>
+          <select
+            aria-label="File format"
+            value={path}
+            onChange={(e) => choose(e.target.value)}
+          >
             {[entry.path, ...formats].map((option) => (
               <option key={option} value={option}>
                 {option.split("/").pop()}
@@ -154,7 +161,7 @@ export function Inspector({
           </select>
         </label>
       )}
-      {licenseFile && (
+      {licenseFile && (!offline || entry.local) && (
         <a
           className="asset-license"
           href={fileUrl(licenseFile) + "&download"}

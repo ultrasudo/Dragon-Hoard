@@ -10,6 +10,8 @@ import {
   rm,
   writeFile,
 } from "node:fs/promises";
+import { request } from "node:http";
+import { setTimeout as delay } from "node:timers/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
@@ -76,7 +78,7 @@ async function setup(t: TestContext) {
   const gallery = (search = "") =>
     catalog.gallery(library, new URLSearchParams(search));
   await gallery();
-  return { catalog, library, root, tmp, send, get, gallery };
+  return { base, catalog, library, root, tmp, send, get, gallery };
 }
 
 test("one import groups formats, preserves license and links images and clips across catalogs", async (t) => {
@@ -224,4 +226,41 @@ test("unsafe or partial multi-file imports never publish, merge or overwrite", a
   ]);
   assert.deepEqual(racing.map((r) => r.status).sort(), [201, 409]);
   assert.deepEqual((await readdir(root)).sort(), ["Oak", "Tree"]);
+});
+
+test("disconnecting while another format is still uploading removes the staging folder", async (t) => {
+  const { base, library, root, gallery } = await setup(t);
+  const { body, size } = importBody(
+    credits,
+    primary,
+    [alternate],
+    [image],
+    terms,
+  );
+  const upload = request(base + "/api/import?name=Tree.fbx", {
+    method: "POST",
+    headers: {
+      authorization: "Bearer test",
+      "x-hoard-library": library.id,
+      [manifestHeader]: size,
+      "content-type": "application/octet-stream",
+      "content-length": body.size,
+    },
+  });
+  upload.on("error", () => {}); // The client deliberately closes the connection.
+  try {
+    upload.write(
+      Buffer.from(await body.slice(0, size + primary.size + 1).arrayBuffer()),
+    );
+    for (let i = 0; i < 150 && !(await readdir(root)).length; i++)
+      await delay(10);
+    assert.ok(
+      (await readdir(root)).some((name) => name.startsWith(".hoard-import-")),
+    );
+    assert.equal((await gallery("refresh=1")).total, 0);
+  } finally {
+    upload.destroy();
+  }
+  for (let i = 0; i < 150 && (await readdir(root)).length; i++) await delay(10);
+  assert.deepEqual(await readdir(root), []);
 });

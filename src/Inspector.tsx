@@ -2,7 +2,8 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { Download, X, File } from "lucide-react";
 import { bytes, fileUrl } from "./api";
 import { extension, mediaType } from "./formats";
-import type { Entry } from "./library";
+import type { Asset as Entry } from "./catalog";
+import { Tags, type EditTag } from "./Tags";
 
 const Model = lazy(() => import("./Model"));
 function Preview({ entry, size }: { entry: Entry; size: number }) {
@@ -34,9 +35,11 @@ function Preview({ entry, size }: { entry: Entry; size: number }) {
 export function Inspector({
   entry,
   close,
+  edit,
 }: {
   entry: Entry;
   close: () => void;
+  edit: EditTag;
 }) {
   const [size, setSize] = useState<number>();
   useEffect(() => {
@@ -67,6 +70,7 @@ export function Inspector({
       </div>
       <h3>{entry.name}</h3>
       <p>{entry.path}</p>
+      <Tags tags={entry.tags} edit={edit} />
       <dl>
         <dt>Format</dt>
         <dd>{extension(entry.name).toUpperCase() || "—"}</dd>

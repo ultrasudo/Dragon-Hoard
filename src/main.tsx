@@ -1,95 +1,129 @@
-import { useEffect, useState } from "react";
+import { useState, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import {
-  Box,
-  ChevronRight,
-  Folder,
-  FolderOpen,
-  FolderPlus,
-  File,
-  FileImage,
-  FileAudio,
-  FileVideo,
-  FileText,
-  Archive,
   Layers,
   LayoutGrid,
-  List,
-  RefreshCw,
+  LibraryBig,
   Search,
-  HardDrive,
-  Server,
-  ArrowUp,
+  RefreshCw,
+  Tags,
+  ChevronLeft,
+  ChevronRight,
+  Plus,
   X,
 } from "lucide-react";
-import { FolderTree } from "./FolderTree";
-import { useListing } from "./useListing";
-import type { Entry } from "./library";
-import { extension, mediaType } from "./formats";
+import type { Gallery, Asset } from "./catalog";
 import { Inspector } from "./Inspector";
+import { AssetCard, icons } from "./AssetCard";
 import "./style.css";
 
-function iconFor(entry: Entry) {
-  if (entry.folder) return Folder;
-  const ext = extension(entry.name);
-  if (["glb", "gltf", "obj", "fbx", "blend", "stl"].includes(ext)) return Box;
-  if (["zip", "rar", "7z", "tar"].includes(ext)) return Archive;
-  switch (mediaType(entry.name).split("/")[0]) {
-    case "audio":
-      return FileAudio;
-    case "video":
-      return FileVideo;
-    case "image":
-      return FileImage;
-    case "text":
-      return FileText;
-    default:
-      return File;
-  }
-}
-
+const initial = { q: "", kind: "", tag: "", offset: 0 };
 function App() {
-  const [path, setPath] = useState("");
-  const [query, setQuery] = useState("");
-  const [revision, setRevision] = useState(0);
-  const [selected, select] = useState<Entry>();
-  const [grid, setGrid] = useState(true);
-  const [limit, setLimit] = useState(120);
-  const [root, setRoot] = useState("");
-  const [pickerError, setPickerError] = useState(false);
-  const { data, error } = useListing(path, query, revision);
+  const [filters, setFilters] = useState(initial);
+  const [data, setData] = useState<Gallery | null>();
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(true);
+  const [selected, select] = useState<Asset>();
+  const [revision, reload] = useState(0);
+  const { q, kind, tag, offset } = filters;
+  const [refresh, setRefresh] = useState(false);
+  function filter(change: Partial<typeof initial>) {
+    setFilters({ ...filters, offset: 0, ...change });
+    select(undefined);
+  }
+
   useEffect(() => {
-    if (data) setRoot(data.root);
-  }, [data]);
-  function go(next: string) {
-    setPath(next);
-    setQuery("");
-    select(undefined);
-    setLimit(120);
-  }
-  function reload() {
-    select(undefined);
-    setRevision((v) => v + 1);
-  }
+    const controller = new AbortController();
+    const params = new URLSearchParams({
+      kind,
+      q,
+      tag,
+      offset: String(offset),
+    });
+    if (refresh) params.set("refresh", "1");
+    setBusy(true);
+    const timer = setTimeout(
+      async () => {
+        try {
+          const res = await fetch("/api/gallery?" + params, {
+            signal: controller.signal,
+          });
+          if (!res.ok) throw new Error();
+          const next: Gallery | null = await res.json();
+          if (controller.signal.aborted) return;
+          setData(next);
+          setError("");
+          if (next && offset && !next.assets.length)
+            setFilters({ ...filters, offset: 0 });
+        } catch {
+          if (!controller.signal.aborted)
+            setError("Library unavailable. Check access and refresh.");
+        } finally {
+          if (!controller.signal.aborted) {
+            setBusy(false);
+            setRefresh(false);
+          }
+        }
+      },
+      q ? 200 : 0,
+    );
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [filters, revision, refresh]);
+
   async function choose() {
-    setPickerError(false);
     try {
       if (await window.desktop?.choose()) {
-        go("");
-        reload();
+        select(undefined);
+        setData(undefined);
+        setFilters(initial);
+        reload((v) => v + 1);
       }
     } catch {
-      setPickerError(true);
+      setError("Unable to open this library.");
     }
   }
-  const parts = path ? path.split("/") : [];
-  const nav = { current: path, go, revision };
-  const openButton = (
+
+  async function edit(action: "add" | "remove", value: string) {
+    if (!selected || !data) return;
+    const response = await fetch(
+      "/api/tags?" + new URLSearchParams({ path: selected.path }),
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: data.id, action, tag: value }),
+      },
+    );
+    if (!response.ok) throw new Error();
+    const normalized = value
+      .trim()
+      .replace(/^#+/, "")
+      .trim()
+      .normalize()
+      .toLowerCase();
+    select((current) =>
+      current === selected
+        ? {
+            ...current,
+            tags:
+              action === "add"
+                ? [...new Set([...current.tags, normalized])].sort()
+                : current.tags.filter((t) => t !== normalized),
+          }
+        : current,
+    );
+    reload((v) => v + 1);
+  }
+
+  const add = (
     <button className="primary" onClick={choose}>
-      <FolderPlus />
-      Open folder
+      <Plus />
+      Open library
     </button>
   );
+  const pages = data ? Math.ceil(data.matched / 60) : 0;
   return (
     <>
       <nav>
@@ -97,150 +131,139 @@ function App() {
           <Layers className="logo" />
           Dragon Hoard
         </header>
-        <div className="device">
-          {window.desktop ? <HardDrive /> : <Server />}
-          {window.desktop ? "This computer" : "Library server"}
-        </div>
-        {window.desktop && openButton}
-        {pickerError && <p>Could not open this folder.</p>}
-        <h4>Folders</h4>
-        {root && (
-          <div className="tree">
+        <div className="filters">
+          {window.desktop && add}
+          <h4>Library</h4>
+          <button
+            className={!kind && !tag ? "active" : ""}
+            onClick={() => filter(initial)}
+          >
+            <LayoutGrid />
+            <span>All assets</span>
+            {data?.total}
+          </button>
+          {data?.kinds.map(([type, count]) => {
+            const Icon = icons[type];
+            return (
+              <button
+                key={type}
+                className={kind === type ? "active" : ""}
+                onClick={() => filter({ kind: type === kind ? "" : type })}
+              >
+                <Icon />
+                <span>{type}</span>
+                {count}
+              </button>
+            );
+          })}
+          <h4>Tags</h4>
+          {!data?.tags.length && <p>Tag an asset to find it here.</p>}
+          {data?.tags.map(([name, count]) => (
             <button
-              className={"root " + (!path ? "active" : "")}
-              onClick={() => go("")}
+              className={tag === name ? "active" : ""}
+              key={name}
+              onClick={() => filter({ tag: tag === name ? "" : name })}
             >
-              <FolderOpen />
-              <span>{root}</span>
+              <Tags />
+              <span>{name}</span>
+              {count}
             </button>
-            <FolderTree key={revision} path="" nav={nav} />
-          </div>
-        )}
+          ))}
+        </div>
       </nav>
       <main>
         <header>
+          <label>
+            <Search />
+            <input
+              type="search"
+              placeholder="Search assets and tags"
+              aria-label="Search assets and tags"
+              value={q}
+              onChange={(e) => filter({ q: e.target.value })}
+            />
+          </label>
           <button
-            title="Up one folder"
-            disabled={!path}
-            onClick={() => go(parts.slice(0, -1).join("/"))}
+            title="Refresh library"
+            disabled={busy}
+            onClick={() => {
+              select(undefined);
+              setRefresh(true);
+            }}
           >
-            <ArrowUp />
-          </button>
-          <div className="crumbs">
-            <button onClick={() => go("")}>{root || "Library"}</button>
-            {parts.map((part, i) => (
-              <button
-                key={i}
-                onClick={() => go(parts.slice(0, i + 1).join("/"))}
-              >
-                <ChevronRight />
-                {part}
-              </button>
-            ))}
-          </div>
-          <button title="Refresh" onClick={reload}>
             <RefreshCw />
           </button>
         </header>
-        {data === null ? (
+        {error ? (
+          <p role="alert">{error}</p>
+        ) : data === null ? (
           <section className="empty">
-            <FolderOpen />
-            <h2>Open your asset library</h2>
-            <p>Choose a folder to browse its files in place.</p>
-            {openButton}
+            <LibraryBig />
+            <h2>Start your library</h2>
+            <p>Choose your collection to see all its assets here.</p>
+            {add}
           </section>
+        ) : !data ? (
+          <p>Reading library…</p>
         ) : (
           <>
-            <div className="toolbar">
-              <label>
-                <Search />
-                <input
-                  placeholder="Search this folder and subfolders"
-                  value={query}
-                  onChange={(e) => {
-                    setQuery(e.target.value);
-                    select(undefined);
-                    setLimit(120);
-                  }}
-                />
-                {query && (
-                  <button aria-label="Clear search" onClick={() => go(path)}>
-                    <X />
+            <div className="title">
+              <div>
+                <small>{data.root}</small>
+                <h2>
+                  {kind || "All assets"} <em>{data.matched}</em>
+                </h2>
+              </div>
+              {tag && (
+                <button className="active" onClick={() => filter({ tag: "" })}>
+                  #{tag}
+                  <X />
+                </button>
+              )}
+              {busy && <small>Updating…</small>}
+              {pages > 1 && (
+                <div className="pages">
+                  <button
+                    aria-label="Previous page"
+                    disabled={!offset}
+                    onClick={() => filter({ offset: offset - 60 })}
+                  >
+                    <ChevronLeft />
                   </button>
-                )}
-              </label>
-              <button
-                title="Grid"
-                className={grid ? "active" : ""}
-                onClick={() => setGrid(true)}
-              >
-                <LayoutGrid />
-              </button>
-              <button
-                title="List"
-                className={!grid ? "active" : ""}
-                onClick={() => setGrid(false)}
-              >
-                <List />
-              </button>
+                  {offset / 60 + 1} / {pages}
+                  <button
+                    aria-label="Next page"
+                    disabled={offset + 60 >= data.matched}
+                    onClick={() => filter({ offset: offset + 60 })}
+                  >
+                    <ChevronRight />
+                  </button>
+                </div>
+              )}
             </div>
-            {error ? (
-              <p role="alert">{error}</p>
-            ) : !data ? (
-              <p>Reading folders…</p>
-            ) : (
-              <section className="results" key={path + ":" + query}>
-                <div className="summary">
-                  {data.entries.length}
-                  {data.truncated ? "+" : ""}{" "}
-                  {data.entries.length === 1 ? "item" : "items"}{" "}
-                  {data.truncated && " · Refine your search to see more"}
-                  {data.skipped > 0 &&
-                    " · " + data.skipped + " folders unavailable"}
-                </div>
-                {!data.entries.length && (
-                  <p>
-                    {query
-                      ? "No matching files or folders."
-                      : "This folder is empty."}
-                  </p>
-                )}
-                <div className={grid ? "grid" : "list"}>
-                  {data.entries.slice(0, limit).map((entry) => {
-                    const Icon = iconFor(entry);
-                    return (
-                      <button
-                        key={entry.path}
-                        title={entry.path}
-                        className={
-                          "item " +
-                          (entry.folder ? "folder " : "") +
-                          (selected?.path === entry.path ? "selected" : "")
-                        }
-                        onClick={() =>
-                          entry.folder ? go(entry.path) : select(entry)
-                        }
-                      >
-                        <Icon />
-                        <span>{entry.name}</span>
-                        <small>
-                          {query
-                            ? entry.path
-                            : entry.folder
-                              ? "Folder"
-                              : extension(entry.name).toUpperCase() || "File"}
-                        </small>
-                      </button>
-                    );
-                  })}
-                </div>
-                {limit < data.entries.length && (
-                  <button onClick={() => setLimit(limit + 120)}>
-                    Show more
-                  </button>
-                )}
-              </section>
-            )}
+            {!!data.skipped && <p>{data.skipped} locations unavailable</p>}
+            <section
+              className="results"
+              key={JSON.stringify(filters) + data.id}
+            >
+              {!data.matched && (
+                <p>
+                  {data.total
+                    ? "No matching assets."
+                    : "Your library is empty."}
+                </p>
+              )}
+              <div className="grid">
+                {data.assets.map((asset) => (
+                  <AssetCard
+                    key={asset.path}
+                    asset={asset}
+                    selected={selected?.path === asset.path}
+                    open={() => select(asset)}
+                  />
+                ))}
+              </div>
+            </section>
           </>
         )}
       </main>
@@ -248,6 +271,7 @@ function App() {
         <Inspector
           key={selected.path}
           entry={selected}
+          edit={edit}
           close={() => select(undefined)}
         />
       )}

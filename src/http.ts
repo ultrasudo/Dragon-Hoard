@@ -105,9 +105,6 @@ export function createApp(
         } catch {
           res.writeHead(400).end();
         }
-      } else if (pathname === "/api/list") {
-        const data = await library?.list(path, searchParams.get("q") ?? "", controller.signal);
-        res.writeHead(200, {"Content-Type":"application/json"}).end(JSON.stringify(data ?? null));
       } else if (pathname === "/api/gallery") {
         const data = library
           ? await catalog.gallery(library, searchParams)

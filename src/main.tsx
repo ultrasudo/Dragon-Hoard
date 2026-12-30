@@ -110,7 +110,7 @@ function App() {
             <Search />
             <input
               type="search"
-              placeholder="Search assets, tags, creators and sources"
+              placeholder="Search assets, formats, tags, creators, sources and licenses"
               aria-label="Search assets and tags"
               value={q}
               onChange={(e) => filter({ q: e.target.value })}

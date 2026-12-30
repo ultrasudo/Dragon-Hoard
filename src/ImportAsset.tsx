@@ -1,50 +1,36 @@
 import { useRef, useState } from "react";
-import { Upload } from "lucide-react";
+import {
+  FolderOpen,
+  Layers,
+  ImagePlus,
+  Paperclip,
+  Upload,
+  X,
+} from "lucide-react";
 import { bytes } from "./api";
+import { assetFolder, importBody, manifestHeader } from "./assetFiles";
+import { previewTypes, videoTypes } from "./artwork";
+import { CreditFields } from "./CreditFields";
 import { Dialog } from "./Dialog";
+import { mediaType } from "./formats";
+import { ImportPreviews } from "./ImportPreviews";
+import {
+  imageLimit,
+  maxPreviews,
+  maxUploadBytes,
+  maxVideoBytes,
+  videoLimit,
+} from "./limits";
+import "./import.css";
 
 interface Props {
   library: { id: string; root: string };
   imported: (path: string) => void;
 }
 
-export function ImportAsset({ library, imported }: Props) {
+export function ImportAsset(props: Props) {
   const input = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File>();
-  const [name, setName] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-
-  async function submit() {
-    if (!file || busy) return;
-    setBusy(true);
-    setError("");
-    try {
-      const res = await fetch(
-        "/api/import?" + new URLSearchParams({ name: name.trim() }),
-        {
-          method: "POST",
-          headers: {
-            "X-Hoard-Library": library.id,
-            "Content-Type": "application/octet-stream",
-          },
-          body: file,
-        },
-      );
-      if (!res.ok) {
-        setError((await res.text()) || "Could not import this asset.");
-        return;
-      }
-      imported((await res.json()).path);
-      setFile(undefined);
-    } catch {
-      setError(
-        "Could not complete the transfer. Check your connection and refresh the library.",
-      );
-    } finally {
-      setBusy(false);
-    }
-  }
   return (
     <>
       <input
@@ -54,11 +40,7 @@ export function ImportAsset({ library, imported }: Props) {
         aria-label="Asset file"
         onChange={(e) => {
           const selected = e.target.files?.[0];
-          if (selected) {
-            setFile(selected);
-            setName(selected.name);
-            setError("");
-          }
+          if (selected) setFile(selected);
           e.target.value = "";
         }}
       />
@@ -72,43 +54,294 @@ export function ImportAsset({ library, imported }: Props) {
         <span>Import asset</span>
       </button>
       {file && (
-        <Dialog
-          title="Import asset"
-          subtitle={file.name + " · " + bytes(file.size)}
-          busy={busy}
+        <ImportDialog
+          key={props.library.id}
+          {...props}
+          file={file}
           close={() => setFile(undefined)}
-        >
-          <p>
-            Copy this file into the top level of <strong>{library.root}</strong>
-            . The original stays where it is.
-          </p>
+        />
+      )}
+    </>
+  );
+}
+
+function ImportDialog({
+  library,
+  imported,
+  file,
+  close,
+}: Props & { file: File; close: () => void }) {
+  const [name, setName] = useState(file.name);
+  const [credits, setCredits] = useState({
+    creator: "",
+    source: "",
+    license: "",
+  });
+  const [formats, setFormats] = useState<File[]>([]);
+  const [previews, setPreviews] = useState<File[]>([]);
+  const [licenseFile, setLicenseFile] = useState<File>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const pending = useRef<AbortController | null>(null);
+  const destination = name.trim();
+  const grouped = !!(
+    licenseFile ||
+    formats.length ||
+    previews.length ||
+    Object.values(credits).some((value) => value.trim())
+  );
+  const files = [
+    file,
+    ...formats,
+    ...previews,
+    ...(licenseFile ? [licenseFile] : []),
+  ];
+
+  function add(files: File[], type: "formats" | "previews") {
+    const next = [...(type === "formats" ? formats : previews), ...files];
+    const names = next.map((item) => item.name.normalize().toLowerCase());
+    if (new Set(names).size !== next.length)
+      return setError("Two files have the same name. Rename one or remove it.");
+    if (type === "formats") {
+      if (names.includes(destination.normalize().toLowerCase()))
+        return setError("The main file is already included.");
+      setFormats(next);
+    } else {
+      if (next.length > maxPreviews)
+        return setError("Choose up to " + maxPreviews + " previews.");
+      for (const item of files) {
+        const mime = mediaType(item.name);
+        if (!previewTypes.includes(mime))
+          return setError("Choose PNG, JPEG, WebP, MP4 or WebM previews.");
+        const video = videoTypes.includes(mime);
+        if (!item.size || item.size > (video ? maxVideoBytes : maxUploadBytes))
+          return setError(
+            item.name +
+              " must be nonempty and no larger than " +
+              (video ? videoLimit : imageLimit) +
+              ".",
+          );
+      }
+      setPreviews(next);
+    }
+    setError("");
+  }
+
+  async function submit() {
+    if (!destination || pending.current) return;
+    const controller = new AbortController();
+    pending.current = controller;
+    setBusy(true);
+    setError("");
+    try {
+      const bundle = grouped
+        ? importBody(credits, file, formats, previews, licenseFile)
+        : undefined;
+      const headers: Record<string, string> = {
+        "X-Hoard-Library": library.id,
+        "Content-Type": "application/octet-stream",
+      };
+      if (bundle) headers[manifestHeader] = String(bundle.size);
+      const res = await fetch(
+        "/api/import?" + new URLSearchParams({ name: destination }),
+        {
+          method: "POST",
+          headers,
+          body: bundle?.body ?? file,
+          signal: controller.signal,
+        },
+      );
+      if (!res.ok) {
+        setError((await res.text()) || "Could not import this asset.");
+        return;
+      }
+      imported((await res.json()).path);
+      close();
+    } catch (reason) {
+      if (controller.signal.aborted)
+        setError(
+          "Import stopped. Refresh the library before retrying if the transfer had finished.",
+        );
+      else
+        setError(
+          reason instanceof Error && !(reason instanceof TypeError)
+            ? reason.message
+            : "Could not complete the transfer. Check your connection and refresh the library.",
+        );
+    } finally {
+      pending.current = null;
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog
+      title="Import asset"
+      subtitle={file.name + " · " + bytes(file.size)}
+      busy={busy}
+      close={close}
+    >
+      <div className="import-content">
+        <fieldset disabled={busy}>
           <label className="field">
             File name
             <input
               value={name}
-              disabled={busy}
-              onChange={(e) => setName(e.target.value)}
+              onChange={(event) => setName(event.target.value)}
             />
           </label>
-          {error && <p role="alert">{error}</p>}
-          <footer>
-            <button
-              className="cancel"
+          <div className="import-row">
+            <div>
+              <b>Other formats</b>
+              <small>Keep alternate files on the same asset card.</small>
+            </div>
+            <Picker
+              title="Add formats"
+              inputLabel="Other formats"
+              multiple
+              choose={(files) => add(files, "formats")}
+            >
+              <Layers />
+            </Picker>
+          </div>
+          {formats.length > 0 && (
+            <div className="import-files">
+              {formats.map((item) => (
+                <FileChip
+                  key={item.name}
+                  file={item}
+                  remove={() =>
+                    setFormats(formats.filter((other) => other !== item))
+                  }
+                />
+              ))}
+            </div>
+          )}
+          <div className="import-credits">
+            <CreditFields
+              fields={credits}
+              change={setCredits}
               disabled={busy}
-              onClick={() => setFile(undefined)}
+              onError={setError}
+            />
+            <div className="license-picker">
+              {licenseFile ? (
+                <FileChip
+                  file={licenseFile}
+                  remove={() => setLicenseFile(undefined)}
+                />
+              ) : (
+                <Picker
+                  title="Attach license file"
+                  inputLabel="License file"
+                  choose={(files) => setLicenseFile(files[0])}
+                >
+                  <Paperclip />
+                </Picker>
+              )}
+            </div>
+          </div>
+          <div className="import-row">
+            <div>
+              <b>
+                Previews{previews.length ? " (" + previews.length + ")" : ""}
+              </b>
+              <small>PNG, JPEG, WebP, MP4 or WebM</small>
+            </div>
+            <Picker
+              title="Add previews"
+              inputLabel="Preview files"
+              accept={previewTypes.join(",")}
+              multiple
+              choose={(files) => add(files, "previews")}
             >
-              Cancel
-            </button>
-            <button
-              className="primary"
-              disabled={busy || !name.trim()}
-              onClick={submit}
-            >
-              {busy ? "Importing…" : "Import"}
-            </button>
-          </footer>
-        </Dialog>
-      )}
+              <ImagePlus />
+            </Picker>
+          </div>
+          <ImportPreviews files={previews} change={setPreviews} />
+        </fieldset>
+        <div className="import-destination">
+          <FolderOpen />
+          <div>
+            <small>{grouped ? "New asset folder" : "Copy to"}</small>
+            {library.root}
+            {grouped && " / " + assetFolder(destination)}
+          </div>
+        </div>
+      </div>
+      {error && <p role="alert">{error}</p>}
+      <footer>
+        <small role="status">
+          {files.length} {files.length === 1 ? "file" : "files"} ·{" "}
+          {bytes(files.reduce((sum, item) => sum + item.size, 0))}
+        </small>
+        <button
+          className="cancel"
+          onClick={() => (busy ? pending.current?.abort() : close())}
+        >
+          {busy ? "Stop" : "Cancel"}
+        </button>
+        <button
+          className="primary"
+          disabled={busy || !destination}
+          onClick={submit}
+        >
+          {busy ? "Importing…" : "Import"}
+        </button>
+      </footer>
+    </Dialog>
+  );
+}
+
+function FileChip({ file, remove }: { file: File; remove: () => void }) {
+  return (
+    <button
+      className="import-chip"
+      title={file.name + " · " + bytes(file.size)}
+      aria-label={"Remove " + file.name}
+      onClick={remove}
+    >
+      <span>{file.name}</span>
+      <X />
+    </button>
+  );
+}
+
+function Picker({
+  children,
+  title,
+  inputLabel,
+  choose,
+  multiple,
+  accept,
+}: {
+  children: React.ReactNode;
+  title: string;
+  inputLabel: string;
+  choose: (files: File[]) => void;
+  multiple?: boolean;
+  accept?: string;
+}) {
+  const ref = useRef<HTMLInputElement>(null);
+  return (
+    <>
+      <input
+        type="file"
+        aria-label={inputLabel}
+        hidden
+        multiple={multiple}
+        accept={accept}
+        ref={ref}
+        onChange={(event) => {
+          const files = Array.from(event.target.files ?? []);
+          if (files.length) choose(files);
+          event.target.value = "";
+        }}
+      />
+      <button className="import-pick" onClick={() => ref.current?.click()}>
+        {children}
+        {title}
+      </button>
     </>
   );
 }

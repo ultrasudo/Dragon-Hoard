@@ -77,7 +77,10 @@ export function AssetCard({
               {selected ? <SquareCheck /> : <Square />}
             </div>
           )}
-          <small>{extension(asset.name) || asset.kind}</small>
+          <small>
+            {extension(asset.name) || asset.kind}
+            {!!asset.files?.formats.length && " +" + asset.files.formats.length}
+          </small>
         </div>
         <strong>{asset.name}</strong>
         <span>

@@ -37,26 +37,48 @@ Use **Grid view** or **List view** beside the asset count. Open **Settings** in 
 
 ## Import a single asset
 
-Choose **Import asset** in an open library. Select a file, adjust the destination name if needed, then click **Import**. The app copies the file to the top level of the library and opens it in the inspector. It never overwrites an existing file or moves the original. Imports need a writable library. On Synology, see the mount setting below.
+Choose **Import asset** and select the main file. You can rename the copy and click **Import** immediately. A file imported on its own goes directly into the library root. The original stays in place.
 
-No pack is required. A folder pack linked to the entire library automatically includes imported files. For an asset already in the library use **Refresh library**. Single-file imports copy just the selected file. For related textures, sidecars or other dependencies, copy the whole group into the library and refresh.
+For an asset with multiple files, use the same dialog.
+
+- **Add formats** attaches other versions you already have, such as OBJ and GLB copies of an FBX. Each file keeps its own name. Dragon Hoard does not convert between formats.
+- Enter **Publisher / creator**, **Source** and **License** as needed. The license can be a name or URL. **Attach license file** also accepts a document such as a PDF or text file.
+- **Add previews** accepts multiple images and videos. The first image is the cover. Select the star on a different image to use it instead. Remove a file with × before importing.
+
+If you include details or attachments, Dragon Hoard shows the new folder name before you confirm. It copies everything into that folder and opens a single asset card. Imports need write access and never merge into an existing folder. If there is a conflict, change the main file name. For Synology, see the mount setting below.
+
+For example, an import of `Tree.fbx` with another format, a license and two previews creates this folder.
+
+```text
+Tree/
+  Tree.fbx
+  Tree.fbx.dragon-hoard.json
+  Formats/Tree.obj
+  License/Terms.pdf
+  Previews/Front.png
+  Previews/Turntable.webm
+```
+
+Use **File format** in the inspector to switch the active preview and download. All formats share the main asset's credits, tags and gallery. **Make available offline** copies the files in the group, including the license document and original previews. The desktop catalog retains the metadata. To transfer the asset to another library, copy the complete original folder including the JSON file and refresh. This restores the initial preview selection. Later preview edits and cover changes stay in the catalog.
+
+A folder pack linked to the entire library automatically includes imported assets. Use **Refresh library** for existing files. Only files explicitly linked at import are grouped. Importing related formats does not collect external textures or resolve project dependencies.
 
 ## Find, preview and tag assets
 
-- Browse **All assets**, filter by type, or search across names, relative paths, tags, publishers, creators and sources. Combine a type and a tag to narrow the gallery. Results are paginated in groups of 60.
+- Browse **All assets**, filter by type, or search across names, alternate filenames, relative paths, tags, publishers, creators, sources and licenses. Combine a type and a tag to narrow the gallery. Results are paginated in groups of 60.
 - Open an asset and type a tag in the inspector. Press Enter or + to save. Remove a tag with its × button. Tags are case-insensitive and support spaces.
 - Image cards load reduced WebP previews on demand. Supply an optional cover by placing `Knight.preview.png` next to `Knight.blend` and `Knight.fbx`. Both cards use that cover. JPEG and WebP covers also work. An unmatched cover stays visible as a regular image.
 - Play supported audio from its card. Select a card for the full preview or a download. Unsupported assets show a type icon.
 
 Preview support includes browser-compatible images, audio and video, small plain text files and self-contained GLB models with orbit controls. Codec and WebGL support depend on your device. Image and model previews have a 64 MiB limit. Files without a viewer are still downloadable.
 
-## Save credits and tags with an asset
+## Save credits, licenses and tags with an asset
 
-1. Open the asset and find **Metadata** in the inspector. Fill in **Publisher / creator**, **Source** or both. A source can be a URL, a store name or plain text. HTTP and HTTPS addresses have a button to open the source in your browser.
+1. Open the asset and find **Metadata** in the inspector. Fill in **Publisher / creator**, **Source** or **License**. A source can be a URL, a store name or plain text. HTTP and HTTPS addresses have a button to open the source in your browser.
 2. Unsaved drafts stay in this app session when you switch assets. Click **Save metadata** before closing or reloading the app. The app saves your credits and current tags in the catalog and tries to write a small JSON file beside the asset. Check the status below the button to confirm both copies were saved. You can also save an asset that has only tags. Once saved, future tag edits update the JSON file automatically.
-3. When moving or backing up a file, keep the pair together. For `Knight.fbx`, include `Knight.fbx.dragon-hoard.json`. If you rename the asset, rename the JSON file to match. Each format has its own metadata. Opening the folder in a fresh catalog or clicking **Refresh library** reads those files automatically.
+3. When moving or backing up a file, keep the pair together. For `Knight.fbx`, include `Knight.fbx.dragon-hoard.json`. If you rename the asset, rename the JSON file to match. Files imported separately have independent metadata. Keep grouped formats in their asset folder. Opening the folder in a fresh catalog or clicking **Refresh library** reads those files automatically.
 
-Dragon Hoard reserves the `.dragon-hoard.json` suffix for metadata and omits those files from the gallery. Each file contains a format version, source, creator and tags. Only include source links you are comfortable sharing with anyone who has access to the library.
+Dragon Hoard reserves the `.dragon-hoard.json` suffix for metadata and omits those files from the gallery. Each file contains a format version, source, creator and tags, plus any license and attachment names. Only include source links you are comfortable sharing with anyone who has access to the library.
 
 ### Recover missing or conflicting metadata
 

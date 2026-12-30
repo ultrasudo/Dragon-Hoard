@@ -8,7 +8,7 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { Download, X, File, Film, ImagePlus, Package } from "lucide-react";
 import { MediaVisibility } from "./MediaVisibility";
 import { bytes, fileUrl } from "./api";
-import { canHide, extension, mediaType } from "./formats";
+import { assetKind, canHide, extension, mediaType } from "./formats";
 import type { Asset as Entry } from "./catalog";
 import { Tags, type EditTag } from "./Tags";
 
@@ -85,16 +85,31 @@ export function Inspector({
   openPack: (id: string) => void;
 }) {
   const cover = coverId(entry.previews);
+  const [choice, choose] = useState(entry.path);
+  const formats = entry.files?.formats ?? [];
+  const licenseFile = entry.files?.licenseFile;
+  const path = formats.includes(choice) ? choice : entry.path;
+  const name = path.split("/").pop()!;
+  // Preview and download the chosen format. All edits and transfers still
+  // belong to the primary asset.
+  const active: Entry =
+    path === entry.path
+      ? entry
+      : { ...entry, path, name, kind: assetKind(name), unity: undefined };
   const [size, setSize] = useState<number>();
   useEffect(() => {
     const controller = new AbortController();
-    fetch(fileUrl(entry.path), { method: "HEAD", signal: controller.signal })
-      .then((res) =>
-        setSize(res.ok ? Number(res.headers.get("Content-Length")) : -1),
-      )
-      .catch(() => setSize(-1));
+    setSize(undefined);
+    fetch(fileUrl(path), { method: "HEAD", signal: controller.signal })
+      .then((res) => {
+        if (!controller.signal.aborted)
+          setSize(res.ok ? Number(res.headers.get("Content-Length")) : -1);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setSize(-1);
+      });
     return () => controller.abort();
-  }, [entry.path]);
+  }, [path]);
   return (
     <aside className="inspector">
       <header>
@@ -103,10 +118,10 @@ export function Inspector({
           <X />
         </button>
       </header>
-      <div className="preview">
-        {entry.kind === "Unity packages" ? (
+      <div className="preview" key={path}>
+        {active.kind === "Unity packages" ? (
           <UnityPreview
-            entry={entry}
+            entry={active}
             library={library}
             indexed={visibilityChanged}
             offline={offline}
@@ -121,11 +136,34 @@ export function Inspector({
             "File unavailable"
           )
         ) : (
-          <Preview entry={entry} size={size} pack={pack} />
+          <Preview entry={active} size={size} pack={pack} />
         )}
       </div>
       <h3>{entry.name}</h3>
-      <p>{entry.path}</p>
+      <p>{path}</p>
+      {formats.length > 0 && (
+        <label className="field asset-formats">
+          File format
+          <select value={path} onChange={(e) => choose(e.target.value)}>
+            {[entry.path, ...formats].map((option) => (
+              <option key={option} value={option}>
+                {option.split("/").pop()}
+                {option === entry.path ? " (main)" : ""}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {licenseFile && (
+        <a
+          className="asset-license"
+          href={fileUrl(licenseFile) + "&download"}
+          download={licenseFile.split("/").pop()}
+        >
+          <Download />
+          <span>License · {licenseFile.split("/").pop()}</span>
+        </a>
+      )}
       {request && (
         <OfflineAsset
           asset={entry}
@@ -171,15 +209,15 @@ export function Inspector({
       </fieldset>
       <dl>
         <dt>Format</dt>
-        <dd>{extension(entry.name).toUpperCase() || "—"}</dd>
+        <dd>{extension(name).toUpperCase() || "—"}</dd>
         <dt>File size</dt>
         <dd>{size != null && size >= 0 ? bytes(size) : "—"}</dd>
       </dl>
       {(!offline || (size !== undefined && size >= 0)) && (
         <a
           className="primary"
-          download={entry.name}
-          href={fileUrl(entry.path) + "&download"}
+          download={name}
+          href={fileUrl(path) + "&download"}
         >
           <Download />
           {window.desktop ? "Save a copy" : "Download"}

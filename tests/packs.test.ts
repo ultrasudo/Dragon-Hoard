@@ -492,3 +492,54 @@ test("custom packs allow retaining or removing missing members but reject new un
   assert.equal((await gallery({ pack })).matched, 2);
   assert.throws(() => edit(paths), /missing/);
 });
+
+test("filtered searches and counts stay current across local edits, a second writer and refresh", async (t) => {
+  const { library, catalog, db, root, change, gallery } = await fixture(t);
+  const writer = new Catalog(db);
+  t.after(() => writer.close());
+  const { id } = library;
+  const pack = change({
+    action: "save",
+    name: "Forest [FX]",
+    folder: "Forest",
+    paths: [],
+  })!;
+  const path = "Forest/Wind.wav";
+  const cover = "Forest/COVER.JPG";
+  const filter = { pack, kind: "Audio", q: "[fx]" };
+  const first = await gallery(filter);
+  assert.equal(first.matched, 3);
+  assert.equal(first.total, 5);
+  assert.deepEqual(first.kinds, [
+    ["Audio", 3],
+    ["Images", 2],
+  ]);
+  assert.equal((await gallery({ ...filter, q: "forest [FX]" })).matched, 3);
+  assert.equal((await gallery({ ...filter, q: "Wind" })).matched, 1);
+  assert.equal((await gallery(filter)).matched, 3);
+  assert.equal((await gallery({ ...filter, tag: "field" })).matched, 0);
+  await writer.change(library, path, { id, tag: "Field", action: "add" });
+  const tagged = await gallery({ ...filter, tag: "field" });
+  assert.deepEqual(
+    tagged.assets.map((a) => a.path),
+    [path],
+  );
+  assert.deepEqual(tagged.tags, [["field", 1]]);
+  writer.previews.visibility(id, [cover], true);
+  assert.equal((await gallery(filter)).total, 4);
+  assert.equal((await gallery({ pack, view: "preview-only" })).matched, 1);
+  assert.equal((await gallery({ pack, artwork: "1" })).matched, 2);
+  const { entries } = await catalog.scan(library);
+  writer.packs.change(id, entries, {
+    action: "save",
+    pack,
+    name: "Windy",
+    folder: null,
+    paths: [path],
+  });
+  assert.equal((await gallery(filter)).matched, 0);
+  assert.equal((await gallery({ pack, q: "windy" })).matched, 1);
+  await writeFile(join(root, "new.wav"), "");
+  assert.equal((await gallery({ q: "new.wav" })).matched, 0);
+  assert.equal((await gallery({ q: "new.wav", refresh: "1" })).matched, 1);
+});

@@ -17,6 +17,7 @@ export type SelectedPreview = PreviewBytes | { video: string };
 
 // Gallery pages list IDs only. Read binary data on demand.
 export class PreviewStore {
+  private readonly readIds;
   constructor(private db: DatabaseSync) {
     db.exec(`
  CREATE TABLE IF NOT EXISTS previews(
@@ -42,6 +43,9 @@ export class PreviewStore {
   DELETE FROM previews WHERE library=OLD.library AND kind='pack' AND owner=OLD.id;
  END;
  `);
+    this.readIds = db.prepare(
+      "SELECT id FROM previews WHERE library=? AND kind=? AND owner=? ORDER BY priority DESC,rowid",
+    );
   }
   hiddenPaths(library: string) {
     return new Set(
@@ -108,10 +112,7 @@ export class PreviewStore {
     });
   }
   ids(library: string, target: PreviewTarget) {
-    return this.db
-      .prepare(
-        "SELECT id FROM previews WHERE library=? AND kind=? AND owner=? ORDER BY priority DESC,rowid",
-      )
+    return this.readIds
       .all(library, ...owner(target))
       .map((row) => String(row.id));
   }

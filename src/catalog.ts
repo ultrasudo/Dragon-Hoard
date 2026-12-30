@@ -1,12 +1,11 @@
-import { pageSize } from "./limits";
+import { GalleryIndex } from "./galleryIndex";
 import { normalizeTag } from "./assetDetails";
 import type { AssetDetails } from "./assetDetails";
 import { MetadataStore } from "./metadata";
-import { previewTypes } from "./artwork";
 import { PreviewStore } from "./previews";
 import { PackStore, type Pack } from "./packs";
 import { DatabaseSync } from "node:sqlite";
-import { assetKind, mediaType, type Kind } from "./formats";
+import type { Kind } from "./formats";
 import type { Library, Entry } from "./library";
 
 export type Asset = Entry & {
@@ -37,6 +36,12 @@ export class Catalog {
   readonly previews: PreviewStore;
   readonly packs: PackStore;
   private snapshot?: { library: Library; scan: ReturnType<Library["scan"]> };
+  private cached?: {
+    entries: Entry[];
+    changes: number;
+    version: number;
+    index: GalleryIndex;
+  };
   constructor(filename = ":memory:") {
     this.db = new DatabaseSync(filename);
     this.metadata = new MetadataStore(this.db);
@@ -82,36 +87,56 @@ export class Catalog {
         await this.metadata.restore(library, listing);
         return listing;
       });
+      this.cached = undefined;
       this.snapshot = { library, scan };
     }
     return this.snapshot.scan;
+  }
+  private galleryIndex(library: Library, entries: Entry[]) {
+    // total_changes tracks writes on this connection. data_version also
+    // catches commits from another connection to the same catalog.
+    const changes = Number(
+      this.db.prepare("SELECT total_changes() AS n").get()?.n,
+    );
+    const version = Number(
+      this.db.prepare("PRAGMA data_version").get()?.data_version,
+    );
+    const cached = this.cached;
+    if (
+      cached?.entries === entries &&
+      cached.changes === changes &&
+      cached.version === version
+    )
+      return cached.index;
+    const packs = this.packs.index(library.id);
+    for (const pack of packs.packs)
+      pack.previews = this.previews.ids(library.id, { pack: pack.id });
+    const tagsByPath = new Map<string, string[]>();
+    for (const row of this.db
+      .prepare("SELECT path,tag FROM tags WHERE library=? ORDER BY tag")
+      .iterate(library.id)) {
+      const path = String(row.path);
+      const list = tagsByPath.get(path) ?? [];
+      list.push(String(row.tag));
+      tagsByPath.set(path, list);
+    }
+    const index = new GalleryIndex(
+      entries,
+      packs,
+      this.previews.hiddenPaths(library.id),
+      tagsByPath,
+      this.metadata.searchFields(library.id),
+    );
+    this.cached = { entries, changes, version, index };
+    return index;
   }
   async gallery(library: Library, params: URLSearchParams): Promise<Gallery> {
     const { root, entries, skipped } = await this.scan(
       library,
       params.has("refresh"),
     );
-    const index = this.packs.index(library.id);
-    for (const pack of index.packs)
-      pack.previews = this.previews.ids(library.id, { pack: pack.id });
-    const requested = params.get("pack");
-    const previewOnlyView = params.get("view") === "preview-only";
-    const hidden = this.previews.hiddenPaths(library.id);
-    let previewOnlyCount = 0;
-    let total = 0;
-    const tagsByPath = new Map<string, string[]>();
-    for (const row of this.db
-      .prepare("SELECT path,tag FROM tags WHERE library=? ORDER BY tag")
-      .all(library.id)) {
-      const path = String(row.path);
-      const list = tagsByPath.get(path) ?? [];
-      list.push(String(row.tag));
-      tagsByPath.set(path, list);
-    }
-    const search = params.get("q")?.trim().toLowerCase() ?? "";
-    const credited = this.metadata.matching(library.id, search);
-    const kind = params.get("kind");
-    const filter = params.get("tag");
+    const index = this.galleryIndex(library, entries);
+    const { rows, ...page } = index.page(params);
     const artworkOnly = params.has("artwork");
     const ownerPack = params.get("ownerPack");
     const ownerFile = params.get("ownerFile");
@@ -122,58 +147,26 @@ export class Catalog {
             ownerPack ? { pack: ownerPack } : { path: ownerFile! },
           )
         : undefined;
-    const offset = Math.max(0, Number(params.get("offset")) || 0);
-    const kinds = new Map<Kind, number>();
-    const counts = new Map<string, number>();
-    const assets: Asset[] = [];
-    let matched = 0;
-    for (const entry of entries) {
-      const previewOnly = hidden.has(entry.path);
-      const pack = index.include(entry, previewOnly);
-      if (previewOnly) previewOnlyCount++;
-      if (requested && requested !== pack?.id) continue;
-      if (artworkOnly) {
-        if (!previewTypes.includes(mediaType(entry.name))) continue;
-      } else if (previewOnly !== previewOnlyView) continue;
-      total++;
-      const tags = tagsByPath.get(entry.path) ?? [];
-      const type = assetKind(entry.name);
-      kinds.set(type, (kinds.get(type) ?? 0) + 1);
-      for (const tag of tags) counts.set(tag, (counts.get(tag) ?? 0) + 1);
-
-      if ((kind && type !== kind) || (filter && !tags.includes(filter)))
-        continue;
-      if (
-        search &&
-        !entry.path.toLowerCase().includes(search) &&
-        !pack?.name.toLowerCase().includes(search) &&
-        !credited.has(entry.path) &&
-        !tags.some((t) => t.includes(search))
-      )
-        continue;
-      if (matched++ >= offset && assets.length < pageSize)
-        assets.push({
-          ...entry,
-          previewOnly,
-          alreadyAdded: used?.has(entry.path),
-          kind: type,
-          details: this.metadata.get(library.id, entry.path),
-          tags,
-          packId: pack?.id,
-          previews: this.previews.ids(library.id, { path: entry.path }),
-        });
-    }
+    const assets = rows.map<Asset>(
+      ({ entry, kind, previewOnly, tags, packId }) => ({
+        ...entry,
+        kind,
+        previewOnly,
+        tags,
+        packId,
+        alreadyAdded: used?.has(entry.path),
+        details: this.metadata.get(library.id, entry.path),
+        previews: this.previews.ids(library.id, { path: entry.path }),
+      }),
+    );
     return {
+      ...page,
       root,
       id: library.id,
       assets,
-      matched,
-      total,
-      previewOnlyCount,
+      previewOnlyCount: index.previewOnlyCount,
       packs: index.packs,
       skipped,
-      kinds: [...kinds].sort(),
-      tags: [...counts].sort(),
     };
   }
 }

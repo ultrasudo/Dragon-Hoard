@@ -148,6 +148,13 @@ test("gallery includes nested assets, pages beyond 500 and persists tags outside
   assert.equal(all.total, 514);
   assert.equal(all.assets.length, 34);
   assert.equal((await get("kind=3D+models")).matched, 512);
+  const firstPage = await get("q=stone&kind=3D+models");
+  const secondPage = await get("q=stone&kind=3D+models&offset=60");
+  assert.equal(firstPage.matched, 512);
+  assert.equal(secondPage.matched, 512);
+  assert.equal(secondPage.assets[0].name, "60.obj");
+  assert.equal((await get("q=stone%2F6&kind=3D+models")).matched, 11);
+  assert.equal((await get("q=stone&kind=3D+models")).matched, 512);
   const result = await get("tag=stone+work");
   assert.deepEqual(
     result.assets.map((a) => a.path),

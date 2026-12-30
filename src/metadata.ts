@@ -19,6 +19,7 @@ import {
 export class MetadataStore {
   private queue = Promise.resolve();
 
+  private readonly readDetails;
   constructor(private db: DatabaseSync) {
     db.exec(`
       CREATE TABLE IF NOT EXISTS asset_metadata (
@@ -32,6 +33,12 @@ export class MetadataStore {
         PRIMARY KEY(library,path)
       );
     `);
+    this.readDetails = db.prepare(
+      `
+      SELECT source,creator,revision,storage FROM asset_metadata
+      LEFT JOIN metadata_files USING (library,path)
+      WHERE library=? AND path=?`,
+    );
   }
 
   // Serialize imports and edits, but never hold a SQLite write lock over NAS I/O.
@@ -45,14 +52,7 @@ export class MetadataStore {
   }
 
   get(library: string, path: string): AssetDetails {
-    const row = this.db
-      .prepare(
-        `
-      SELECT source,creator,revision,storage FROM asset_metadata
-      LEFT JOIN metadata_files USING (library,path)
-      WHERE library=? AND path=?`,
-      )
-      .get(library, path);
+    const row = this.readDetails.get(library, path);
     return {
       source: String(row?.source ?? ""),
       creator: String(row?.creator ?? ""),
@@ -107,22 +107,14 @@ export class MetadataStore {
       .run(library, path, source, creator);
   }
 
-  matching(library: string, search: string) {
-    const matches = new Set<string>();
-    if (search) {
-      for (const row of this.db
-        .prepare(
-          "SELECT path,source,creator FROM asset_metadata WHERE library=?",
-        )
-        .iterate(library)) {
-        if (
-          String(row.source).toLowerCase().includes(search) ||
-          String(row.creator).toLowerCase().includes(search)
-        )
-          matches.add(String(row.path));
-      }
+  searchFields(library: string) {
+    const fields = new Map<string, string>();
+    for (const row of this.db
+      .prepare("SELECT path,source,creator FROM asset_metadata WHERE library=?")
+      .iterate(library)) {
+      fields.set(String(row.path), row.source + "\0" + row.creator);
     }
-    return matches;
+    return fields;
   }
 
   async save(library: Library, path: string, value: Record<string, unknown>) {

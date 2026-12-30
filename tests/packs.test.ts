@@ -171,3 +171,73 @@ test("audio inherits the pack cover and restores it when its override is removed
   assert.equal(catalog.previews.read(id, first, true), undefined);
   assert.equal(await art(), undefined);
 });
+
+test("pack and preview routes enforce authentication, library scope and image constraints", async (t) => {
+  const { catalog, library } = await fixture(t);
+  const { createApp } = await import("../src/http");
+  const server = createApp(() => library, "Bearer test", catalog);
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => {
+    server.close();
+  });
+  const address = server.address();
+  assert.ok(address && typeof address !== "string");
+  const base = "http://127.0.0.1:" + address.port + "/api/";
+  const headers = {
+    authorization: "Bearer test",
+    "x-hoard-library": library.id,
+  };
+  const body = JSON.stringify({
+    id: library.id,
+    action: "save",
+    name: "Sounds",
+    folder: "Forest",
+    paths: [],
+  });
+  const method = "POST";
+  assert.equal((await fetch(base + "packs", { method, body })).status, 401);
+  const response = await fetch(base + "packs", {
+    method,
+    body,
+    headers: { ...headers, "content-type": "application/json" },
+  });
+  assert.equal(response.status, 200);
+  const { pack } = await response.json();
+  const url = base + "previews?action=add&pack=" + pack;
+  assert.equal((await fetch(url, { method })).status, 401);
+  assert.equal(
+    (
+      await fetch(url, {
+        method,
+        headers: { ...headers, "x-hoard-library": "other" },
+      })
+    ).status,
+    409,
+  );
+  assert.equal(
+    (await fetch(url, { method, headers, body: "opaque" })).status,
+    415,
+  );
+  assert.equal(
+    (
+      await fetch(url, {
+        method,
+        headers: { ...headers, "content-type": "image/png" },
+        body: "invalid",
+      })
+    ).status,
+    400,
+  );
+  assert.equal(
+    (await fetch(url + "&source=..%2Foutside.png", { method, headers })).status,
+    400,
+  );
+  const images = await (
+    await fetch(base + "gallery?artwork=1", { headers })
+  ).json();
+  assert.deepEqual(
+    images.assets.map((a: { path: string }) => a.path),
+    ["Forest/COVER.JPG", "Forest/folder.png"],
+  );
+  assert.deepEqual(catalog.previews.ids(library.id, { pack }), []);
+});

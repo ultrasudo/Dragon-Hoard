@@ -1,10 +1,12 @@
-import { Package, ImagePlus, Pencil } from "lucide-react";
 import { PackDialog } from "./PackDialog";
 import { PreviewDialog, type PreviewSelection } from "./PreviewDialog";
 import { packArt } from "./artwork";
 import { useState, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import {
+  Package,
+  ImagePlus,
+  Pencil,
   Layers,
   LayoutGrid,
   LibraryBig,
@@ -37,6 +39,14 @@ function App() {
   const current = packs.get(pack);
   function openPack(id = "") {
     filter({ ...initial, pack: id });
+  }
+  function managePackPreviews() {
+    if (current)
+      setPreview({
+        target: { pack: current.id },
+        name: current.name,
+        previews: current.previews,
+      });
   }
   const [refresh, setRefresh] = useState(false);
   function filter(change: Partial<typeof initial>) {
@@ -260,17 +270,26 @@ function App() {
           <p>Reading library…</p>
         ) : (
           <>
+            {data.packs.length > 0 && (
+              <select
+                className="mobile-packs"
+                aria-label="Select pack"
+                value={pack}
+                onChange={(e) => openPack(e.target.value)}
+              >
+                <option value="">All assets</option>
+                {data.packs.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            )}
             {current && (
               <section className="pack-heading">
                 <button
                   className="pack-art"
-                  onClick={() =>
-                    setPreview({
-                      target: { pack: current.id },
-                      name: current.name,
-                      previews: current.previews,
-                    })
-                  }
+                  onClick={managePackPreviews}
                   aria-label="View pack artwork"
                 >
                   {packArt(current) ? (
@@ -286,15 +305,7 @@ function App() {
                   </small>
                   <h2>{current.name}</h2>
                   <div className="pack-tools">
-                    <button
-                      onClick={() =>
-                        setPreview({
-                          target: { pack: current.id },
-                          name: current.name,
-                          previews: current.previews,
-                        })
-                      }
-                    >
+                    <button onClick={managePackPreviews}>
                       <ImagePlus />
                       {current.previews.length
                         ? "Preview images (" + current.previews.length + ")"

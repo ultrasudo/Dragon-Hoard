@@ -322,3 +322,32 @@ dialog fieldset {
     padding: 16px;
   }
 }
+.pick-library {
+  width: 100%;
+  justify-content: center;
+  margin-top: 8px;
+}
+.art-choice {
+  width: 100%;
+  text-align: left;
+}
+.art-choice img {
+  width: 42px;
+  height: 42px;
+  object-fit: contain;
+}
+.mobile-packs {
+  display: none;
+}
+@media (max-width: 600px) {
+  .mobile-packs {
+    display: block;
+    margin: 10px 14px;
+    background: #202227;
+    border: 1px solid var(--line);
+    padding: 8px;
+    font: inherit;
+    color: inherit;
+    border-radius: 6px;
+  }
+}

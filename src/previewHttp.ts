@@ -1,7 +1,10 @@
+import { buffer } from "node:stream/consumers";
+import { stat, readFile } from "node:fs/promises";
+import { mediaType } from "./formats";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Library } from "./library";
 import type { Catalog } from "./catalog";
-import { maxUploadBytes, type PreviewTarget } from "./artwork";
+import { maxUploadBytes, previewTypes, type PreviewTarget } from "./artwork";
 import { preparePreview } from "./thumbnails";
 
 export async function servePreview(
@@ -40,15 +43,16 @@ export async function servePreview(
     if ("path" in target) await library.assertFile(target.path);
     else if (!catalog.packs.has(library.id, target.pack)) throw new Error();
     if (action === "add") {
-      if (
-        !["image/png", "image/jpeg", "image/webp"].includes(
-          req.headers["content-type"] ?? "",
-        )
-      ) {
+      const source = params.get("source");
+      const type = source ? mediaType(source) : req.headers["content-type"];
+      if (!previewTypes.includes(type ?? "")) {
         res.writeHead(415).end("Choose a PNG, JPEG or WebP image.");
         return;
       }
-      const length = Number(req.headers["content-length"]);
+      const file = source ? await library.assertFile(source) : undefined;
+      const length = file
+        ? (await stat(file)).size
+        : Number(req.headers["content-length"]);
       if (
         !Number.isSafeInteger(length) ||
         length <= 0 ||
@@ -57,9 +61,9 @@ export async function servePreview(
         res.writeHead(413).end("Choose an image up to 12 MB.");
         return;
       }
-      const chunks: Buffer[] = [];
-      for await (const chunk of req) chunks.push(chunk);
-      const bytes = await preparePreview(Buffer.concat(chunks), signal);
+      const data = file ? await readFile(file) : await buffer(req);
+      if (data.length > maxUploadBytes) throw new Error();
+      const bytes = await preparePreview(data, signal);
       if ("pack" in target && !catalog.packs.has(library.id, target.pack))
         throw new Error();
       store.add(library.id, target, bytes);

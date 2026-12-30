@@ -2,6 +2,7 @@ import type { Asset } from "./catalog";
 import type { Pack } from "./packs";
 import { mediaType } from "./formats";
 
+export const previewTypes = ["image/png", "image/jpeg", "image/webp"];
 export const maxUploadBytes = 12 * 1024 * 1024;
 export const maxPreviews = 12;
 export type PreviewTarget = { pack: string } | { path: string };

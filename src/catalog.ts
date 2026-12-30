@@ -1,7 +1,8 @@
+import { previewTypes } from "./artwork";
 import { PreviewStore } from "./previews";
 import { PackStore, type Pack } from "./packs";
 import { DatabaseSync } from "node:sqlite";
-import { assetKind, type Kind } from "./formats";
+import { assetKind, mediaType, type Kind } from "./formats";
 import type { Library, Entry } from "./library";
 
 export type Asset = Entry & {
@@ -94,6 +95,7 @@ export class Catalog {
     const search = params.get("q")?.trim().toLowerCase() ?? "";
     const kind = params.get("kind");
     const filter = params.get("tag");
+    const artworkOnly = params.has("artwork");
     const offset = Math.max(0, Number(params.get("offset")) || 0);
     const kinds = new Map<Kind, number>();
     const counts = new Map<string, number>();
@@ -107,6 +109,8 @@ export class Catalog {
       const type = assetKind(entry.name);
       kinds.set(type, (kinds.get(type) ?? 0) + 1);
       for (const tag of tags) counts.set(tag, (counts.get(tag) ?? 0) + 1);
+      if (artworkOnly && !previewTypes.includes(mediaType(entry.name)))
+        continue;
       if ((kind && type !== kind) || (filter && !tags.includes(filter)))
         continue;
       if (

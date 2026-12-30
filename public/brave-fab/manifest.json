@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "Dragon Hoard for Fab",
+  "description": "Download all visible model files from a Fab listing into the Dragon Hoard network inbox.",
+  "version": "1.0.0",
+  "permissions": ["downloads"],
+  "background": { "service_worker": "worker.js" },
+  "content_scripts": [
+    {
+      "matches": ["https://www.fab.com/*", "https://fab.com/*"],
+      "js": ["fab.js"]
+    }
+  ]
+}

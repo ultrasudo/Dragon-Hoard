@@ -28,6 +28,16 @@ function allowed(name: string) {
   );
 }
 
+export function validLibraryName(name: string) {
+  return (
+    !!allowed(name) &&
+    name.trim() === name &&
+    !/[\/<>"|?*\x00-\x1f]|\.$/.test(name) &&
+    !/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(name) &&
+    !name.toLowerCase().endsWith(metadataSuffix)
+  );
+}
+
 export class Library {
   readonly id: string;
   readonly drive?: NetworkDrive;
@@ -51,14 +61,7 @@ export class Library {
     return this.assertFile(path);
   }
   importTarget(name: string) {
-    if (
-      !allowed(name) ||
-      name.trim() !== name ||
-      /[\/<>"|?*\x00-\x1f]|\.$/.test(name) ||
-      /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(name) ||
-      name.toLowerCase().endsWith(metadataSuffix) ||
-      /\.preview\.(png|webp|jpe?g)$/i.test(name)
-    )
+    if (!validLibraryName(name) || /\.preview\.(png|webp|jpe?g)$/i.test(name))
       return;
     return join(this.directory, name);
   }

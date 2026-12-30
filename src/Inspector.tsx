@@ -1,3 +1,4 @@
+import { UnityPreview } from "./unity/UnityPreview";
 import { OfflineAsset, type RequestTransfer } from "./OfflineControls";
 import { MetadataEditor } from "./MetadataEditor";
 import type { AssetDetails } from "./assetDetails";
@@ -103,7 +104,13 @@ export function Inspector({
         </button>
       </header>
       <div className="preview">
-        {size === undefined ? (
+        {entry.kind === "Unity packages" ? (
+          <UnityPreview
+            entry={entry}
+            library={library}
+            indexed={visibilityChanged}
+          />
+        ) : size === undefined ? (
           "Loading…"
         ) : size < 0 ? (
           offline ? (

@@ -1,3 +1,4 @@
+import { serveUnity } from "./unity/http";
 import { importAsset } from "./importHttp";
 import { sendFile } from "./media";
 import { MetadataError } from "./sidecar";
@@ -58,7 +59,16 @@ export function createApp(
         res.writeHead(503).end("Reconnect the network drive to make changes.");
         return;
       }
-      if (pathname === "/api/previews" && library) {
+      if (pathname === "/api/unity" && library) {
+        await serveUnity(
+          req,
+          res,
+          searchParams,
+          library,
+          catalog,
+          controller.signal,
+        );
+      } else if (pathname === "/api/previews" && library) {
         await servePreview(
           req,
           res,

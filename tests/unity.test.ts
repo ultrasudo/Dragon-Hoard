@@ -1,0 +1,155 @@
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test, type TestContext } from "node:test";
+import { createSync, WriteEntry } from "tar";
+import { Catalog } from "../src/catalog";
+import { Library } from "../src/library";
+import { createApp } from "../src/http";
+import { readPackage } from "../src/unity/package";
+
+const folder = "a".repeat(32);
+const prefab = "b".repeat(32);
+const script = "c".repeat(32);
+const assetPath = "Assets/Forest/Oak.prefab";
+const file = "Forest.UnityPackage";
+function member(guid: string, part: string, text: string) {
+  return new WriteEntry({ path: guid + "/" + part }, text);
+}
+function archive(...items: WriteEntry[]) {
+  return Buffer.concat([...createSync({ gzip: true }, items)]);
+}
+function sample() {
+  return archive(
+    member(prefab, "asset", "oak"),
+    member(folder, "pathname", "Assets/Forest"),
+    member(script, "pathname", "Assets/Forest/Tree.cs"),
+    member(folder, "asset.meta", "guid: " + folder + "\nfolderAsset: yes"),
+    member(prefab, "asset.meta", "guid: " + prefab),
+    member(script, "asset", "script contents"),
+    member(prefab, "pathname", assetPath + "\n"),
+    member(prefab, "preview.png", "invalid preview"),
+  );
+}
+async function fixture(t: TestContext) {
+  const tmp = await mkdtemp(join(tmpdir(), "dragon-unity-"));
+  const root = join(tmp, "root");
+  await mkdir(root);
+  const original = join(root, file);
+  await writeFile(original, sample());
+  const library = Library.network(root, join(tmp, "cache"));
+  const catalog = new Catalog(join(tmp, "catalog.sqlite"));
+  const server = createApp(() => library, "Bearer test", catalog).listen(
+    0,
+    "127.0.0.1",
+  );
+  await once(server, "listening");
+  t.after(async () => {
+    server.close();
+    catalog.close();
+    library.drive?.close();
+    await rm(tmp, { recursive: true, force: true });
+  });
+  const address = server.address();
+  assert.ok(address && typeof address !== "string");
+  const base = "http://127.0.0.1:" + address.port + "/api/";
+  const url = "unity?" + new URLSearchParams({ id: library.id, path: file });
+  const request = (path = url, init: RequestInit = {}) =>
+    fetch(base + path, {
+      ...init,
+      headers: { authorization: "Bearer test", ...init.headers },
+    });
+  await catalog.scan(library);
+  return { tmp, root, library, catalog, original, url, request };
+}
+
+test("Unity packages are indexed on demand, including folders, unordered GUIDs and optional artwork", async (t) => {
+  const { url, request, catalog, library, root, tmp } = await fixture(t);
+  const gallery = async () =>
+    catalog.gallery(library, new URLSearchParams({ kind: "Unity packages" }));
+  assert.equal((await gallery()).matched, 1);
+  assert.equal((await gallery()).assets[0].unity, undefined);
+  assert.equal(
+    (await request(url, { headers: { authorization: "invalid" } })).status,
+    401,
+  );
+  assert.equal((await request(url.replace(library.id, "other"))).status, 409);
+  assert.equal((await request(url.replace(file, "Wrong.zip"))).status, 400);
+  const res = await request();
+  assert.equal(res.status, 200);
+  const data = await res.json();
+  assert.deepEqual(
+    data.items.map((item: { path: string }) => item.path),
+    ["Assets/Forest", assetPath, "Assets/Forest/Tree.cs"],
+  );
+  assert.equal(data.items[0].folder, true);
+  assert.deepEqual(data.items[1], {
+    guid: prefab,
+    path: assetPath,
+    size: 3,
+    folder: false,
+    meta: true,
+    preview: false,
+  });
+  assert.equal((await gallery()).assets[0].unity?.count, 2);
+  assert.equal((await (await request()).json()).version, data.version);
+  await rename(root, join(tmp, "disconnected"));
+  await library.drive!.check();
+  assert.deepEqual(await (await request()).json(), data);
+});
+
+test("broken packages, unsupported paths and links fail without affecting the library", async (t) => {
+  const { original, request, catalog, library } = await fixture(t);
+  const asset = () => member(prefab, "asset", "content");
+  for (const data of [
+    Buffer.from("invalid data"),
+    sample().subarray(0, 90),
+    sample().subarray(0, -4),
+    archive(asset()),
+    archive(asset(), member(prefab, "pathname", "Assets/../outside.txt")),
+    archive(asset(), member(prefab, "pathname", "C:\\absolute.txt")),
+    archive(
+      asset(),
+      member(prefab, "pathname", "Assets/abc.dragon-hoard.json"),
+    ),
+    archive(
+      asset(),
+      member(prefab, "pathname", "Assets/name"),
+      member(script, "pathname", "Assets/NAME"),
+    ),
+    archive(
+      asset(),
+      member(prefab, "pathname", assetPath),
+      new WriteEntry({
+        path: "link",
+        type: "SymbolicLink",
+        linkpath: "outside",
+      }),
+    ),
+  ]) {
+    await writeFile(original, data);
+    assert.equal((await request()).status, 400);
+  }
+  assert.equal(catalog.unity.summary(library.id, file), undefined);
+  await writeFile(original, sample());
+  assert.equal((await request()).status, 200);
+});
+
+test("inspection streams large assets and responds to cancellation", async (t) => {
+  const { original } = await fixture(t);
+  const large = Buffer.alloc(5 * 1024 * 1024);
+  await writeFile(
+    original,
+    archive(
+      new WriteEntry({ path: prefab + "/asset" }, large),
+      member(prefab, "pathname", assetPath),
+    ),
+  );
+  const { items } = await readPackage(original, new AbortController().signal);
+  assert.equal(items[0].size, large.length);
+  await assert.rejects(readPackage(original, AbortSignal.abort()), {
+    name: "AbortError",
+  });
+});

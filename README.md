@@ -73,7 +73,13 @@ Choose **Add pack** in an open library and give the pack a name.
 
 Click **Create pack** to open it. Choose a pack in the sidebar to filter its contents by type, tag or search. **Edit pack** lets you rename it, change its members or remove it. Removing a pack clears its uploaded previews and releases its members, preserving the original files, their tags and individual previews.
 
-Packs group files in the open library without moving them. To add a downloaded ZIP, extract it into the library first, refresh and link the extracted folder. Compressed files appear under **Archives**.
+Packs group files in the open library without moving them. To add a downloaded ZIP, extract it into the library first, refresh and link the extracted folder. ZIP files appear under **Archives**.
+
+## Browse Unity packages
+
+Import a `.unitypackage` as a single asset or put it in your library and refresh. Choose **Unity packages** and select a package to index it. **Browse package** lets you search the original Unity paths and open included PNG previews. The first preview becomes the library cover unless you supply your own. You can do this without installing Unity.
+
+Dragon Hoard reads the compressed file on first inspection and caches the list and previews in the catalog for offline browsing. Scanning a NAS library does not decompress its packages. Inspection supports up to 50,000 items and 16 GiB of expanded archive data per package. The preview cache accepts up to 512 PNGs per package, each up to 1 MiB and 2048 × 2048 pixels, with a 16 MiB total per package.
 
 ## Add preview images and videos
 

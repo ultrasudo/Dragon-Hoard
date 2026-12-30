@@ -27,6 +27,7 @@
     "vite": "^8.4.6"
   },
   "dependencies": {
-    "@imagemagick/magick-wasm": "^0.0.47"
+    "@imagemagick/magick-wasm": "^0.0.47",
+    "tar": "^8.2.3"
   }
 }

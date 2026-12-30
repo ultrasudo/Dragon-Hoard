@@ -9,6 +9,7 @@ import {
   Image,
   FileText,
   Archive,
+  PackageOpen,
   File,
   Code,
   Square,
@@ -25,6 +26,7 @@ export const icons = {
   Video: FileVideo,
   Documents: FileText,
   Archives: Archive,
+  "Unity packages": PackageOpen,
   Tools: Code,
   Other: File,
 };
@@ -79,6 +81,9 @@ export function AssetCard({
         </div>
         <strong>{asset.name}</strong>
         <span>
+          {asset.unity &&
+            asset.unity.count +
+              (asset.unity.count === 1 ? " file · " : " files · ")}
           {asset.details.creator && asset.details.creator + " · "}
           {asset.tags.length
             ? asset.tags.map((t) => "#" + t).join("  ")

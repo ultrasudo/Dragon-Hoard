@@ -11,3 +11,4 @@ for (const name of ["NOTICE", "LICENSE"]) {
     "dist/Magick-" + name,
   );
 }
+await copyFile("node_modules/tar/LICENSE.md", "dist/tar-LICENSE.md");

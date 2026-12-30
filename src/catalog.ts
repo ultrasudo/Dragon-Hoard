@@ -1,3 +1,4 @@
+import { UnityStore, type UnitySummary } from "./unity/store";
 import type { DriveStatus } from "./networkDrive";
 import { GalleryIndex } from "./galleryIndex";
 import { normalizeTag } from "./assetDetails";
@@ -18,6 +19,7 @@ export type Asset = Entry & {
   previewOnly: boolean;
   alreadyAdded?: boolean;
   local?: boolean;
+  unity?: UnitySummary;
 };
 export interface Gallery {
   drive?: DriveStatus;
@@ -36,6 +38,7 @@ export interface Gallery {
 export class Catalog {
   private db: DatabaseSync;
   readonly metadata: MetadataStore;
+  readonly unity: UnityStore;
   readonly previews: PreviewStore;
   readonly packs: PackStore;
   private snapshot?: { library: Library; scan: ReturnType<Library["scan"]> };
@@ -48,6 +51,7 @@ export class Catalog {
   };
   constructor(filename = ":memory:") {
     this.db = new DatabaseSync(filename);
+    this.unity = new UnityStore(this.db);
     this.metadata = new MetadataStore(this.db);
     this.packs = new PackStore(this.db);
     this.previews = new PreviewStore(this.db);
@@ -161,6 +165,10 @@ export class Catalog {
     const assets = rows.map<Asset>(
       ({ entry, kind, previewOnly, tags, packId }) => ({
         ...entry,
+        unity:
+          kind === "Unity packages"
+            ? this.unity.summary(library.id, entry.path)
+            : undefined,
         kind,
         previewOnly,
         tags,

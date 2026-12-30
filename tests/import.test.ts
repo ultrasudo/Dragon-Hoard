@@ -1045,3 +1045,29 @@ test("extensionless names and zero-byte files can have portable credits", async 
   for (const item of assets)
     assert.equal(item.details.creator, credits.creator);
 });
+
+test("a resumed NAS download cannot be imported using a previously reviewed token", async (t) => {
+  const { library, send, gallery } = await setup(t);
+  const inbox = library.drive!.inbox;
+  const { folder } = await inbox.list();
+  await writeFile(join(folder, "House.glb"), "original");
+  await inbox.list();
+  await delay(1550);
+  const {
+    files: [reviewed],
+  } = await inbox.list();
+  assert.equal(reviewed.name, "House.glb");
+  await writeFile(join(folder, "House.glb.crdownload"), "resumed");
+  const result = await send(
+    importBody(credits, reviewed, [], []),
+    reviewed.name,
+  );
+  assert.equal(result.status, 409);
+  assert.equal((await gallery("refresh=1")).total, 0);
+  assert.equal(await readFile(join(folder, "House.glb"), "utf8"), "original");
+  assert.equal(
+    await readFile(join(folder, "House.glb.crdownload"), "utf8"),
+    "resumed",
+  );
+  assert.equal((await inbox.list()).files.length, 0);
+});

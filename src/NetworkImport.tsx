@@ -124,8 +124,10 @@ export function NetworkImport({
       setProgress("");
     }
   }
-  const [main, setMain] = useState("");
-  const [roles, setRoles] = useState<Record<string, Role>>({});
+  const [{ main, roles }, setSelection] = useState({
+    main: "",
+    roles: {} as Record<string, Role>,
+  });
   const link = sourceLink(url.trim());
   const fab = !!link && /^https:\/\/(www\.)?fab\.com\//i.test(link);
   useEffect(() => {
@@ -172,20 +174,7 @@ export function NetworkImport({
     }
   }
   const files = listing?.files ?? [];
-  const { primary, role, options } = planInbox(files, main, roles);
-
-  function choose(file: InboxFile, next: Role) {
-    const token = file.inboxToken;
-    const updated = { ...roles };
-    if (next === "Main") {
-      delete updated[token];
-      setMain(token);
-    } else {
-      if (file === primary) setMain("");
-      updated[token] = next;
-    }
-    setRoles(updated);
-  }
+  const { primary, role, options, choose } = planInbox(files, main, roles);
 
   function proceed() {
     if (!primary) return;
@@ -284,10 +273,14 @@ export function NetworkImport({
           <p role="status">
             {!listing
               ? "Connecting to the network drive…"
-              : files.length
-                ? files.length +
-                  " files detected. Choose the main asset and skip unrelated files."
-                : "Waiting for downloads…"}
+              : main && !primary
+                ? "The selected download changed or disappeared. Choose the main file again."
+                : files.length
+                  ? files.length +
+                    (files.length === 1
+                      ? " file detected."
+                      : " files detected. Choose the main asset and skip unrelated files.")
+                  : "Waiting for downloads…"}
           </p>
         )}
         <div className="inbox-files">
@@ -297,7 +290,7 @@ export function NetworkImport({
                 type="radio"
                 aria-label={"Main file " + file.name}
                 checked={file === primary}
-                onChange={() => choose(file, "Main")}
+                onChange={() => setSelection(choose(file, "Main"))}
               />
               <div title={file.name}>
                 {file.name}
@@ -306,7 +299,9 @@ export function NetworkImport({
               <select
                 aria-label={"Use " + file.name + " as"}
                 value={role(file)}
-                onChange={(e) => choose(file, e.target.value as Role)}
+                onChange={(e) =>
+                  setSelection(choose(file, e.target.value as Role))
+                }
               >
                 {options(file).map((option) => (
                   <option key={option}>{option}</option>

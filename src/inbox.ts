@@ -20,6 +20,16 @@ const incomplete = [
   ".!qb",
 ];
 
+function pendingNames(names: string[]) {
+  const active = new Set<string>();
+  for (const name of names) {
+    const key = name.toLowerCase();
+    const suffix = incomplete.find((s) => key.endsWith(s));
+    if (suffix) active.add(key.slice(0, -suffix.length));
+  }
+  return active;
+}
+
 export function supportedDownload(name: string) {
   return (
     validLibraryName(name) &&
@@ -57,15 +67,15 @@ export class NetworkInbox {
       if (error.code !== "EEXIST") throw error;
     });
     await this.checkFolder();
-    const names = new Set(await readdir(this.folder));
+    const names = await readdir(this.folder);
+    const active = pendingNames(names);
     const next = new Map<string, Candidate>();
     const files: InboxFile[] = [];
     let pending = 0;
     for (const name of names) {
-      if (!supportedDownload(name)) continue;
+      if (!supportedDownload(name) || active.has(name.toLowerCase())) continue;
       const info = await this.inspect(name).catch(() => undefined);
-      if (!info || incomplete.some((suffix) => names.has(name + suffix)))
-        continue;
+      if (!info) continue;
       const previous = this.candidates.get(name);
       const candidate =
         previous?.stamp === info.stamp
@@ -96,7 +106,14 @@ export class NetworkInbox {
       throw new Error("Unknown download");
     const unchanged = async () => {
       await this.checkFolder();
-      return (await this.inspect(file.name))?.stamp === file.stamp;
+      // A browser can resume the download after the review dialog opens,
+      // leaving the old file untouched beside its temporary replacement.
+      const active = pendingNames(await readdir(this.folder));
+      return (
+        !active.has(file.name.toLowerCase()) &&
+        this.candidates.get(file.name)?.inboxToken === token &&
+        (await this.inspect(file.name))?.stamp === file.stamp
+      );
     };
     if (!(await unchanged())) throw new Error("Download changed");
     const source = join(this.folder, file.name);

@@ -41,15 +41,17 @@ export function planInbox(
     (f) => !roles[f.inboxToken] || roles[f.inboxToken] === "Main",
   );
   const glbs = candidates.filter((f) => extension(f.name) === "glb");
-  const primary =
-    candidates.find((f) => f.inboxToken === main) ??
-    glbs.find((f) => qualityOf(f.name) === "High") ??
-    glbs[0] ??
-    candidates.find((f) => assetKind(f.name) === "3D models") ??
-    candidates.find((f) => unrealPackage(f.name) || unrealProject(f.name)) ??
-    candidates.find((f) => isArchive(f.name) && !material(f.name)) ??
-    candidates.find((f) => !unrealPayload(f.name) && !material(f.name)) ??
-    candidates[0];
+  // Once the user has made a choice, never substitute a newly arrived file
+  // for a removed or replaced download during the next inbox poll.
+  const primary = main
+    ? candidates.find((f) => f.inboxToken === main)
+    : (glbs.find((f) => qualityOf(f.name) === "High") ??
+      glbs[0] ??
+      candidates.find((f) => assetKind(f.name) === "3D models") ??
+      candidates.find((f) => unrealPackage(f.name) || unrealProject(f.name)) ??
+      candidates.find((f) => isArchive(f.name) && !material(f.name)) ??
+      candidates.find((f) => !unrealPayload(f.name) && !material(f.name)) ??
+      candidates[0]);
 
   const model =
     !!primary && isModelFile(primary.name) && !material(primary.name);
@@ -82,5 +84,31 @@ export function planInbox(
     if (material(file.name)) return "Materials";
     return isModelFile(file.name) ? "Format" : "Skip";
   }
-  return { primary, role, options };
+
+  function choose(file: InboxFile, next: Role) {
+    const updated = { ...roles };
+    const token = file.inboxToken;
+    const changesMain = next === "Main" || file === primary;
+    const sameAsset =
+      next === "Main" &&
+      primary &&
+      modelKey(file.name) === modelKey(primary.name);
+    // Keep explicit attachments when switching between quality levels of
+    // one asset. Only exclusions carry over to a different asset.
+    if (changesMain && !sameAsset) {
+      for (const key of Object.keys(updated)) {
+        if (updated[key] !== "Skip") delete updated[key];
+      }
+    }
+    if (next === "Main") {
+      delete updated[token];
+      return { main: token, roles: updated };
+    }
+    updated[token] = next;
+    return {
+      main: file === primary ? "" : (primary?.inboxToken ?? main),
+      roles: updated,
+    };
+  }
+  return { primary, role, options, choose };
 }

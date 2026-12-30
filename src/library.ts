@@ -8,6 +8,7 @@ export interface Entry {
   name: string;
   path: string;
   cover?: string;
+  unityMetadata?: string[];
 }
 export interface Listing {
   root: string;
@@ -102,36 +103,34 @@ export class Library {
   }
 
   async scan(): Promise<Listing> {
-    const pending = [""];
+    const pending: Entry[] = [{ name: "", path: "" }];
     const entries: Entry[] = [];
     const sidecars = new Set<string>();
     let skipped = 0;
     while (pending.length) {
-      const parent = pending.pop()!;
+      const { path: parent, unityMetadata: inherited } = pending.pop()!;
       try {
         const children = await readdir(await this.resolve(parent), {
           withFileTypes: true,
         });
         // Unity keeps GUIDs in neighboring .meta files, including for folders.
         // Leave unmatched metadata visible in the library.
-        const siblings = new Set(
-          children
-            .filter((child) => child.isFile() || child.isDirectory())
-            .map((child) => child.name),
-        );
+        const siblings = new Map(children.map((child) => [child.name, child]));
         for (const child of children) {
-          if (
-            child.isFile() &&
-            child.name.endsWith(".meta") &&
-            siblings.has(child.name.slice(0, -5))
-          )
-            continue;
+          if (child.isFile() && child.name.endsWith(".meta")) {
+            const original = siblings.get(child.name.slice(0, -5));
+            if (original?.isFile() || original?.isDirectory()) continue;
+          }
           const path = parent ? parent + "/" + child.name : child.name;
           if (child.name.endsWith(metadataSuffix))
             sidecars.add(path.slice(0, -metadataSuffix.length));
           if (!allowed(child.name)) continue;
-          if (child.isDirectory()) pending.push(path);
-          if (child.isFile()) entries.push({ name: child.name, path });
+          const entry: Entry = { name: child.name, path };
+          if (siblings.get(child.name + ".meta")?.isFile())
+            entry.unityMetadata = [...(inherited ?? []), path + ".meta"];
+          else if (inherited) entry.unityMetadata = inherited;
+          if (child.isDirectory()) pending.push(entry);
+          if (child.isFile()) entries.push(entry);
         }
       } catch (error) {
         if (!parent) throw error;

@@ -17,6 +17,7 @@ import { createSync, WriteEntry } from "tar";
 import { Catalog } from "../src/catalog";
 import { Library } from "../src/library";
 import { createApp } from "../src/http";
+import { transfer, type Transfer } from "../src/transfer";
 import { readPackage } from "../src/unity/package";
 
 const folder = "a".repeat(32);
@@ -318,4 +319,61 @@ test("embedded artwork is removable, scoped to the library and respects existing
     catalog.previews.change(library.id, target, image, "remove");
     assert.deepEqual(catalog.previews.ids(library.id, target), []);
   }
+});
+
+test("offline copies retain file GUIDs and share folder metadata until the last asset is released", async (t) => {
+  const { request, extract, catalog, library, root } = await fixture(t);
+  const { version } = await (await request()).json();
+  const { pack } = await (await extract({ version, name: "Trees" })).json();
+  await writeFile(join(root, "standalone.meta"), "keep visible");
+  const copies = library.drive!.copies;
+  const oak = "Trees/" + assetPath;
+  const tree = "Trees/Assets/Forest/Tree.cs";
+  const forest = "Trees/Assets/Forest.meta";
+  const copy = (action: Transfer) =>
+    transfer(catalog, library, action, new AbortController().signal, () => {});
+  const { entries } = await catalog.scan(library);
+  assert.ok(entries.some((item) => item.path === "standalone.meta"));
+  await copy({ kind: "asset", path: oak });
+  assert.deepEqual(copies.paths(), new Set([oak, oak + ".meta", forest]));
+  assert.equal(
+    await readFile(join(copies.root, oak + ".meta"), "utf8"),
+    "guid: " + prefab,
+  );
+  await copy({ kind: "pack", pack });
+  assert.deepEqual(copies.paths(), new Set([oak, oak + ".meta", tree, forest]));
+  await copy({ kind: "free", path: oak });
+  assert.deepEqual(copies.paths(), new Set([tree, forest]));
+  await copy({ kind: "free", path: tree });
+  assert.equal(copies.paths().size, 0);
+  assert.equal(
+    await readFile(join(root, oak + ".meta"), "utf8"),
+    "guid: " + prefab,
+  );
+});
+
+test("extraction streams binary and empty files whose pathnames come after their data", async (t) => {
+  const { request, extract, original, root } = await fixture(t);
+  const binary = Buffer.alloc(3 * 1024 * 1024 + 51);
+  for (let i = 0; i < binary.length; i += 53) binary[i] = i % 256;
+  await writeFile(
+    original,
+    archive(
+      new WriteEntry({ path: prefab + "/asset" }, binary),
+      member(script, "asset", ""),
+      member(script, "pathname", "Assets/empty.txt"),
+      member(prefab, "pathname", "Assets/Möwe.fbx"),
+    ),
+  );
+  const { version } = await (await request()).json();
+  const response = await extract({ version, name: "Models" });
+  assert.equal(response.status, 201, await response.text());
+  assert.deepEqual(
+    await readFile(join(root, "Models/Assets/Möwe.fbx")),
+    binary,
+  );
+  assert.equal(
+    (await readFile(join(root, "Models/Assets/empty.txt"))).length,
+    0,
+  );
 });

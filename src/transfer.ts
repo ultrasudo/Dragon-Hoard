@@ -1,5 +1,5 @@
 import type { Catalog } from "./catalog";
-import type { Library } from "./library";
+import type { Entry, Library } from "./library";
 import { CopyError } from "./offlineFiles";
 
 export type Transfer =
@@ -13,6 +13,32 @@ export interface Progress {
   count: number;
   done: number;
   total: number;
+}
+
+function withMetadata(entries: Entry[]) {
+  const paths = new Set<string>();
+  for (const entry of entries) {
+    paths.add(entry.path);
+    for (const path of entry.unityMetadata ?? []) paths.add(path);
+  }
+  return [...paths];
+}
+
+function releasePaths(entry: Entry, copies: Set<string>) {
+  const paths = [entry.path];
+  copies.delete(entry.path);
+  // Walk from the file back up the tree. Keep each folder GUID while
+  // another downloaded asset still uses the folder.
+  for (const meta of (entry.unityMetadata ?? []).toReversed()) {
+    if (!copies.has(meta)) continue;
+    const prefix = meta.slice(0, -5) + "/";
+    if (meta !== entry.path + ".meta") {
+      for (const other of copies) if (other.startsWith(prefix)) return paths;
+    }
+    paths.push(meta);
+    copies.delete(meta);
+  }
+  return paths;
 }
 
 export async function transfer(
@@ -30,24 +56,27 @@ export async function transfer(
   switch (action.kind) {
     case "free":
     case "asset": {
-      if (!entries.some((entry) => entry.path === action.path))
-        throw new CopyError("Unknown asset.");
-      paths = [action.path];
+      const entry = entries.find((entry) => entry.path === action.path);
+      if (!entry) throw new CopyError("Unknown asset.");
+      paths =
+        action.kind === "free" && entry.unityMetadata
+          ? releasePaths(entry, drive.copies.paths())
+          : withMetadata([entry]);
       break;
     }
     case "sync":
       paths = [...drive.copies.paths()];
       break;
     case "all":
-      paths = entries.map((entry) => entry.path);
+      paths = withMetadata(entries);
       break;
     case "pack": {
       if (!action.pack || !catalog.packs.has(library.id, action.pack))
         throw new CopyError("Unknown pack.");
       const index = catalog.packs.index(library.id);
-      paths = entries
-        .filter((entry) => index.include(entry)?.id === action.pack)
-        .map((entry) => entry.path);
+      paths = withMetadata(
+        entries.filter((entry) => index.include(entry)?.id === action.pack),
+      );
       break;
     }
     default:
@@ -81,6 +110,7 @@ export async function transfer(
           (cause instanceof CopyError
             ? cause.message
             : "Check the original and local folder permissions.");
+      if (action.kind === "free") break;
     }
   }
   if (failed)

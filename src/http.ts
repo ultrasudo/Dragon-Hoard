@@ -1,3 +1,4 @@
+import { MetadataError } from "./metadata";
 import { servePreview } from "./previewHttp";
 import { PackError } from "./packs";
 import { Catalog } from "./catalog";
@@ -98,21 +99,24 @@ export function createApp(
       } else if (req.method === "POST") {
         if (
           !library ||
-          !["/api/tags", "/api/packs"].includes(pathname) ||
+          !["/api/tags", "/api/packs", "/api/metadata"].includes(pathname) ||
           req.headers["content-type"] !== "application/json"
         ) {
           res.writeHead(405).end();
           return;
         }
         try {
+          const limit =
+            pathname === "/api/packs"
+              ? 4 * 1024 * 1024
+              : pathname === "/api/metadata"
+                ? 16 * 1024
+                : 1024;
           let body = "";
           req.setEncoding("utf8");
           for await (const chunk of req) {
             body += chunk;
-            if (
-              body.length > (pathname === "/api/tags" ? 1024 : 4 * 1024 * 1024)
-            )
-              throw new Error();
+            if (body.length > limit) throw new Error();
           }
           const value = JSON.parse(body);
           if (pathname === "/api/packs") {
@@ -125,13 +129,22 @@ export function createApp(
               .end(JSON.stringify({ pack }));
             return;
           }
+          if (pathname === "/api/metadata") {
+            const details = await catalog.metadata.save(library, path, value);
+            res
+              .writeHead(200, { "Content-Type": "application/json" })
+              .end(JSON.stringify(details));
+            return;
+          }
           await catalog.change(library, path, value);
           res.writeHead(204).end();
         } catch (error) {
           res
             .writeHead(400)
             .end(
-              error instanceof PackError ? error.message : "Invalid request.",
+              error instanceof PackError || error instanceof MetadataError
+                ? error.message
+                : "Invalid request.",
             );
         }
       } else if (pathname === "/api/pack-options" && library) {

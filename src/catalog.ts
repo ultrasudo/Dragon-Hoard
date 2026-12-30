@@ -1,3 +1,5 @@
+import type { AssetDetails } from "./assetDetails";
+import { MetadataStore } from "./metadata";
 import { previewTypes } from "./artwork";
 import { PreviewStore } from "./previews";
 import { PackStore, type Pack } from "./packs";
@@ -8,6 +10,7 @@ import type { Library, Entry } from "./library";
 export type Asset = Entry & {
   kind: Kind;
   tags: string[];
+  details: AssetDetails;
   packId?: string;
   previews: string[];
   previewOnly: boolean;
@@ -28,11 +31,13 @@ export interface Gallery {
 
 export class Catalog {
   private db: DatabaseSync;
+  readonly metadata: MetadataStore;
   readonly previews: PreviewStore;
   readonly packs: PackStore;
   private snapshot?: { library: Library; scan: ReturnType<Library["scan"]> };
   constructor(filename = ":memory:") {
     this.db = new DatabaseSync(filename);
+    this.metadata = new MetadataStore(this.db);
     this.packs = new PackStore(this.db);
     this.previews = new PreviewStore(this.db);
     this.db.exec(
@@ -99,6 +104,7 @@ export class Catalog {
       tagsByPath.set(path, list);
     }
     const search = params.get("q")?.trim().toLowerCase() ?? "";
+    const credited = this.metadata.matching(library.id, search);
     const kind = params.get("kind");
     const filter = params.get("tag");
     const artworkOnly = params.has("artwork");
@@ -136,6 +142,7 @@ export class Catalog {
         search &&
         !entry.path.toLowerCase().includes(search) &&
         !pack?.name.toLowerCase().includes(search) &&
+        !credited.has(entry.path) &&
         !tags.some((t) => t.includes(search))
       )
         continue;
@@ -145,6 +152,7 @@ export class Catalog {
           previewOnly,
           alreadyAdded: used?.has(entry.path),
           kind: type,
+          details: this.metadata.get(library.id, entry.path),
           tags,
           packId: pack?.id,
           previews: this.previews.ids(library.id, { path: entry.path }),

@@ -188,3 +188,50 @@ test("artist covers match variants within their directory and leave unrelated fi
   );
   assert.ok(entries.some((e) => e.path === "Loose.preview.jpg"));
 });
+
+test("asset credits are searchable, scoped to the library and protected against stale edits", async (t) => {
+  const { root, library } = await fixture(t);
+  const data = await mkdtemp(join(tmpdir(), "credits-"));
+  t.after(() => rm(data, { recursive: true, force: true }));
+  const db = join(data, "catalog.sqlite");
+  const catalog = new Catalog(db);
+  const path = "Stone/License.txt";
+  const value = {
+    id: library.id,
+    source: " https://example.org/items/123 ",
+    creator: " Écho Audio ",
+    revision: 0,
+  };
+  await assert.rejects(catalog.metadata.save(library, "../outside", value));
+  await assert.rejects(
+    catalog.metadata.save(library, path, { ...value, id: "other" }),
+  );
+  await assert.rejects(
+    catalog.metadata.save(library, path, { ...value, creator: 42 }),
+  );
+  const saved = await catalog.metadata.save(library, path, value);
+  assert.equal(saved.creator, "Écho Audio");
+  assert.equal(saved.source, "https://example.org/items/123");
+  assert.equal(catalog.metadata.get("other", path).source, "");
+  await assert.rejects(catalog.metadata.save(library, path, value), /changed/);
+  catalog.close();
+  const next = new Catalog(db);
+  t.after(() => next.close());
+  for (const q of ["éCHO", "EXAMPLE.ORG/items"]) {
+    const results = await next.gallery(library, new URLSearchParams({ q }));
+    assert.equal(results.matched, 1);
+    assert.equal(results.assets[0].path, path);
+    assert.equal(results.assets[0].details.creator, "Écho Audio");
+  }
+  await next.metadata.save(library, path, {
+    ...saved,
+    id: library.id,
+    source: "",
+    creator: "",
+  });
+  assert.equal(
+    (await next.gallery(library, new URLSearchParams({ q: "écho" }))).matched,
+    0,
+  );
+  assert.equal(await readFile(join(root, path), "utf8"), "credit");
+});

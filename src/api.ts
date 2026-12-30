@@ -1,3 +1,5 @@
+import type { PreviewTarget } from "./artwork";
+
 declare global {
   interface Window {
     desktop?: { choose: () => Promise<boolean> };
@@ -15,4 +17,23 @@ export function bytes(n: number) {
     " " +
     ["B", "KB", "MB", "GB", "TB"][unit]
   );
+}
+
+export async function saveImageSelection(
+  library: string,
+  paths: Set<string>,
+  hide: boolean,
+  target?: PreviewTarget,
+) {
+  const params = new URLSearchParams(
+    target ? { ...target, action: "library" } : { action: "visibility" },
+  );
+  const response = await fetch("/api/previews?" + params, {
+    method: "POST",
+    headers: { "X-Hoard-Library": library, "Content-Type": "application/json" },
+    body: JSON.stringify({ paths: [...paths], hide }),
+  });
+  if (!response.ok)
+    throw new Error((await response.text()) || "Could not save the selection.");
+  return response;
 }

@@ -351,3 +351,9 @@ dialog fieldset {
     border-radius: 6px;
   }
 }
+.visibility {
+  margin: -10px 0 14px;
+  justify-content: center;
+  font-size: 13px;
+  color: var(--accent);
+}

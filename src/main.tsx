@@ -9,6 +9,7 @@ import {
   Pencil,
   Layers,
   LayoutGrid,
+  EyeOff,
   LibraryBig,
   Search,
   RefreshCw,
@@ -24,7 +25,7 @@ import { AssetCard, icons } from "./AssetCard";
 import "./style.css";
 import "./packs.css";
 
-const initial = { pack: "", q: "", kind: "", tag: "", offset: 0 };
+const initial = { view: "", pack: "", q: "", kind: "", tag: "", offset: 0 };
 function App() {
   const [filters, setFilters] = useState(initial);
   const [data, setData] = useState<Gallery | null>();
@@ -32,7 +33,8 @@ function App() {
   const [busy, setBusy] = useState(true);
   const [selected, select] = useState<Asset>();
   const [revision, reload] = useState(0);
-  const { q, kind, tag, offset, pack } = filters;
+  const { q, kind, tag, offset, pack, view } = filters;
+  const previewOnly = view === "preview-only";
   const [editing, setEditing] = useState<"new" | "edit">();
   const [preview, setPreview] = useState<PreviewSelection>();
   const packs = new Map(data?.packs.map((item) => [item.id, item]));
@@ -57,6 +59,7 @@ function App() {
   useEffect(() => {
     const controller = new AbortController();
     const params = new URLSearchParams({
+      view,
       kind,
       q,
       pack,
@@ -75,9 +78,15 @@ function App() {
           const next: Gallery | null = await res.json();
           if (controller.signal.aborted) return;
           setData(next);
+          select(
+            (asset) =>
+              asset && next?.assets.find((item) => item.path === asset.path),
+          );
           setError("");
           if (next && pack && !next.packs.some((p) => p.id === pack))
             setFilters(initial);
+          else if (next && kind && !next.kinds.some(([name]) => name === kind))
+            setFilters({ ...filters, kind: "", offset: 0 });
           else if (next && offset && !next.assets.length)
             setFilters({ ...filters, offset: 0 });
         } catch {
@@ -160,29 +169,38 @@ function App() {
           {window.desktop && add}
           <h4>Library</h4>
           <button
-            className={!kind && !tag && !pack ? "active" : ""}
+            className={!kind && !tag && !pack && !previewOnly ? "active" : ""}
             onClick={() => filter(initial)}
           >
             <LayoutGrid />
             <span>All assets</span>
-            {current ? null : data?.total}
+            {current || previewOnly ? null : data?.total}
           </button>
-          {data?.kinds.map(([type, count]) => {
-            const Icon = icons[type];
-            return (
-              <button
-                key={type}
-                className={kind === type ? "active" : ""}
-                onClick={() => filter({ kind: type === kind ? "" : type })}
-              >
-                <Icon />
-                <span>{type}</span>
-                {count}
-              </button>
-            );
-          })}
+          {!previewOnly &&
+            data?.kinds.map(([type, count]) => {
+              const Icon = icons[type];
+              return (
+                <button
+                  key={type}
+                  className={kind === type ? "active" : ""}
+                  onClick={() => filter({ kind: type === kind ? "" : type })}
+                >
+                  <Icon />
+                  <span>{type}</span>
+                  {count}
+                </button>
+              );
+            })}
           {data && (
             <>
+              <button
+                className={previewOnly ? "active" : ""}
+                onClick={() => filter({ ...initial, view: "preview-only" })}
+              >
+                <EyeOff />
+                <span>Preview only</span>
+                {data.previewOnlyCount}
+              </button>
               <div className="group-heading">
                 <h4>Packs</h4>
                 <button
@@ -270,14 +288,23 @@ function App() {
           <p>Reading library…</p>
         ) : (
           <>
-            {data.packs.length > 0 && (
+            {(data.packs.length > 0 ||
+              data.previewOnlyCount > 0 ||
+              previewOnly) && (
               <select
                 className="mobile-packs"
                 aria-label="Select pack"
-                value={pack}
-                onChange={(e) => openPack(e.target.value)}
+                value={view || pack}
+                onChange={(e) =>
+                  e.target.value === "preview-only"
+                    ? filter({ ...initial, view: "preview-only" })
+                    : openPack(e.target.value)
+                }
               >
                 <option value="">All assets</option>
+                <option value="preview-only">
+                  Preview only ({data.previewOnlyCount})
+                </option>
                 {data.packs.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.name}
@@ -326,7 +353,9 @@ function App() {
               <div>
                 {!current && <small>{data.root}</small>}
                 <h2>
-                  {kind || (current ? "Pack assets" : "All assets")}{" "}
+                  {previewOnly
+                    ? "Preview only"
+                    : kind || (current ? "Pack assets" : "All assets")}{" "}
                   <em>{data.matched}</em>
                 </h2>
               </div>
@@ -366,7 +395,13 @@ function App() {
                 <p>
                   {data.total
                     ? "No matching assets."
-                    : "Your library is empty."}
+                    : previewOnly
+                      ? "No preview-only images. Mark an image in the inspector or when adding previews."
+                      : current
+                        ? "This pack has no visible assets."
+                        : data.previewOnlyCount
+                          ? "All images are in Preview only."
+                          : "Your library is empty."}
                 </p>
               )}
               <div className="grid">
@@ -384,10 +419,12 @@ function App() {
           </>
         )}
       </main>
-      {selected && (
+      {data && selected && (
         <Inspector
           key={selected.path}
           entry={selected}
+          library={data.id}
+          visibilityChanged={() => reload((v) => v + 1)}
           pack={packs.get(selected.packId ?? "")}
           openPack={() => openPack(selected.packId)}
           previews={() =>

@@ -1,8 +1,16 @@
 import { assetArt, previewUrl } from "./artwork";
 import type { Pack } from "./packs";
 import { lazy, Suspense, useEffect, useState } from "react";
-import { Download, X, File, ImagePlus, Package } from "lucide-react";
-import { bytes, fileUrl } from "./api";
+import {
+  Download,
+  X,
+  File,
+  ImagePlus,
+  Package,
+  Eye,
+  EyeOff,
+} from "lucide-react";
+import { bytes, fileUrl, saveImageSelection } from "./api";
 import { extension, mediaType } from "./formats";
 import type { Asset as Entry } from "./catalog";
 import { Tags, type EditTag } from "./Tags";
@@ -54,8 +62,49 @@ function Preview({
     </>
   );
 }
+function ImageVisibility({
+  entry,
+  library,
+  changed,
+}: {
+  entry: Entry;
+  library: string;
+  changed: () => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function toggle() {
+    setBusy(true);
+    setError("");
+    try {
+      await saveImageSelection(
+        library,
+        new Set([entry.path]),
+        !entry.previewOnly,
+      );
+      changed();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Could not update visibility.",
+      );
+      setBusy(false);
+    }
+  }
+  return (
+    <>
+      <button className="visibility" disabled={busy} onClick={toggle}>
+        {entry.previewOnly ? <Eye /> : <EyeOff />}
+        {entry.previewOnly ? "Restore as asset" : "Mark preview-only"}
+      </button>
+      {error && <p role="alert">{error}</p>}
+    </>
+  );
+}
+
 export function Inspector({
   entry,
+  library,
+  visibilityChanged,
   close,
   edit,
   pack,
@@ -63,6 +112,8 @@ export function Inspector({
   openPack,
 }: {
   entry: Entry;
+  library: string;
+  visibilityChanged: () => void;
   close: () => void;
   edit: EditTag;
   pack?: Pack;
@@ -117,6 +168,13 @@ export function Inspector({
           </>
         )}
       </button>
+      {entry.kind === "Images" && (
+        <ImageVisibility
+          entry={entry}
+          library={library}
+          changed={visibilityChanged}
+        />
+      )}
       <Tags tags={entry.tags} edit={edit} />
       <dl>
         <dt>Format</dt>

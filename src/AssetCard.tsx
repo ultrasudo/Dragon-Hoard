@@ -88,6 +88,9 @@ export function AssetCard({
         </div>
         <strong>{asset.name}</strong>
         <span>
+          {asset.archive &&
+            asset.archive.count +
+              (asset.archive.count === 1 ? " file · " : " files · ")}
           {asset.unreal && asset.unreal.files + " files · "}
           {asset.unity &&
             asset.unity.count +

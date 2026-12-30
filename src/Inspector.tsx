@@ -1,3 +1,5 @@
+import type { ArchiveSummary } from "./archives/reader";
+import { ArchiveDetails } from "./archives/ArchiveDetails";
 import { UnrealDetails } from "./UnrealDetails";
 import { UnityPreview } from "./unity/UnityPreview";
 import { OfflineAsset, type RequestTransfer } from "./OfflineControls";
@@ -7,10 +9,18 @@ import type { AssetDetails } from "./assetDetails";
 import { assetArt, coverId, previewUrl } from "./artwork";
 import type { Pack } from "./packs";
 import { lazy, Suspense, useEffect, useState } from "react";
-import { Download, X, File, Film, ImagePlus, Package } from "lucide-react";
+import {
+  Archive,
+  Download,
+  X,
+  File,
+  Film,
+  ImagePlus,
+  Package,
+} from "lucide-react";
 import { MediaVisibility } from "./MediaVisibility";
 import { bytes, fileUrl } from "./api";
-import { assetKind, canHide, extension, mediaType } from "./formats";
+import { assetKind, canHide, extension, isArchive, mediaType } from "./formats";
 import type { Asset as Entry } from "./catalog";
 import { Tags, type EditTag } from "./Tags";
 
@@ -42,6 +52,13 @@ function Preview({
     );
   if (cover && family === "application" && extension(entry.name) !== "glb")
     return cover;
+  if (isArchive(entry.name))
+    return (
+      <>
+        <Archive size={38} />
+        <p>{extension(entry.name).toUpperCase()} archive</p>
+      </>
+    );
   if (family === "video") return <video controls src={url} onError={onError} />;
   if (size > 64 * 1024 * 1024) return <p>Too large for inline preview</p>;
   if (family === "image")
@@ -68,6 +85,7 @@ export function Inspector({
   request,
   library,
   visibilityChanged,
+  archiveIndexed,
   metadataSaved,
   close,
   edit,
@@ -81,6 +99,7 @@ export function Inspector({
   offline: boolean;
   request?: RequestTransfer;
   visibilityChanged: () => void;
+  archiveIndexed: (summary?: ArchiveSummary) => void;
   metadataSaved: (details: AssetDetails) => void;
   close: () => void;
   edit: EditTag;
@@ -150,11 +169,23 @@ export function Inspector({
       </div>
       <h3>{entry.name}</h3>
       <p>{path}</p>
-      {path === entry.path &&
+      {isArchive(name) ? (
+        <ArchiveDetails
+          key={path}
+          library={library}
+          path={path}
+          offline={offline}
+          cached={path === entry.path ? entry.archive : undefined}
+          indexed={path === entry.path ? archiveIndexed : undefined}
+          openPack={openPack}
+        />
+      ) : (
+        path === entry.path &&
         (entry.kind === "Unreal projects" ||
           entry.kind === "Unreal assets") && (
           <UnrealDetails entry={entry} size={size} library={library} />
-        )}
+        )
+      )}
       {entry.files?.model &&
       (entry.kind !== "Unreal projects" ||
         formats.length > 0 ||

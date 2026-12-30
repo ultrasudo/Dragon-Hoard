@@ -2,7 +2,7 @@ import type { ImportFile } from "./inboxFiles";
 import { FolderPlus, Plus, X } from "lucide-react";
 import { useState } from "react";
 import { bytes } from "./api";
-import { assetKind, extension } from "./formats";
+import { assetKind, extension, isArchive } from "./formats";
 import { Picker } from "./ImportPicker";
 import {
   archiveFormats,
@@ -20,7 +20,7 @@ import {
 type Materials = ModelUpload["materials"];
 
 export function modelCandidate(name: string) {
-  return extension(name) === "zip" || assetKind(name) === "3D models";
+  return isArchive(name) || assetKind(name) === "3D models";
 }
 
 export function useModelImport(
@@ -70,15 +70,14 @@ export function useModelImport(
     conflict:
       plan.conflict ||
       (!active && plan.repeated
-        ? "Select the 3D format inside these ZIP files to use model qualities."
+        ? "Select the 3D format inside these archives to use model qualities."
         : ""),
     newQuality,
     setNewQuality,
     edit,
     materials,
     setMaterials,
-    changed:
-      active && (edits.has(primary) || extension(primary.name) === "zip"),
+    changed: active && (edits.has(primary) || isArchive(primary.name)),
   };
 }
 
@@ -90,14 +89,18 @@ export function VariantFields({
   remove: (file: ImportFile) => void;
 }) {
   const { primary, variants, edit } = model;
-  const unmarked = variants.filter(({ variant }) => variant.format === "ZIP");
+  const unmarked = variants.filter(
+    ({ variant }) =>
+      isArchive(variant.name) &&
+      variant.format === extension(variant.name).toUpperCase(),
+  );
   return (
     <div className="model-variants">
       {unmarked.length > 1 && (
         <label className="archive-batch">
-          Format for {unmarked.length} unmarked ZIPs
+          Format for {unmarked.length} unmarked archives
           <select
-            value="ZIP"
+            value=""
             onChange={(event) =>
               edit(
                 unmarked.map((row) => row.file),
@@ -105,6 +108,9 @@ export function VariantFields({
               )
             }
           >
+            <option value="" disabled>
+              Choose format
+            </option>
             {archiveFormats.map((format) => (
               <option key={format}>{format}</option>
             ))}
@@ -126,12 +132,13 @@ export function VariantFields({
                 {bytes(file.size)}
               </small>
             </div>
-            {extension(file.name) === "zip" ? (
+            {isArchive(file.name) ? (
               <select
                 aria-label={"Format of " + file.name}
                 value={variant.format}
                 onChange={(e) => edit([file], { format: e.target.value })}
               >
+                <option>{extension(file.name).toUpperCase()}</option>
                 {archiveFormats.map((f) => (
                   <option key={f}>{f}</option>
                 ))}
@@ -163,8 +170,8 @@ export function VariantFields({
       </div>
       {!model.upload && (
         <small>
-          Choose the ZIP’s format, including Unreal project for a full project
-          archive.
+          Dragon Hoard checks for Unreal projects and assets after import.
+          Choose a format if you already know what’s inside.
         </small>
       )}
     </div>

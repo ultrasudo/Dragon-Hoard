@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { copyFile, lstat, mkdir, readdir, unlink } from "node:fs/promises";
 import { constants } from "node:fs";
 import { join } from "node:path";
-import { assetKind, extension } from "./formats";
+import { assetKind, extension, isArchive } from "./formats";
 import type { InboxFile } from "./inboxFiles";
 import { validLibraryName } from "./library";
 
@@ -19,8 +19,8 @@ export function supportedDownload(name: string) {
       unrealPayload(name) ||
       unrealProject(name) ||
       assetKind(name) === "3D models" ||
+      isArchive(name) ||
       [
-        "zip",
         "exr",
         "mtl",
         "png",

@@ -20,7 +20,7 @@ function filename(res: Response, url: string) {
       : decodeURIComponent(path.split("/").pop()!);
   if (!supportedDownload(name))
     throw new DownloadError(
-      "Expected a model, Unreal file, ZIP or material file. For store pages use the browser.",
+      "Expected a model, Unreal file, ZIP, RAR, 7Z or material file. For store pages use the browser.",
     );
   return name;
 }

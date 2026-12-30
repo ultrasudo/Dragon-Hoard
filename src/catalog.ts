@@ -1,3 +1,5 @@
+import { ArchiveStore } from "./archives/store";
+import type { ArchiveSummary } from "./archives/reader";
 import { groupUnreal, unrealSummary } from "./unreal";
 import { UnityStore, type UnitySummary } from "./unity/store";
 import type { DriveStatus } from "./networkDrive";
@@ -22,6 +24,7 @@ export type Asset = Entry & {
   alreadyAdded?: boolean;
   local?: boolean;
   localFiles?: string[];
+  archive?: ArchiveSummary;
   unity?: UnitySummary;
   unreal?: ReturnType<typeof unrealSummary>;
 };
@@ -43,6 +46,7 @@ export class Catalog {
   private db: DatabaseSync;
   readonly metadata: MetadataStore;
   readonly unity: UnityStore;
+  readonly archives: ArchiveStore;
   readonly previews: PreviewStore;
   readonly packs: PackStore;
   private snapshot?: { library: Library; scan: ReturnType<Library["scan"]> };
@@ -56,6 +60,7 @@ export class Catalog {
   constructor(filename = ":memory:") {
     this.db = new DatabaseSync(filename);
     this.unity = new UnityStore(this.db);
+    this.archives = new ArchiveStore(this.db);
     this.metadata = new MetadataStore(this.db);
     this.packs = new PackStore(this.db);
     this.previews = new PreviewStore(this.db);
@@ -149,6 +154,7 @@ export class Catalog {
       tagsByPath,
       this.metadata.searchFields(library.id),
       library.drive?.copies.paths(),
+      this.archives.summaries(library.id),
     );
     this.cached = { entries, changes, version, revision, index };
     return index;
@@ -173,6 +179,7 @@ export class Catalog {
     const assets = rows.map<Asset>(
       ({
         entry: { unrealFiles, ...entry },
+        archive,
         kind,
         previewOnly,
         tags,
@@ -180,6 +187,7 @@ export class Catalog {
         local,
       }) => ({
         ...entry,
+        archive,
         unreal: unrealFiles && unrealSummary(unrealFiles),
         unity:
           kind === "Unity packages"

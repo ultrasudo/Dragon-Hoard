@@ -99,6 +99,13 @@ export class MetadataStore {
     return entries.filter((entry) => !grouped.has(entry.path));
   }
 
+  creditsForCopy(library: string, path: string): PortableMetadata | undefined {
+    const { creator, source, license } = this.get(library, path);
+    const tags = this.tags(library, path);
+    if (creator || source || license || tags.length)
+      return { version: 1, creator, source, license, tags };
+  }
+
   private tags(library: string, path: string) {
     return this.db
       .prepare("SELECT tag FROM tags WHERE library=? AND path=? ORDER BY tag")

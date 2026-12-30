@@ -415,6 +415,19 @@ function App() {
           entry={selected}
           library={data.id}
           visibilityChanged={reload}
+          archiveIndexed={(result) => {
+            // Keep the inspected archive open if detection moves it out of
+            // the current category, including the last item in Archives.
+            if (
+              kind &&
+              (result?.projects ||
+                result?.assets ||
+                result?.maps ||
+                selected.archive)
+            )
+              imported(selected.path);
+            else reload();
+          }}
           metadataSaved={(details) => {
             select((asset) =>
               asset?.path === selected.path ? { ...asset, details } : asset,

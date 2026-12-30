@@ -1,3 +1,4 @@
+import { serveArchive } from "./archives/http";
 import { serveUnity } from "./unity/http";
 import { downloadModel, downloadUnreal } from "./modelDownload";
 import { importAsset } from "./importHttp";
@@ -81,6 +82,15 @@ export function createApp(
               "Cannot open the downloads folder on this network drive. Check write access.",
             );
         }
+      } else if (pathname === "/api/archive" && library) {
+        await serveArchive(
+          req,
+          res,
+          searchParams,
+          library,
+          catalog,
+          controller.signal,
+        );
       } else if (pathname === "/api/unity" && library) {
         await serveUnity(
           req,

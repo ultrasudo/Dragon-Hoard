@@ -2,7 +2,8 @@ import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { lstat, mkdir, open } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import type { Readable } from "node:stream";
+import { PassThrough, type Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import { crc32 } from "node:zlib";
 import { extension } from "../formats";
 import { validLibraryName } from "../library";
@@ -66,8 +67,12 @@ async function run<T>(
     child.kill("SIGKILL");
   };
   signal.addEventListener("abort", stop, { once: true });
+  // Start consuming stdout immediately. A short-lived child can exit and
+  // Node can drain its pipes while we are still creating the first folder.
+  const output = new PassThrough();
+  const pump = pipeline(child.stdout, output).catch(() => false);
   try {
-    const result = await read(child.stdout);
+    const result = await read(output);
     const code = await exit;
     signal.throwIfAborted();
     if (code === null)
@@ -75,12 +80,14 @@ async function run<T>(
         "Could not start 7-Zip. Rebuild Dragon Hoard for this platform.",
         500,
       );
-    if (code !== 0) throw new ArchiveError(unreadable);
+    if (code !== 0 || (await pump) === false)
+      throw new ArchiveError(unreadable);
     return result;
   } finally {
     signal.removeEventListener("abort", stop);
     if (child.exitCode === null) stop();
-    await exit;
+    output.destroy();
+    await Promise.all([exit, pump]);
   }
 }
 
@@ -186,7 +193,7 @@ function parseListing(text: string) {
   return members;
 }
 
-async function signature(file: string) {
+export async function archiveVersion(file: string) {
   const stat = await lstat(file, { bigint: true });
   if (!stat.isFile()) throw new ArchiveError("Archive unavailable.", 404);
   return createHash("sha256")
@@ -197,7 +204,7 @@ async function signature(file: string) {
 }
 
 export async function inspectArchive(file: string, signal: AbortSignal) {
-  const version = await signature(file);
+  const version = await archiveVersion(file);
   let type = extension(file);
   if (type === "rar") {
     const handle = await open(file, "r");
@@ -228,7 +235,8 @@ export async function inspectArchive(file: string, signal: AbortSignal) {
       );
     },
   );
-  if (version !== (await signature(file))) throw new ArchiveError(changed, 409);
+  if (version !== (await archiveVersion(file)))
+    throw new ArchiveError(changed, 409);
   const separator = /^----------\r?\n/m.exec(listing);
   if (!separator) throw new ArchiveError(unreadable);
   const header = listing.slice(0, separator.index);
@@ -315,6 +323,7 @@ export async function unpackArchive(
     if (pending.length || !(await stream.next()).done)
       throw new ArchiveError(unreadable);
   });
-  if (version !== (await signature(file))) throw new ArchiveError(changed, 409);
+  if (version !== (await archiveVersion(file)))
+    throw new ArchiveError(changed, 409);
   return manifest.members.filter((item) => !item.skip);
 }

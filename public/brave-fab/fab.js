@@ -1,7 +1,7 @@
 (() => {
   // Read only the file rows that Fab has made visible to the signed-in user.
   const filePattern =
-    /^[^<>:"/\\|?*\n]{1,240}\.(zip|uasset|umap|uexp|ubulk|uptnl|uproject|glb|gltf|obj|fbx|blend|stl|dae|usdz?|3ds|exr|mtl|sbsar|tga|tiff?|hdr|dds|bin|png|jpe?g|webp)$/i;
+    /^[^<>:"/\\|?*\n]{1,240}\.(zip|rar|7z|uasset|umap|uexp|ubulk|uptnl|uproject|glb|gltf|obj|fbx|blend|stl|dae|usdz?|3ds|exr|mtl|sbsar|tga|tiff?|hdr|dds|bin|png|jpe?g|webp)$/i;
   const controls = 'button, a[href], [role="button"], [download]';
   const visible = (element) =>
     element.getClientRects().length &&

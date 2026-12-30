@@ -1,0 +1,19 @@
+.archive-details {
+  padding: 14px 0;
+  border-block: 1px solid var(--line);
+  margin-bottom: 12px;
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+}
+.archive-details > small {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+.archive-details > p {
+  margin: 0;
+}
+.archive-details > button {
+  margin-top: 6px;
+}

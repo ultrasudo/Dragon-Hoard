@@ -1,3 +1,4 @@
+import { isArchive } from "./formats";
 import { manifestHeader } from "./assetFiles";
 import { importBundle, ImportError } from "./importBundle";
 import { constants } from "node:fs";
@@ -94,6 +95,10 @@ export async function importAsset(
       }
       await receive(req, await library.resolve(""), target, size);
     }
+    // The original is already safely published. An unsupported or encrypted
+    // archive remains a usable library file, with details in the inspector.
+    if (isArchive(name))
+      await catalog.archives.inspect(library, path, signal).catch(() => {});
     catalog.invalidate(library);
     res
       .writeHead(201, { "Content-Type": "application/json" })

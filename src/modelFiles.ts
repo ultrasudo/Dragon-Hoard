@@ -1,5 +1,5 @@
 import type { ImportFile } from "./inboxFiles";
-import { assetKind, extension } from "./formats";
+import { assetKind, extension, isArchive } from "./formats";
 
 export const modelQualities = [
   "Default",
@@ -22,7 +22,6 @@ export const materialQualities = [
   "512",
 ] as const;
 export const archiveFormats = [
-  "ZIP",
   "FBX",
   "glTF",
   "Unreal",
@@ -81,7 +80,7 @@ export function suggestVariant(name: string): Variant {
   const ext = extension(name);
   let format =
     ext === "gltf" ? "glTF" : ext === "blend" ? "Blender" : ext.toUpperCase();
-  if (ext === "zip") {
+  if (isArchive(name)) {
     const parts = tokens(name);
     const engine = parts.some((part) =>
       ["ue", "ue4", "ue5", "unreal"].includes(part),
@@ -95,9 +94,8 @@ export function suggestVariant(name: string): Variant {
     else if (engine) format = "Unreal";
     else
       format =
-        archiveFormats.find(
-          (f) => f !== "ZIP" && parts.includes(f.toLowerCase()),
-        ) ?? "ZIP";
+        archiveFormats.find((f) => parts.includes(f.toLowerCase())) ??
+        ext.toUpperCase();
   }
   return { name, format, quality: qualityOf(name) };
 }
@@ -105,7 +103,8 @@ export function suggestVariant(name: string): Variant {
 export function isModel(variant: Variant) {
   return (
     assetKind(variant.name) === "3D models" ||
-    (extension(variant.name) === "zip" && variant.format !== "ZIP")
+    (isArchive(variant.name) &&
+      variant.format !== extension(variant.name).toUpperCase())
   );
 }
 
@@ -212,8 +211,9 @@ export function checkModel(
       Object.keys(variant).some(
         (k) => !["name", "format", "quality"].includes(k),
       ) ||
-      (extension(file) === "zip"
-        ? !archiveFormats.some((f) => f === format)
+      (isArchive(file)
+        ? format !== extension(file).toUpperCase() &&
+          !archiveFormats.some((f) => f === format)
         : assetKind(file) !== "3D models" ||
           format !== suggestVariant(file).format)
     )

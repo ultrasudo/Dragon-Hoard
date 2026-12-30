@@ -32,13 +32,6 @@ export function UnrealDetails({
     return () => controller.abort();
   }, [project, entry.path, size]);
 
-  if (entry.kind === "Unreal projects" && !project)
-    return (
-      <p>
-        Unreal Engine project archive. Extract it to open the .uproject in
-        Unreal Editor.
-      </p>
-    );
   const files = entry.unreal;
   return (
     <>

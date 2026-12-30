@@ -1,3 +1,4 @@
+import type { ArchiveSummary } from "./archives/reader";
 import { previewTypes } from "./artwork";
 import { assetKind, canHide, mediaType, type Kind } from "./formats";
 import type { Entry } from "./library";
@@ -6,6 +7,7 @@ import type { PackIndex } from "./packs";
 
 interface Row {
   entry: Entry;
+  archive?: ArchiveSummary;
   packId?: string;
   tags: string[];
   kind: Kind;
@@ -92,6 +94,7 @@ export class GalleryIndex {
     tagsByPath: Map<string, string[]>,
     credits: Map<string, string>,
     readonly copies?: Set<string>,
+    archives?: Map<string, ArchiveSummary>,
   ) {
     this.packs = index.packs;
     for (const pack of this.packs) this.byPack.set(pack.id, new Views());
@@ -103,21 +106,32 @@ export class GalleryIndex {
       const tags = tagsByPath.get(entry.path) ?? [];
       const model = entry.files?.model;
       const primary = assetKind(entry.name);
-      const projectArchive = model?.variants.some(
-        (v) => v.name === entry.name && v.format === "Unreal project",
-      );
+      const archive = archives?.get(entry.path);
+      const projectArchive =
+        archive?.projects ||
+        model?.variants.some(
+          (v) => v.name === entry.name && v.format === "Unreal project",
+        );
       const kind = projectArchive
         ? "Unreal projects"
-        : model && !primary.startsWith("Unreal")
-          ? "3D models"
-          : primary;
+        : archive?.assets || archive?.maps
+          ? "Unreal assets"
+          : model && !primary.startsWith("Unreal")
+            ? "3D models"
+            : primary;
       // A NUL separates fields so a literal search cannot straddle two values.
       const credit = credits.get(entry.path);
       const text =
-        !pack && !credit && !tags.length && !entry.files && !entry.unrealFiles
+        !pack &&
+        !credit &&
+        !tags.length &&
+        !entry.files &&
+        !entry.unrealFiles &&
+        !archive
           ? entry.path.toLowerCase()
           : [
               entry.path,
+              archive?.project,
               pack?.name,
               credit,
               ...tags,
@@ -130,6 +144,7 @@ export class GalleryIndex {
               .toLowerCase();
       const row: Row = {
         entry,
+        archive,
         packId: pack?.id,
         tags,
         kind,

@@ -3,7 +3,7 @@ import { Copy, ExternalLink } from "lucide-react";
 import { bytes } from "./api";
 import { sourceLink, sourceLimit } from "./assetDetails";
 import { Dialog } from "./Dialog";
-import { assetKind, extension } from "./formats";
+import { assetKind, extension, isArchive } from "./formats";
 import {
   packageMember,
   unrealPackage,
@@ -338,8 +338,7 @@ export function NetworkImport({
                   });
                 }}
               >
-                {defaultRole(file.name) === "Model" ||
-                extension(file.name) === "zip" ? (
+                {defaultRole(file.name) === "Model" || isArchive(file.name) ? (
                   <option value="Model">
                     {unrealAsset(file.name) ? "Asset" : "Model"}
                   </option>
@@ -381,8 +380,7 @@ export function NetworkImport({
 function defaultRole(name: string): Role {
   if (unrealAsset(name)) return "Model";
   if (unrealPayload(name)) return "Companion";
-  const ext = extension(name);
-  if (ext === "zip")
+  if (isArchive(name))
     return /(?:^|[_ .-])(exr|maps?|textures?|materials?)(?:[_ .-]|$)/i.test(
       name,
     )

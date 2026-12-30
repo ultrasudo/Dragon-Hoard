@@ -18,6 +18,7 @@ const formats: Record<string, string> = {
 };
 export const extension = (name: string) =>
   name.split(".").slice(1).pop()?.toLowerCase() ?? "";
+export const isArchive = (name: string) => /\.(zip|rar|7z)$/i.test(name);
 export function mediaType(name: string) {
   const ext = extension(name);
   return Object.hasOwn(formats, ext)

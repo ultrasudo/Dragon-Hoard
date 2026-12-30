@@ -71,12 +71,34 @@ dialog[open]:has(> .import-content) {
 }
 .license-picker {
   display: flex;
-  align-items: flex-end;
-  margin-bottom: 12px;
+  gap: 6px;
+  margin: 8px 0 12px;
 }
 .license-picker button {
-  width: 100%;
+  flex: 1 0 auto;
+  padding: 6px;
+  gap: 5px;
   height: 40px;
+}
+.license-options {
+  margin-top: 12px;
+  max-height: min(42dvh, 370px);
+  overflow: auto;
+}
+.license-options button {
+  width: 100%;
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.license-options svg {
+  color: var(--accent);
+}
+.license-options small {
+  display: block;
+  font-size: 12px;
+  white-space: normal;
 }
 .import-files {
   flex-wrap: wrap;

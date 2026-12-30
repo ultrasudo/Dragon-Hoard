@@ -3,16 +3,23 @@ import {
   FolderOpen,
   Layers,
   ImagePlus,
+  LibraryBig,
   Paperclip,
   Upload,
   X,
 } from "lucide-react";
 import { bytes } from "./api";
-import { assetFolder, importBody, manifestHeader } from "./assetFiles";
+import {
+  assetFolder,
+  importBody,
+  manifestHeader,
+  type SavedLicense,
+} from "./assetFiles";
 import { previewTypes, videoTypes } from "./artwork";
 import { CreditFields } from "./CreditFields";
 import { Dialog } from "./Dialog";
 import { mediaType } from "./formats";
+import { LicensePicker } from "./LicensePicker";
 import { ImportPreviews } from "./ImportPreviews";
 import {
   imageLimit,
@@ -79,7 +86,9 @@ function ImportDialog({
   });
   const [formats, setFormats] = useState<File[]>([]);
   const [previews, setPreviews] = useState<File[]>([]);
-  const [licenseFile, setLicenseFile] = useState<File>();
+  const [licenseFile, setLicenseFile] = useState<File | SavedLicense>();
+  const [pickingLicense, setPickingLicense] = useState(false);
+  const suggestedLicense = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const pending = useRef<AbortController | null>(null);
@@ -94,8 +103,19 @@ function ImportDialog({
     file,
     ...formats,
     ...previews,
-    ...(licenseFile ? [licenseFile] : []),
+    ...(licenseFile instanceof File ? [licenseFile] : []),
   ];
+
+  function chooseLicense(selected?: File | SavedLicense) {
+    const suggested = selected && "asset" in selected ? selected.license : "";
+    if (suggestedLicense.current || !credits.license.trim()) {
+      setCredits({ ...credits, license: suggested });
+      suggestedLicense.current = !!suggested;
+    }
+    setLicenseFile(selected);
+    setPickingLicense(false);
+    setError("");
+  }
 
   function add(files: File[], type: "formats" | "previews") {
     const next = [...(type === "formats" ? formats : previews), ...files];
@@ -177,7 +197,9 @@ function ImportDialog({
   return (
     <Dialog
       title="Import asset"
-      subtitle={file.name + " · " + bytes(file.size)}
+      subtitle={
+        file.name + " · " + ("asset" in file ? file.asset : bytes(file.size))
+      }
       busy={busy}
       close={close}
     >
@@ -220,25 +242,37 @@ function ImportDialog({
           <div className="import-credits">
             <CreditFields
               fields={credits}
-              change={setCredits}
+              change={(next) => {
+                if (next.license !== credits.license)
+                  suggestedLicense.current = false;
+                setCredits(next);
+              }}
               disabled={busy}
               onError={setError}
             />
-            <div className="license-picker">
-              {licenseFile ? (
-                <FileChip
-                  file={licenseFile}
-                  remove={() => setLicenseFile(undefined)}
-                />
-              ) : (
-                <Picker
-                  title="Attach license file"
-                  inputLabel="License file"
-                  choose={(files) => setLicenseFile(files[0])}
-                >
-                  <Paperclip />
-                </Picker>
-              )}
+            <div className="field">
+              License file
+              <div className="license-picker">
+                {licenseFile ? (
+                  <FileChip file={licenseFile} remove={() => chooseLicense()} />
+                ) : (
+                  <>
+                    <Picker
+                      title="Attach file"
+                      inputLabel="License file"
+                      choose={(files) => chooseLicense(files[0])}
+                    >
+                      <Paperclip />
+                    </Picker>
+                    <button
+                      className="import-pick"
+                      onClick={() => setPickingLicense(true)}
+                    >
+                      <LibraryBig /> Use existing
+                    </button>
+                  </>
+                )}
+              </div>
             </div>
           </div>
           <div className="import-row">
@@ -272,7 +306,7 @@ function ImportDialog({
       {error && <p role="alert">{error}</p>}
       <footer>
         <small role="status">
-          {files.length} {files.length === 1 ? "file" : "files"} ·{" "}
+          {files.length} {files.length === 1 ? "upload" : "uploads"} ·{" "}
           {bytes(files.reduce((sum, item) => sum + item.size, 0))}
         </small>
         <button
@@ -289,15 +323,30 @@ function ImportDialog({
           {busy ? "Importing…" : "Import"}
         </button>
       </footer>
+      {pickingLicense && (
+        <LicensePicker
+          library={library.id}
+          choose={chooseLicense}
+          close={() => setPickingLicense(false)}
+        />
+      )}
     </Dialog>
   );
 }
 
-function FileChip({ file, remove }: { file: File; remove: () => void }) {
+function FileChip({
+  file,
+  remove,
+}: {
+  file: File | SavedLicense;
+  remove: () => void;
+}) {
   return (
     <button
       className="import-chip"
-      title={file.name + " · " + bytes(file.size)}
+      title={
+        file.name + " · " + ("asset" in file ? file.asset : bytes(file.size))
+      }
       aria-label={"Remove " + file.name}
       onClick={remove}
     >

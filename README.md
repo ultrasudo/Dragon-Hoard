@@ -42,7 +42,8 @@ Choose **Import asset** and select the main file. You can rename the copy and cl
 For an asset with multiple files, use the same dialog.
 
 - **Add formats** attaches other versions you already have, such as OBJ and GLB copies of an FBX. Each file keeps its own name. Dragon Hoard does not convert between formats.
-- Enter **Publisher / creator**, **Source** and **License** as needed. The license can be a name or URL. **Attach license file** also accepts a document such as a PDF or text file.
+- Enter **Publisher / creator**, **Source** and **License** as needed. The license can be a name or URL.
+- Under **License file**, choose **Attach file** to upload a document or **Use existing** to search this library by filename, license, creator or asset. Check the source asset path when names match. Choosing a file fills an empty **License** field and saves an independent copy in the new asset folder.
 - **Add previews** accepts multiple images and videos. The first image is the cover. Select the star on a different image to use it instead. Remove a file with × before importing.
 
 If you include details or attachments, Dragon Hoard shows the new folder name before you confirm. It copies everything into that folder and opens a single asset card. Imports need write access and never merge into an existing folder. If there is a conflict, change the main file name. For Synology, see the mount setting below.

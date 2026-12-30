@@ -1,7 +1,6 @@
-import { pageSize } from "./limits";
-import { useState, useEffect } from "react";
-import { Film, Search, ChevronLeft, ChevronRight } from "lucide-react";
-import type { Gallery } from "./catalog";
+import { useState } from "react";
+import { Film, Search } from "lucide-react";
+import { PickerPages, usePickerPage } from "./PickerPage";
 import type { Pack } from "./packs";
 import type { PreviewTarget } from "./artwork";
 
@@ -17,43 +16,10 @@ export function AssetPicker({ paths, onChange, pack, artwork }: PickerProps) {
   const ownerPack = target && "pack" in target ? target.pack : "";
   const ownerFile = target && "path" in target ? target.path : "";
   const [inPack, setInPack] = useState(!!ownerPack);
-  const [q, search] = useState("");
-  const [offset, page] = useState(0);
-  const [data, setData] = useState<Gallery>();
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    const controller = new AbortController();
-    setData(undefined);
-    setFailed(false);
-    const timer = setTimeout(
-      async () => {
-        try {
-          const response = await fetch(
-            "/api/gallery?" +
-              new URLSearchParams({
-                q,
-                offset: String(offset),
-                ...(ownerPack || ownerFile
-                  ? { artwork: "1", ownerPack, ownerFile }
-                  : {}),
-                ...(inPack ? { pack: ownerPack } : {}),
-              }),
-            { signal: controller.signal },
-          );
-          if (!response.ok) throw new Error();
-          const gallery = await response.json();
-          if (!controller.signal.aborted) setData(gallery);
-        } catch {
-          if (!controller.signal.aborted) setFailed(true);
-        }
-      },
-      q ? 180 : 0,
-    );
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [q, offset, ownerPack, ownerFile, inPack]);
+  const { q, find, offset, page, data, failed } = usePickerPage({
+    ...(ownerPack || ownerFile ? { artwork: "1", ownerPack, ownerFile } : {}),
+    ...(inPack ? { pack: ownerPack } : {}),
+  });
 
   const reserved = new Set(
     data?.packs
@@ -85,10 +51,7 @@ export function AssetPicker({ paths, onChange, pack, artwork }: PickerProps) {
             placeholder={artwork ? "Find images or videos" : "Find assets"}
             aria-label={artwork ? "Find images or videos" : "Find assets"}
             value={q}
-            onChange={(event) => {
-              search(event.target.value);
-              page(0);
-            }}
+            onChange={(event) => find(event.target.value)}
           />
         </label>
         {ownerPack && (
@@ -137,24 +100,8 @@ export function AssetPicker({ paths, onChange, pack, artwork }: PickerProps) {
         {artwork && paths.size > 0 && (
           <button onClick={() => onChange(new Set())}>Clear all</button>
         )}
-        {data && data.matched > pageSize && (
-          <div className="pages">
-            <button
-              aria-label="Previous assets"
-              disabled={!offset}
-              onClick={() => page(offset - pageSize)}
-            >
-              <ChevronLeft />
-            </button>
-            {offset / pageSize + 1}/{Math.ceil(data.matched / pageSize)}
-            <button
-              aria-label="Next assets"
-              disabled={offset + pageSize >= data.matched}
-              onClick={() => page(offset + pageSize)}
-            >
-              <ChevronRight />
-            </button>
-          </div>
+        {data && (
+          <PickerPages matched={data.matched} offset={offset} page={page} />
         )}
       </div>
       <div

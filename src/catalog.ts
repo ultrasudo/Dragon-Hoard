@@ -17,6 +17,7 @@ export type Asset = Entry & {
   previews: string[];
   previewOnly: boolean;
   alreadyAdded?: boolean;
+  local?: boolean;
 };
 export interface Gallery {
   drive?: DriveStatus;
@@ -41,6 +42,7 @@ export class Catalog {
   private cached?: {
     entries: Entry[];
     changes: number;
+    revision?: number;
     version: number;
     index: GalleryIndex;
   };
@@ -107,10 +109,12 @@ export class Catalog {
     const version = Number(
       this.db.prepare("PRAGMA data_version").get()?.data_version,
     );
+    const revision = library.drive?.copies.revision;
     const cached = this.cached;
     if (
       cached?.entries === entries &&
       cached.changes === changes &&
+      cached.revision === revision &&
       cached.version === version
     )
       return cached.index;
@@ -132,8 +136,9 @@ export class Catalog {
       this.previews.hiddenPaths(library.id),
       tagsByPath,
       this.metadata.searchFields(library.id),
+      library.drive?.copies.paths(),
     );
-    this.cached = { entries, changes, version, index };
+    this.cached = { entries, changes, version, revision, index };
     return index;
   }
   async gallery(library: Library, params: URLSearchParams): Promise<Gallery> {
@@ -161,6 +166,7 @@ export class Catalog {
         tags,
         packId,
         alreadyAdded: used?.has(entry.path),
+        local: index.copies?.has(entry.path),
         details: this.metadata.get(library.id, entry.path),
         previews: this.previews.ids(library.id, { path: entry.path }),
       }),

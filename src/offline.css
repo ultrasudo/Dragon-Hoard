@@ -1,0 +1,52 @@
+.copy-progress {
+  width: 100%;
+  height: 9px;
+  margin-bottom: 8px;
+  accent-color: var(--accent);
+}
+.offline-actions {
+  display: flex;
+  flex-direction: column;
+  padding: 8px;
+  margin: 0 0 14px;
+  border: 1px solid #393c43;
+  background: #202328;
+  border-radius: 9px;
+  font-size: 13px;
+}
+.offline-actions strong {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  padding: 7px 9px;
+  color: #87d4ac;
+  font-weight: 500;
+}
+.offline-actions button {
+  padding: 7px 9px;
+}
+.art .local-badge {
+  position: absolute;
+  left: 6px;
+  top: 6px;
+  color: #87d4ac;
+  background: #14171be6;
+  padding: 4px;
+  border-radius: 5px;
+  display: flex;
+}
+.art .local-badge svg {
+  width: 15px;
+  height: 15px;
+  color: inherit;
+  stroke-width: 2;
+}
+.drive-bar button[aria-pressed] {
+  margin-left: 0;
+  border: 1px solid #404249;
+}
+.drive-bar button[aria-pressed="true"] {
+  color: var(--accent);
+  background: #f8bd721a;
+  border-color: var(--accent);
+}

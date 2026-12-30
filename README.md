@@ -22,6 +22,15 @@ Choose **Open library** once. Dragon Hoard remembers the last directory you pick
 
 **Open library** continues to open a local folder. For a fixed network library at launch, set `HOARD_NETWORK_ROOT` to its absolute, canonical mount path. This setting takes precedence over `HOARD_ROOT`. Catalog and cache data are local to each desktop.
 
+### Keep network assets on this computer
+
+- Open an asset and click **Make available offline**. Dragon Hoard copies the original file to your desktop storage, preserving its relative path. Use **Show in folder** to find it. **Local only** filters the gallery to downloaded assets.
+- Choose **Keep pack offline** for a pack or **Settings → Keep entire library offline** to copy all indexed assets, including preview-only files. Check free space before starting a large copy. Click **Stop transfer** to stop after keeping completed files.
+- The desktop app uses the local copy when available. **Update local copy** refreshes one file. **Settings → Sync local copies** checks existing copies against NAS file sizes and modification times. To include newly added files, rescan and copy the pack or library again.
+- **Free up space** removes the selected local copy after checking the NAS original is accessible and the local file still matches its saved checksum. Dragon Hoard also checks the checksum before replacing a local file. If you edit a downloaded file, move your work to a separate project folder before replacing it.
+
+Sync runs on demand from the drive to this computer. Edits to offline copies stay local. Removed or renamed originals leave the previous copies on disk, accessible via **Settings → Open offline folder**. Each network library has its own folder under `Network/<library ID>/files` in Electron's user data directory. Transfers copy the selected asset files. Related textures and dependencies need to be selected separately or included in the same pack. JSON metadata, saved previews and the offline index stay in the desktop catalog or cache.
+
 ## Change the layout
 
 Use **Grid view** or **List view** beside the asset count. Open **Settings** in the top bar to resize thumbnails, hide secondary details or collapse the desktop sidebar. **Reset layout** restores the defaults. These preferences stay on this device and survive restarts. The browser keeps a separate layout for each site.
@@ -135,4 +144,4 @@ Confirm that assets from nested folders appear together, tags persist across res
 - `npm run serve` runs the built server on loopback with `HOARD_ROOT` and `HOARD_PASSWORD` set.
 - `src/library.ts` handles filesystem access. `src/http.ts` provides the shared gallery, tag, metadata and read-only file endpoints. Desktop and server startup live in separate modules. React uses the same client in both modes.
 
-The browser skips dotfiles, symbolic links, Synology system folders and names containing colons or backslashes. The server scans the entire tree on first access and refresh. It keeps a search index and pack counts in memory until the next scan or catalog change. Large collections can take time to load. The NAS currently uses a browser and individual downloads. Desktop sync, licenses, version control and editor plugins are [planned](docs/product-plan.md).
+The browser skips dotfiles, symbolic links, Synology system folders and names containing colons or backslashes. The server scans the entire tree on first access and refresh. It keeps a search index and pack counts in memory until the next scan or catalog change. Large collections can take time to load. Mounted network libraries support selective desktop downloads. The Container Manager service supports browser access and individual downloads. Licenses, version control and editor plugins are [planned](docs/product-plan.md).

@@ -3,6 +3,7 @@ import type { Pack } from "./packs";
 import { useState } from "react";
 import {
   Box,
+  HardDrive,
   FileAudio,
   FileVideo,
   Image,
@@ -63,6 +64,11 @@ export function AssetCard({
             />
           ) : (
             <Icon />
+          )}
+          {!selecting && asset.local && (
+            <div className="local-badge" title="Available offline">
+              <HardDrive />
+            </div>
           )}
           {selecting && canHide(asset.kind) && (
             <div className="image-mark">

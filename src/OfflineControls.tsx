@@ -1,0 +1,212 @@
+import { useState } from "react";
+import {
+  Download,
+  FolderOpen,
+  HardDrive,
+  RefreshCw,
+  Trash2,
+} from "lucide-react";
+import { Dialog } from "./Dialog";
+import { bytes } from "./api";
+import type { Gallery, Asset } from "./catalog";
+import type { Progress, Transfer } from "./transfer";
+import "./offline.css";
+
+export type RequestTransfer = (action: Transfer) => void;
+const title = {
+  asset: "Make available offline",
+  pack: "Keep pack offline",
+  all: "Keep entire library offline",
+  sync: "Sync local copies",
+  free: "Free up space",
+};
+
+export function useTransfers(library: string | undefined, reload: () => void) {
+  const [action, setAction] = useState<Transfer>();
+  const [progress, report] = useState<Progress>();
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+
+  async function start(request: Transfer) {
+    if (!window.desktop || !library || busy) return;
+    setBusy(true);
+    try {
+      const error = await window.desktop.transfer(library, request, report);
+      if (error) setMessage(error);
+      else setAction(undefined);
+    } catch {
+      setMessage("Could not complete the transfer. Check the drive and retry.");
+    } finally {
+      setBusy(false);
+      reload();
+    }
+  }
+
+  function request(next: Transfer) {
+    document.getElementById("settings")?.hidePopover();
+    setAction(next);
+    setMessage("");
+    report(undefined);
+    if (next.kind === "asset" || next.kind === "sync") void start(next);
+  }
+
+  const close = () => setAction(undefined);
+  const dialog = action && (
+    <Dialog title={title[action.kind]} close={close} busy={busy}>
+      {busy ? (
+        <>
+          <p role="status">
+            {progress ? progress.path : "Checking the drive…"}
+          </p>
+          <progress
+            className="copy-progress"
+            aria-label="Transfer progress"
+            max={progress?.count || 1}
+            value={
+              progress && progress.index + progress.done / (progress.total || 1)
+            }
+          />
+          {progress && (
+            <small>
+              File {progress.index + 1} of {progress.count}
+              {progress.total > 0 &&
+                " · " + bytes(progress.done) + " / " + bytes(progress.total)}
+            </small>
+          )}
+        </>
+      ) : message ? (
+        <p role="alert">{message}</p>
+      ) : action.kind === "free" ? (
+        <p>
+          Remove the local copy of <b>{action.path}</b>? The original will stay
+          on the network drive.
+        </p>
+      ) : (
+        <p>
+          Copy every indexed file in{" "}
+          {action.kind === "pack" ? "this pack" : "this library"} to this
+          computer, including preview-only files? Large collections can use
+          substantial disk space. You can stop the transfer at any time.
+        </p>
+      )}
+      <footer>
+        {busy ? (
+          <button
+            className="cancel"
+            onClick={() => window.desktop?.stopTransfer()}
+          >
+            Stop transfer
+          </button>
+        ) : message ? (
+          <button className="cancel" onClick={close}>
+            Close message
+          </button>
+        ) : (
+          <>
+            <button onClick={close}>Cancel</button>
+            <button className="cancel primary" onClick={() => start(action)}>
+              {action.kind === "free" ? "Remove local copy" : "Start copying"}
+            </button>
+          </>
+        )}
+      </footer>
+    </Dialog>
+  );
+  return { request, dialog };
+}
+
+function Reveal({ library, path = "" }: { library: string; path?: string }) {
+  const [error, setError] = useState(false);
+  return (
+    <>
+      <button
+        onClick={async () => {
+          const opened = await window.desktop
+            ?.reveal(library, path)
+            .catch(() => false);
+          setError(!opened);
+        }}
+      >
+        <FolderOpen />
+        {path ? "Show in folder" : "Open offline folder"}
+      </button>
+      {error && (
+        <p role="alert">Local copy unavailable. Refresh the library.</p>
+      )}
+    </>
+  );
+}
+
+export function OfflineSettings({
+  data,
+  request,
+}: {
+  data: Gallery;
+  request: RequestTransfer;
+}) {
+  const drive = data.drive;
+  if (!drive) return null;
+  return (
+    <fieldset className="library-settings">
+      <legend>Offline storage</legend>
+      <p>
+        {drive.count} local {drive.count === 1 ? "file" : "files"} ·{" "}
+        {bytes(drive.bytes)}
+      </p>
+      {drive.count > 0 && <Reveal library={data.id} />}
+      <button
+        disabled={!drive.online || !drive.count}
+        onClick={() => request({ kind: "sync" })}
+      >
+        <RefreshCw />
+        {title.sync}
+      </button>
+      <button disabled={!drive.online} onClick={() => request({ kind: "all" })}>
+        <Download />
+        {title.all}
+      </button>
+    </fieldset>
+  );
+}
+
+export function OfflineAsset({
+  asset,
+  library,
+  offline,
+  request,
+}: {
+  asset: Asset;
+  library: string;
+  offline: boolean;
+  request: RequestTransfer;
+}) {
+  return (
+    <section className="offline-actions">
+      {asset.local && (
+        <strong>
+          <HardDrive />
+          Available offline
+        </strong>
+      )}
+      <button
+        disabled={offline}
+        onClick={() => request({ kind: "asset", path: asset.path })}
+      >
+        {asset.local ? <RefreshCw /> : <Download />}
+        {asset.local ? "Update local copy" : title.asset}
+      </button>
+      {asset.local && (
+        <>
+          <Reveal library={library} path={asset.path} />
+          <button
+            disabled={offline}
+            onClick={() => request({ kind: "free", path: asset.path })}
+          >
+            <Trash2 />
+            {title.free}
+          </button>
+        </>
+      )}
+    </section>
+  );
+}

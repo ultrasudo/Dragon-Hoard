@@ -1,7 +1,18 @@
+import { transfer, type Transfer } from "../src/transfer";
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import { once } from "node:events";
-import { mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
+import {
+  readFile,
+  readdir,
+  symlink,
+  unlink,
+  mkdir,
+  mkdtemp,
+  rename,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Catalog } from "../src/catalog";
@@ -117,4 +128,110 @@ test("disconnected shares allow cached browsing and reject writes until reconnec
   );
   assert.equal((await request("import?name=Solo.fbx", post)).status, 201);
   assert.equal((await (await request("gallery")).json()).total, 3);
+});
+
+test("single copies remain usable after an offline restart and free only the local file", async (t) => {
+  const { catalog, library, root, away, cache, gallery } = await fixture(t);
+  const path = "Scene/Rock.obj";
+  const signal = new AbortController().signal;
+  await gallery();
+  await transfer(catalog, library, { kind: "asset", path }, signal, () => {});
+  const local = await gallery("view=local");
+  assert.equal(local.total, 1);
+  assert.equal(local.assets[0].local, true);
+  assert.equal(local.drive?.bytes, 4);
+  const file = await library.mediaFile(path);
+  assert.equal(file, join(library.drive!.copies.root, "Scene", "Rock.obj"));
+  await rename(root, away);
+  const offline = Library.network(root, cache);
+  try {
+    const request = await http(t, offline, catalog);
+    const cached = await (await request("gallery?view=local")).json();
+    assert.equal(cached.matched, 1);
+    assert.equal(cached.drive.online, false);
+    assert.equal(
+      await (await request("file?path=Scene/Rock.obj")).text(),
+      "mesh",
+    );
+    assert.equal((await request("file?path=Notes.md")).status, 404);
+    await assert.rejects(
+      transfer(catalog, offline, { kind: "free", path }, signal, () => {}),
+      /Reconnect/,
+    );
+  } finally {
+    offline.drive?.close();
+  }
+  await rename(away, root);
+  await transfer(catalog, library, { kind: "free", path }, signal, () => {});
+  await assert.rejects(readFile(file), { code: "ENOENT" });
+  assert.equal(await readFile(join(root, path), "utf8"), "mesh");
+  assert.equal((await gallery("view=local")).matched, 0);
+});
+
+test("pack copies respect membership, manual sync protects edits and whole-library copies include hidden media", async (t) => {
+  const { catalog, library, root, gallery } = await fixture(t);
+  const signal = new AbortController().signal;
+  const path = "Scene/Rock.obj";
+  await writeFile(join(root, "Poster.png"), "preview");
+  await gallery();
+  catalog.previews.visibility(library.id, ["Poster.png"], true);
+  const { entries } = await catalog.scan(library);
+  const pack = catalog.packs.change(library.id, entries, {
+    action: "save",
+    name: "Scene",
+    folder: "Scene",
+    paths: [],
+  })!;
+  const run = (action: Transfer) =>
+    transfer(catalog, library, action, signal, () => {});
+  assert.equal(await run({ kind: "pack", pack }), 1);
+  assert.equal((await gallery("view=local")).total, 1);
+  await writeFile(join(root, path), "updated mesh");
+  assert.equal(await run({ kind: "sync" }), 1);
+  const local = await library.mediaFile(path);
+  assert.equal(await readFile(local, "utf8"), "updated mesh");
+  assert.equal(await run({ kind: "all" }), 3);
+  assert.equal((await gallery("view=local")).matched, 2);
+  assert.equal((await gallery("view=preview-only")).assets[0].local, true);
+  assert.equal((await gallery()).drive?.count, 3);
+  await writeFile(local, "user changes");
+  await writeFile(join(root, path), "another revision");
+  await assert.rejects(run({ kind: "sync" }), /local copy has edits/);
+  await assert.rejects(run({ kind: "free", path }), /local copy has edits/);
+  assert.equal(await readFile(local, "utf8"), "user changes");
+  assert.equal(await readFile(join(root, path), "utf8"), "another revision");
+});
+
+test("copying refuses unindexed paths, local symlinks and unrelated files, and cleans up aborted transfers", async (t) => {
+  const { catalog, library, root, gallery } = await fixture(t);
+  const files = library.drive!.copies;
+  const path = "Notes.md";
+  const controller = new AbortController();
+  const run = (path: string) =>
+    transfer(
+      catalog,
+      library,
+      { kind: "asset", path },
+      controller.signal,
+      () => {},
+    );
+  await gallery();
+  await assert.rejects(run("../Notes.md"), /Unknown asset/);
+  await mkdir(files.root);
+  await symlink(root, join(files.root, "Scene"), "junction");
+  await assert.rejects(run("Scene/Rock.obj"), /must not be links/);
+  const dest = join(files.root, path);
+  await writeFile(dest, "untracked");
+  await assert.rejects(run(path), /unrelated/);
+  assert.equal(await readFile(dest, "utf8"), "untracked");
+  await unlink(dest);
+  await writeFile(join(root, path), Buffer.alloc(1024 * 1024));
+  await assert.rejects(
+    files.keep(path, join(root, path), controller.signal, () =>
+      controller.abort(),
+    ),
+    { name: "AbortError" },
+  );
+  assert.deepEqual(await readdir(files.root), ["Scene"]);
+  assert.equal(files.summary().count, 0);
 });

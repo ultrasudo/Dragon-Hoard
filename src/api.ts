@@ -1,9 +1,17 @@
+import type { Transfer, Progress } from "./transfer";
 import type { Layout } from "./layout";
 import type { PreviewTarget } from "./artwork";
 
 declare global {
   interface Window {
     desktop?: {
+      transfer: (
+        id: string,
+        action: Transfer,
+        report: (value: Progress) => void,
+      ) => Promise<string>;
+      stopTransfer: () => void;
+      reveal: (id: string, path: string) => Promise<boolean>;
       layout: () => Promise<Layout>;
       saveLayout: (value: Layout) => Promise<void>;
       choose: (network?: boolean) => Promise<boolean>;

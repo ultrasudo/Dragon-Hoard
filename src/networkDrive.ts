@@ -1,3 +1,4 @@
+import { OfflineFiles } from "./offlineFiles";
 import { DatabaseSync } from "node:sqlite";
 import { mkdirSync } from "node:fs";
 import { opendir, realpath } from "node:fs/promises";
@@ -9,6 +10,9 @@ export interface DriveStatus {
   directory: string;
   online: boolean;
   scannedAt: number;
+  revision: number;
+  count: number;
+  bytes: number;
 }
 
 function contains(parent: string, child: string) {
@@ -19,6 +23,7 @@ function contains(parent: string, child: string) {
 // Keep the last successful scan and thumbnails separate from the NAS.
 // This database can be opened before the OS has mounted the drive.
 export class NetworkDrive {
+  readonly copies: OfflineFiles;
   private db: DatabaseSync;
   private scannedAt = 0;
   private hadFiles = false;
@@ -37,6 +42,7 @@ export class NetworkDrive {
       throw new Error("Choose a drive outside the local cache.");
     mkdirSync(cacheFolder, { recursive: true });
     this.db = new DatabaseSync(join(cacheFolder, "network.sqlite"));
+    this.copies = new OfflineFiles(this.db, join(cacheFolder, "files"));
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS snapshot (
         id INTEGER PRIMARY KEY CHECK(id=1), saved INTEGER NOT NULL,
@@ -56,6 +62,8 @@ export class NetworkDrive {
 
   status(): DriveStatus {
     return {
+      ...this.copies.summary(),
+      revision: this.copies.revision,
       directory: this.directory,
       online: this.online,
       scannedAt: this.scannedAt,

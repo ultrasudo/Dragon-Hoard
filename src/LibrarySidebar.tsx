@@ -32,12 +32,12 @@ export function LibrarySidebar({
         {window.desktop && add}
         <h4>Library</h4>
         <button
-          className={!kind && !tag && !pack && !previewOnly ? "active" : ""}
+          className={!kind && !tag && !pack && !filters.view ? "active" : ""}
           onClick={() => filter(initial)}
         >
           <LayoutGrid />
           <span>All assets</span>
-          {pack || previewOnly ? null : data?.total}
+          {pack || filters.view ? null : data?.total}
         </button>
         {!previewOnly &&
           data?.kinds.map(([type, count]) => {

@@ -1,3 +1,4 @@
+import { OfflineAsset, type RequestTransfer } from "./OfflineControls";
 import { MetadataEditor } from "./MetadataEditor";
 import type { AssetDetails } from "./assetDetails";
 import { assetArt, coverId, previewUrl } from "./artwork";
@@ -60,6 +61,7 @@ function Preview({
 export function Inspector({
   entry,
   offline,
+  request,
   library,
   visibilityChanged,
   metadataSaved,
@@ -72,6 +74,7 @@ export function Inspector({
   entry: Entry;
   library: string;
   offline: boolean;
+  request?: RequestTransfer;
   visibilityChanged: () => void;
   metadataSaved: (details: AssetDetails) => void;
   close: () => void;
@@ -114,6 +117,14 @@ export function Inspector({
       </div>
       <h3>{entry.name}</h3>
       <p>{entry.path}</p>
+      {request && (
+        <OfflineAsset
+          asset={entry}
+          library={library}
+          offline={offline}
+          request={request}
+        />
+      )}
       {pack && (
         <button className="pack-link" onClick={openPack}>
           <Package />

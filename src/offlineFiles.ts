@@ -1,0 +1,188 @@
+import { createHash, randomUUID } from "node:crypto";
+import { createReadStream, createWriteStream } from "node:fs";
+import { lstat, link, mkdir, rename, unlink } from "node:fs/promises";
+import { dirname, join } from "node:path";
+import type { DatabaseSync } from "node:sqlite";
+import { pipeline } from "node:stream/promises";
+
+export class CopyError extends Error {}
+
+async function inspect(path: string) {
+  try {
+    const info = await lstat(path);
+    if (!info.isFile())
+      throw new CopyError("A folder or link occupies this path.");
+    return info;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  }
+}
+
+async function digest(file: string, signal: AbortSignal) {
+  const hash = createHash("sha256");
+  for await (const block of createReadStream(file, { signal }))
+    hash.update(block);
+  return hash.digest("hex");
+}
+
+// All mutations are confined to an app-owned directory. No copy operation
+// accepts a destination from the renderer or writes back to the network.
+export class OfflineFiles {
+  revision = 0;
+  private readonly record;
+  constructor(
+    private db: DatabaseSync,
+    readonly root: string,
+  ) {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS copies (
+        path TEXT PRIMARY KEY, size INTEGER NOT NULL, sourceTime REAL NOT NULL,
+        digest TEXT NOT NULL
+      );
+    `);
+    this.record = db.prepare(
+      "SELECT size,sourceTime,digest FROM copies WHERE path=?",
+    );
+  }
+
+  paths() {
+    return new Set(
+      this.db
+        .prepare("SELECT path FROM copies")
+        .all()
+        .map((row) => String(row.path)),
+    );
+  }
+
+  summary() {
+    const row = this.db
+      .prepare("SELECT count(*) AS count, sum(size) AS bytes FROM copies")
+      .get()!;
+    return { count: Number(row.count), bytes: Number(row.bytes) };
+  }
+
+  private async destination(path: string, create = false) {
+    const parts = path.split("/");
+    if (
+      parts.some(
+        (part) => !part || part.startsWith(".") || /[\\:\0]/.test(part),
+      )
+    )
+      throw new CopyError("Invalid asset path.");
+    const name = parts.pop()!;
+    let dir = this.root;
+    for (const part of ["", ...parts]) {
+      dir = join(dir, part);
+      if (create) {
+        try {
+          await mkdir(dir);
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+        }
+      }
+      if (!(await lstat(dir)).isDirectory())
+        throw new CopyError("Local folders must not be links.");
+    }
+    return join(dir, name);
+  }
+
+  async find(path: string) {
+    if (!this.record.get(path)) return;
+    try {
+      const file = await this.destination(path);
+      if (await inspect(file)) return file;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
+    this.forget(path);
+  }
+
+  private forget(path: string) {
+    this.db.prepare("DELETE FROM copies WHERE path=?").run(path);
+    this.revision++;
+  }
+
+  private async verify(file: string, expected: string, signal: AbortSignal) {
+    if ((await digest(file, signal)) !== expected)
+      throw new CopyError(
+        "This local copy has edits. Move it out of the offline folder before continuing.",
+      );
+  }
+
+  async free(path: string, signal: AbortSignal) {
+    const row = this.record.get(path);
+    if (!row) throw new CopyError("No local copy.");
+    const file = await this.find(path);
+    if (!file) return;
+    await this.verify(file, String(row.digest), signal);
+    signal.throwIfAborted();
+    await unlink(file);
+    this.forget(path);
+  }
+
+  async keep(
+    path: string,
+    source: string,
+    signal: AbortSignal,
+    report: (done: number, total: number) => void,
+  ) {
+    signal.throwIfAborted();
+    const before = await inspect(source);
+    if (!before) throw new CopyError("The original is unavailable.");
+    const file = await this.destination(path, true);
+    const local = await inspect(file);
+    const row = this.record.get(path);
+    if (local && !row)
+      throw new CopyError("An unrelated local file already exists.");
+    if (
+      local &&
+      row &&
+      before.size === row.size &&
+      before.mtimeMs === row.sourceTime &&
+      local.size === row.size
+    )
+      return;
+    const temp = join(dirname(file), ".transfer-" + randomUUID());
+    const hash = createHash("sha256");
+    let received = 0;
+    const stream = createReadStream(source, { signal });
+    try {
+      stream.on("data", (chunk) => {
+        received += chunk.length;
+        hash.update(chunk);
+        report(received, before.size);
+      });
+      await pipeline(
+        stream,
+        createWriteStream(temp, { flags: "wx", flush: true }),
+        { signal },
+      );
+      const after = await inspect(source);
+      if (
+        received !== before.size ||
+        after?.mtimeMs !== before.mtimeMs ||
+        after.size !== received
+      )
+        throw new CopyError(
+          "The original changed during transfer. Retry the copy.",
+        );
+      if (local && row) {
+        await this.verify(file, String(row.digest), signal);
+        signal.throwIfAborted();
+        await rename(temp, file);
+      } else {
+        signal.throwIfAborted();
+        // Exclusive publication protects files created during a long copy.
+        await link(temp, file);
+      }
+      this.db
+        .prepare(
+          "INSERT OR REPLACE INTO copies(path,size,sourceTime,digest) VALUES(?,?,?,?)",
+        )
+        .run(path, received, before.mtimeMs, hash.digest("hex"));
+      this.revision++;
+    } finally {
+      await unlink(temp).catch(() => {});
+    }
+  }
+}

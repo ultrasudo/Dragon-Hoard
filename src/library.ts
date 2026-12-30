@@ -44,6 +44,8 @@ export class Library {
   }
 
   async mediaFile(path: string) {
+    const local = await this.drive?.copies.find(path);
+    if (local) return local;
     if (this.drive && !this.drive.online)
       throw new Error("Network drive unavailable");
     return this.assertFile(path);

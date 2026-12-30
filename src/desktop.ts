@@ -1,3 +1,4 @@
+import { desktopTransfers } from "./desktopTransfers";
 import { parseLayout } from "./layout";
 import { sourceLink } from "./assetDetails";
 import { readFile, writeFile } from "node:fs/promises";
@@ -56,6 +57,7 @@ async function start() {
       callback({ requestHeaders: details.requestHeaders });
     },
   );
+  desktopTransfers(win, catalog, () => library);
   win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   win.webContents.on("will-navigate", (event) => event.preventDefault());
   // The loopback server uses a random port, so browser storage changes on restart.

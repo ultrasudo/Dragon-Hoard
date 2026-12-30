@@ -1,3 +1,4 @@
+import { useTransfers, OfflineSettings } from "./OfflineControls";
 import { ImportAsset } from "./ImportAsset";
 import { pageSize } from "./limits";
 import { PackDialog } from "./PackDialog";
@@ -9,6 +10,7 @@ import { initial, useGallery } from "./useGallery";
 import { MetadataDrafts } from "./MetadataEditor";
 import { createRoot } from "react-dom/client";
 import {
+  Download,
   HardDrive,
   Network,
   Package,
@@ -55,6 +57,8 @@ function App() {
     reload,
   } = useGallery();
   const { q, kind, tag, offset, pack, view } = filters;
+  const { request, dialog } = useTransfers(data?.id, reload);
+  const localView = view === "local";
   const [editing, setEditing] = useState<"new" | "edit">();
   const [preview, setPreview] = useState<PreviewSelection>();
   const packs = new Map(data?.packs.map((item) => [item.id, item]));
@@ -138,6 +142,7 @@ function App() {
                 {networkButton}
               </fieldset>
             )}
+            {data?.drive && <OfflineSettings data={data} request={request} />}
           </Settings>
         </header>
         {error ? (
@@ -161,6 +166,12 @@ function App() {
                 <small role="status">
                   {offline ? "Drive offline" : "Network drive"}
                 </small>
+                <button
+                  aria-pressed={localView}
+                  onClick={() => filter({ view: localView ? "" : "local" })}
+                >
+                  <HardDrive /> Local only
+                </button>
                 <button disabled={busy} onClick={refresh}>
                   {offline ? "Reconnect" : "Rescan"}
                 </button>
@@ -220,6 +231,17 @@ function App() {
                         ? "Previews (" + current.previews.length + ")"
                         : "Add previews"}
                     </button>
+                    {data.drive && (
+                      <button
+                        disabled={offline}
+                        onClick={() =>
+                          request({ kind: "pack", pack: current.id })
+                        }
+                      >
+                        <Download />
+                        Keep pack offline
+                      </button>
+                    )}
                     <button
                       disabled={offline}
                       onClick={() => setEditing("edit")}
@@ -240,7 +262,12 @@ function App() {
                 <h2>
                   {previewOnly
                     ? "Preview only"
-                    : kind || (current ? "Pack assets" : "All assets")}{" "}
+                    : kind ||
+                      (localView
+                        ? "Available offline"
+                        : current
+                          ? "Pack assets"
+                          : "All assets")}{" "}
                   <em>{data.matched}</em>
                 </h2>
               </div>
@@ -319,15 +346,17 @@ function App() {
                 <p>
                   {data.total
                     ? "No matching assets."
-                    : previewOnly
-                      ? "No preview-only files. Mark an image or video in the inspector or when adding previews."
-                      : current
-                        ? "This pack has no visible assets."
-                        : data.previewOnlyCount
-                          ? "All files are in Preview only."
-                          : offline
-                            ? "Connect the drive to scan your library."
-                            : "Your library is empty."}
+                    : localView
+                      ? "No local copies here. Open an asset and choose Make available offline."
+                      : previewOnly
+                        ? "No preview-only files. Mark an image or video in the inspector or when adding previews."
+                        : current
+                          ? "This pack has no visible assets."
+                          : data.previewOnlyCount
+                            ? "All files are in Preview only."
+                            : offline
+                              ? "Connect the drive to scan your library."
+                              : "Your library is empty."}
                 </p>
               )}
               <div
@@ -340,7 +369,7 @@ function App() {
               >
                 {data.assets.map((asset) => (
                   <AssetCard
-                    key={asset.path}
+                    key={asset.path + data.drive?.revision + offline}
                     asset={asset}
                     pack={packs.get(asset.packId ?? "")}
                     selecting={!!marked}
@@ -357,9 +386,17 @@ function App() {
           </>
         )}
       </main>
+      {dialog}
       {data && selected && (
         <Inspector
-          key={data.id + selected.path + offline}
+          key={
+            data.id +
+            selected.path +
+            offline +
+            selected.local +
+            data.drive?.revision
+          }
+          request={data.drive ? request : undefined}
           offline={offline}
           entry={selected}
           library={data.id}

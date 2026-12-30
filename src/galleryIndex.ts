@@ -67,11 +67,13 @@ class Scope {
 class Views {
   readonly assets = new Scope();
   readonly hidden = new Scope();
+  readonly local = new Scope();
   readonly artwork = new Scope();
 
-  add(row: Row, artwork: boolean) {
+  add(row: Row, artwork: boolean, local: boolean) {
     (row.previewOnly ? this.hidden : this.assets).add(row);
     if (artwork) this.artwork.add(row);
+    if (local && !row.previewOnly) this.local.add(row);
   }
 }
 
@@ -87,6 +89,7 @@ export class GalleryIndex {
     hidden: Set<string>,
     tagsByPath: Map<string, string[]>,
     credits: Map<string, string>,
+    readonly copies?: Set<string>,
   ) {
     this.packs = index.packs;
     for (const pack of this.packs) this.byPack.set(pack.id, new Views());
@@ -113,8 +116,9 @@ export class GalleryIndex {
       };
       const artwork =
         canHide(kind) && previewTypes.includes(mediaType(entry.name));
-      this.all.add(row, artwork);
-      if (pack) this.byPack.get(pack.id)!.add(row, artwork);
+      const local = !!copies?.has(entry.path);
+      this.all.add(row, artwork, local);
+      if (pack) this.byPack.get(pack.id)!.add(row, artwork, local);
     }
     this.previewOnlyCount = count;
   }
@@ -126,7 +130,9 @@ export class GalleryIndex {
       ? views.artwork
       : params.get("view") === "preview-only"
         ? views.hidden
-        : views.assets;
+        : params.get("view") === "local"
+          ? views.local
+          : views.assets;
     return scope.page(params);
   }
 }

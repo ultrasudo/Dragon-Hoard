@@ -232,6 +232,24 @@ test("pack and preview routes enforce authentication, library scope and image co
     (await fetch(url + "&source=..%2Foutside.png", { method, headers })).status,
     400,
   );
+  const pick = async (paths: string[]) =>
+    fetch(base + "previews?action=library&pack=" + pack, {
+      method,
+      headers: { ...headers, "content-type": "application/json" },
+      body: JSON.stringify({ paths, hide: true }),
+    });
+  assert.equal((await pick([])).status, 400);
+  assert.equal(
+    (await pick(["Forest/COVER.JPG", "Forest/COVER.JPG"])).status,
+    400,
+  );
+  assert.equal((await pick(["Loose.wav"])).status, 415);
+  assert.equal((await pick(["../outside.png"])).status, 400);
+  assert.equal(
+    (await pick(["Forest/COVER.JPG", "Forest/folder.png"])).status,
+    400,
+  );
+  assert.equal(catalog.previews.hiddenPaths(library.id).size, 0);
   const images = await (
     await fetch(base + "gallery?artwork=1", { headers })
   ).json();
@@ -353,8 +371,38 @@ test("visibility requires the correct library and validates every source before 
   assert.equal(await call([path, "Loose.wav"]), 400);
   assert.equal(await call([path, "../other.png"]), 400);
   assert.equal((await gallery()).previewOnlyCount, 0);
-  assert.equal(await call([path]), 204);
-  assert.equal((await gallery()).previewOnlyCount, 1);
-  assert.equal(await call([path], false), 204);
+  const batch = [path, "Forest/COVER.JPG"];
+  assert.equal(await call(batch), 204);
+  assert.equal((await gallery()).previewOnlyCount, 2);
+  assert.equal(await call(batch, false), 204);
   assert.equal((await gallery()).previewOnlyCount, 0);
+});
+
+test("hidden custom members keep their pack and are reusable on other files", async (t) => {
+  const { catalog, library, change, gallery } = await fixture(t);
+  const path = "Forest/COVER.JPG";
+  const audio = "Loose.wav";
+  const pack = change({
+    action: "save",
+    name: "Effects",
+    folder: null,
+    paths: [path, audio],
+  })!;
+  const bytes = { thumb: Buffer.from("thumb"), image: Buffer.from("preview") };
+  const images = new Map([[path, bytes]]);
+  const store = catalog.previews;
+  store.addFromLibrary(library.id, { pack }, images, true);
+  const picked = await gallery({ pack, artwork: "1", ownerFile: audio });
+  assert.equal(picked.matched, 1);
+  assert.equal(picked.assets[0].path, path);
+  assert.equal(picked.assets[0].alreadyAdded, false);
+  assert.equal(picked.assets[0].previewOnly, true);
+  assert.equal(picked.packs[0].count, 1);
+  store.addFromLibrary(library.id, { path: audio }, images, false);
+  assert.equal((await gallery({ pack })).total, 1);
+  assert.equal(store.hiddenPaths("another library").size, 0);
+  store.visibility(library.id, [path], false);
+  assert.equal((await gallery({ pack })).total, 2);
+  assert.equal(store.ids(library.id, { path: audio }).length, 1);
+  assert.equal(store.ids(library.id, { pack }).length, 1);
 });

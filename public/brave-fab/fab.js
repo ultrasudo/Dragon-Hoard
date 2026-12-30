@@ -1,7 +1,31 @@
 (() => {
   // Read only the file rows that Fab has made visible to the signed-in user.
-  const filePattern =
-    /^[^<>:"/\\|?*\n]{1,240}\.(zip|rar|7z|uasset|umap|uexp|ubulk|uptnl|uproject|glb|gltf|obj|fbx|blend|stl|dae|usdz?|3ds|exr|mtl|sbsar|tga|tiff?|hdr|dds|bin|png|jpe?g|webp)$/i;
+  // Batch actions use a narrower set than manual library import. Ignore
+  // executable files and ordinary page text that happens to end in a dot.
+  const extensions = new Set(
+    [
+      "zip rar 7z tar gz tgz bz2 xz zst",
+      "uasset umap uexp ubulk uptnl uproject uplugin pak utoc ucas",
+      "unitypackage unity prefab asset mat godot tscn tres pck",
+      "glb gltf obj fbx blend stl dae usd usda usdc usdz 3ds 3mf vrm ply vox abc x3d max ma mb c4d ztl",
+      "anim bvh skel moc3 spine",
+      "exr mtl sbs sbsar spp spsm mtlx tga tif tiff hdr dds bin ktx ktx2 basis",
+      "png apng jpg jpeg webp gif avif bmp psd psb ase aseprite kra xcf",
+      "wav wave mp3 mp4 webm mov flac ogg oga opus m4a aac aif aiff mid midi bank wem",
+      "ttf otf woff woff2 fnt pdf txt json",
+    ]
+      .join(" ")
+      .split(" "),
+  );
+  function assetName(name) {
+    const dot = name.lastIndexOf(".");
+    return (
+      dot > 0 &&
+      name.length <= 255 &&
+      !/[<>:"/\\|?*\x00-\x1f]/.test(name) &&
+      extensions.has(name.slice(dot + 1).toLowerCase())
+    );
+  }
   const controls = 'button, a[href], [role="button"], [download]';
   const visible = (element) =>
     element.getClientRects().length &&
@@ -64,7 +88,7 @@
     const walker = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT);
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       const name = node.nodeValue.trim();
-      if (!filePattern.test(name) || !visible(node.parentElement)) continue;
+      if (!assetName(name) || !visible(node.parentElement)) continue;
       found.set(name, node.parentElement);
     }
     for (const el of scope.querySelectorAll(
@@ -74,7 +98,7 @@
         el.getAttribute("data-filename") ||
         el.getAttribute("download") ||
         el.getAttribute("title");
-      if (name && filePattern.test(name) && !found.has(name) && visible(el))
+      if (name && assetName(name) && !found.has(name) && visible(el))
         found.set(name, el);
     }
     const counts = new Map();

@@ -353,6 +353,31 @@ test("Fab model formats and materials of different qualities stay on one card an
       new AbortController().signal,
       () => {},
     );
+  const select = (variant: string, quality: string) =>
+    transfer(
+      catalog,
+      library,
+      { kind: "variant", path, variant, quality },
+      new AbortController().signal,
+      () => {},
+    );
+  assert.equal(library.drive!.copies.paths().size, 0);
+  await assert.rejects(select("elsewhere.fbx", "Raw"));
+  await assert.rejects(select(entry.files!.formats[0], "Unknown"));
+  assert.equal(await select(entry.files!.formats[0], "Raw"), 4);
+  const partial = (await gallery("view=local")).assets[0];
+  assert.ok(partial.local);
+  assert.deepEqual(
+    new Set(partial.localFiles),
+    new Set([
+      "onion_raw/Formats/onion_gltf_mid.zip",
+      "onion_raw/License/Terms.txt",
+      "onion_raw/Materials/Raw/Textures/Normal.exr",
+      "onion_raw/Materials/Shared/Onion.mtl",
+    ]),
+  );
+  assert.equal(await run("free"), 4);
+  assert.equal(library.drive!.copies.paths().size, 0);
   assert.equal(await run("asset"), 7);
   const away = join(tmp, "away");
   await rename(root, away);

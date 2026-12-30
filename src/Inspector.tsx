@@ -88,7 +88,9 @@ export function Inspector({
   openPack: (id: string) => void;
 }) {
   const cover = coverId(entry.previews);
-  const [choice, choose] = useState(entry.path);
+  const [choice, choose] = useState(() =>
+    offline && entry.localFiles?.length ? entry.localFiles[0] : entry.path,
+  );
   const formats = entry.files?.formats ?? [];
   const licenseFile = entry.files?.licenseFile;
   const path = formats.includes(choice) ? choice : entry.path;
@@ -155,7 +157,9 @@ export function Inspector({
             library={library}
             asset={entry.path}
             path={path}
-            available={!offline || !!entry.local}
+            localFiles={entry.localFiles}
+            offline={offline}
+            request={request}
           />
         </>
       ) : (
@@ -177,19 +181,24 @@ export function Inspector({
           </label>
         )
       )}
-      {licenseFile && (!offline || entry.local) && (
-        <a
-          className="asset-license"
-          href={fileUrl(licenseFile) + "&download"}
-          download={licenseFile.split("/").pop()}
-        >
-          <Download />
-          <span>License · {licenseFile.split("/").pop()}</span>
-        </a>
-      )}
+      {licenseFile &&
+        (!offline ||
+          (entry.localFiles
+            ? entry.localFiles.includes(licenseFile)
+            : entry.local)) && (
+          <a
+            className="asset-license"
+            href={fileUrl(licenseFile) + "&download"}
+            download={licenseFile.split("/").pop()}
+          >
+            <Download />
+            <span>License · {licenseFile.split("/").pop()}</span>
+          </a>
+        )}
       {request && (
         <OfflineAsset
           asset={entry}
+          variant={path}
           library={library}
           offline={offline}
           request={request}

@@ -15,6 +15,7 @@ import "./offline.css";
 export type RequestTransfer = (action: Transfer) => void;
 const title = {
   asset: "Make available offline",
+  variant: "Keep selection offline",
   pack: "Keep pack offline",
   all: "Keep entire library offline",
   sync: "Sync local copies",
@@ -47,7 +48,12 @@ export function useTransfers(library: string | undefined, reload: () => void) {
     setAction(next);
     setMessage("");
     report(undefined);
-    if (next.kind === "asset" || next.kind === "sync") void start(next);
+    if (
+      next.kind === "asset" ||
+      next.kind === "variant" ||
+      next.kind === "sync"
+    )
+      void start(next);
   }
 
   const close = () => setAction(undefined);
@@ -174,7 +180,9 @@ export function OfflineAsset({
   library,
   offline,
   request,
+  variant,
 }: {
+  variant: string;
   asset: Asset;
   library: string;
   offline: boolean;
@@ -185,7 +193,9 @@ export function OfflineAsset({
       {asset.local && (
         <strong>
           <HardDrive />
-          Available offline
+          {asset.localFiles
+            ? "Local files · " + asset.localFiles.length
+            : "Available offline"}
         </strong>
       )}
       <button
@@ -193,11 +203,22 @@ export function OfflineAsset({
         onClick={() => request({ kind: "asset", path: asset.path })}
       >
         {asset.local ? <RefreshCw /> : <Download />}
-        {asset.local ? "Update local copy" : title.asset}
+        {asset.files?.model
+          ? "Keep all versions offline"
+          : asset.local
+            ? "Update local copy"
+            : title.asset}
       </button>
       {asset.local && (
         <>
-          <Reveal library={library} path={asset.path} />
+          <Reveal
+            library={library}
+            path={
+              asset.localFiles?.includes(variant)
+                ? variant
+                : (asset.localFiles?.[0] ?? asset.path)
+            }
+          />
           <button
             disabled={offline}
             onClick={() => request({ kind: "free", path: asset.path })}

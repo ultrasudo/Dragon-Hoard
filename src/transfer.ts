@@ -1,3 +1,4 @@
+import { materialsFor } from "./modelFiles";
 import { companions } from "./assetFiles";
 import type { Catalog } from "./catalog";
 import type { Entry, Library } from "./library";
@@ -5,6 +6,7 @@ import { CopyError } from "./offlineFiles";
 
 export type Transfer =
   | { kind: "asset" | "free"; path: string }
+  | { kind: "variant"; path: string; variant: string; quality?: string }
   | { kind: "pack"; pack: string }
   | { kind: "all" | "sync" };
 
@@ -28,8 +30,7 @@ function withMetadata(entries: Entry[]) {
 }
 
 function releasePaths(entry: Entry, copies: Set<string>) {
-  const paths = [entry.path];
-  copies.delete(entry.path);
+  const paths = copies.delete(entry.path) ? [entry.path] : [];
   if (entry.files)
     for (const file of companions(entry.files))
       if (copies.delete(file)) paths.push(file);
@@ -68,6 +69,27 @@ export async function transfer(
         action.kind === "free" && (entry.unityMetadata || entry.files)
           ? releasePaths(entry, drive.copies.paths())
           : withMetadata([entry]);
+      break;
+    }
+    case "variant": {
+      const entry = entries.find((e) => e.path === action.path);
+      const files = entry?.files;
+      if (
+        !entry ||
+        !files?.model ||
+        (action.variant !== entry.path &&
+          !files.formats.includes(action.variant))
+      )
+        throw new CopyError("Choose a model from this asset.");
+      const materials = materialsFor(
+        entry.path,
+        files.model,
+        action.quality ?? null,
+      );
+      if ((action.quality || files.model.materials.length) && !materials.length)
+        throw new CopyError("Choose a material quality from this model.");
+      paths = [action.variant, ...materials.map((m) => m.path)];
+      if (files.licenseFile) paths.push(files.licenseFile);
       break;
     }
     case "sync":

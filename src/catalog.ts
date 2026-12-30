@@ -1,5 +1,6 @@
 import { UnityStore, type UnitySummary } from "./unity/store";
 import type { DriveStatus } from "./networkDrive";
+import { companions } from "./assetFiles";
 import { GalleryIndex } from "./galleryIndex";
 import { normalizeTag } from "./assetDetails";
 import type { AssetDetails } from "./assetDetails";
@@ -19,6 +20,7 @@ export type Asset = Entry & {
   previewOnly: boolean;
   alreadyAdded?: boolean;
   local?: boolean;
+  localFiles?: string[];
   unity?: UnitySummary;
 };
 export interface Gallery {
@@ -165,7 +167,7 @@ export class Catalog {
           )
         : undefined;
     const assets = rows.map<Asset>(
-      ({ entry, kind, previewOnly, tags, packId }) => ({
+      ({ entry, kind, previewOnly, tags, packId, local }) => ({
         ...entry,
         unity:
           kind === "Unity packages"
@@ -176,7 +178,13 @@ export class Catalog {
         tags,
         packId,
         alreadyAdded: used?.has(entry.path),
-        local: index.copies?.has(entry.path),
+        local,
+        localFiles:
+          index.copies && entry.files?.model
+            ? [entry.path, ...companions(entry.files)].filter((path) =>
+                index.copies!.has(path),
+              )
+            : undefined,
         details: this.metadata.get(library.id, entry.path),
         previews: this.previews.ids(library.id, { path: entry.path }),
       }),

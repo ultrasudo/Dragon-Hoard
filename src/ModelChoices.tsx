@@ -1,6 +1,7 @@
 import { Download } from "lucide-react";
 import { useState } from "react";
 import { fileUrl } from "./api";
+import type { RequestTransfer } from "./OfflineControls";
 import type { Asset } from "./catalog";
 import {
   materialsFor,
@@ -86,76 +87,107 @@ export function ModelMaterials({
   asset,
   library,
   path,
-  available,
+  localFiles,
+  offline,
+  request,
 }: {
   model: ModelFiles;
   asset: string;
   library: string;
   path: string;
-  available: boolean;
+  localFiles?: string[];
+  offline: boolean;
+  request?: RequestTransfer;
 }) {
   const { quality } = variantFor(model, asset, path);
   const sets = new Set(model.materials.map((m) => m.quality));
   if (sets.size > 1) sets.delete("Shared");
   const levels = [...sets];
   const [selected, select] = useState("");
-  if (!levels.length) return null;
+  const local = new Set(localFiles);
+  const ready = (level: string) =>
+    materialsFor(asset, model, level).every((m) => local.has(m.path));
+  const options = offline ? levels.filter(ready) : levels;
   const level =
-    levels.find((q) => q === selected) ??
-    levels.find((q) => q === quality) ??
-    levels[0];
+    options.find((q) => q === selected) ??
+    options.find((q) => q === quality) ??
+    options[0];
   const files = materialsFor(asset, model, level);
+  const cached = local.has(path) && ready(level);
+  const keep = request && (
+    <section className="offline-actions">
+      <button
+        disabled={offline}
+        onClick={() =>
+          request({
+            kind: "variant",
+            path: asset,
+            variant: path,
+            quality: level,
+          })
+        }
+      >
+        <Download />
+        {cached ? "Update local selection" : "Keep selection offline"}
+      </button>
+    </section>
+  );
+  if (!level) return keep;
+  const available = !offline || cached;
   const url =
     "/api/model?" +
     new URLSearchParams({ library, asset, variant: path, quality: level });
   return (
-    <section className="model-materials">
-      <label className="field asset-formats">
-        Material quality
-        <select
-          aria-label="Material quality"
-          value={level}
-          onChange={(e) => select(e.target.value)}
-        >
-          {levels.map((q) => (
-            <option key={q}>{q}</option>
-          ))}
-        </select>
-      </label>
-      {selected && levels.length > 1 && (
-        <button className="match-quality" onClick={() => select("")}>
-          Match model quality
-        </button>
-      )}
-      <details>
-        <summary>
-          {files.length} material {files.length === 1 ? "file" : "files"}
-        </summary>
-        {files.map((file) =>
-          available ? (
-            <a
-              key={file.path}
-              className="asset-license"
-              download
-              href={fileUrl(file.path) + "&download"}
-            >
-              <Download />
-              {file.name}
-              {file.quality !== level && " (shared)"}
-            </a>
-          ) : (
-            <p key={file.path}>
-              {file.name}
-              {file.quality !== level && " (shared)"}
-            </p>
-          ),
+    <>
+      <section className="model-materials">
+        <label className="field asset-formats">
+          Material quality
+          <select
+            aria-label="Material quality"
+            value={level}
+            onChange={(e) => select(e.target.value)}
+          >
+            {options.map((q) => (
+              <option key={q}>{q}</option>
+            ))}
+          </select>
+        </label>
+        {selected && levels.length > 1 && (
+          <button className="match-quality" onClick={() => select("")}>
+            Match model quality
+          </button>
         )}
-      </details>
-      {available && (
-        <a className="asset-license" href={url} download>
-          <Download /> Model + materials (ZIP)
-        </a>
-      )}
-    </section>
+        <details>
+          <summary>
+            {files.length} material {files.length === 1 ? "file" : "files"}
+          </summary>
+          {files.map((file) =>
+            available ? (
+              <a
+                key={file.path}
+                className="asset-license"
+                download
+                href={fileUrl(file.path) + "&download"}
+              >
+                <Download />
+                {file.name}
+                {file.quality !== level && " (shared)"}
+              </a>
+            ) : (
+              <p key={file.path}>
+                {file.name}
+                {file.quality !== level && " (shared)"}
+              </p>
+            ),
+          )}
+        </details>
+        {available && (
+          <a className="asset-license" href={url} download>
+            <Download /> Model + materials (ZIP)
+          </a>
+        )}
+      </section>
+      {keep}
+    </>
   );
 }

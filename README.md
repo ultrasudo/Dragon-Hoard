@@ -77,7 +77,7 @@ Each model quality uses an actual file you supply. Dragon Hoard does not generat
 
 In the inspector, **Model quality** switches the mesh used for previews and downloads. Changing **File format** keeps the same model level when available. **Material quality** follows the model until you choose a different material set. Choose **Match model quality** to restore automatic matching.
 
-**Model + materials (ZIP)** contains the chosen model, that material set and shared files. A quality-specific file takes precedence over a shared file with the same relative path. The export restores the original folder structure beside the model. The ordinary download button saves just the chosen model. **Make available offline** keeps all variants and materials together.
+**Model + materials (ZIP)** contains the chosen model, that material set and shared files. A quality-specific file takes precedence over a shared file with the same relative path. The export restores the original folder structure beside the model. The ordinary download button saves just the chosen model. On a network drive, **Keep selection offline** copies the chosen model, its selected and shared materials and the license document. **Keep all versions offline** copies the entire asset. Both leave the originals on the NAS.
 
 Source ZIPs stay intact. Dragon Hoard does not extract vendor archives, rewrite references or apply external materials to the 3D viewer. If the vendor supplies textures inside the model ZIP, keep them there. Attach separate downloads under **Materials & textures**.
 

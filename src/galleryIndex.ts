@@ -10,6 +10,7 @@ interface Row {
   tags: string[];
   kind: Kind;
   previewOnly: boolean;
+  local?: boolean;
   text: string;
 }
 
@@ -128,7 +129,12 @@ export class GalleryIndex {
       };
       const artwork =
         canHide(kind) && previewTypes.includes(mediaType(entry.name));
-      const local = !!copies?.has(entry.path);
+      const local =
+        !!copies &&
+        (copies.has(entry.path) ||
+          (!!entry.files?.model &&
+            entry.files.formats.some((path) => copies.has(path))));
+      if (copies) row.local = local;
       const document = entry.files?.licenseFile;
       if (document)
         this.licenses.add({

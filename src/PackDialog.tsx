@@ -105,7 +105,35 @@ export function PackDialog({ library, pack, close, saved }: Props) {
           </div>
           {options &&
             (custom ? (
-              <AssetPicker paths={paths} onChange={setPaths} pack={pack} />
+              <>
+                {options.missing.length > 0 && (
+                  <details className="missing-members" open>
+                    <summary>Missing assets ({options.missing.length})</summary>
+                    <p>
+                      Keep these paths if the files may return. Uncheck a path
+                      to remove it from the pack.
+                    </p>
+                    <div className="choices">
+                      {options.missing.map((path) => (
+                        <label key={path} title={path}>
+                          <input
+                            type="checkbox"
+                            checked={paths.has(path)}
+                            onChange={(event) => {
+                              const next = new Set(paths);
+                              if (event.target.checked) next.add(path);
+                              else next.delete(path);
+                              setPaths(next);
+                            }}
+                          />
+                          <span>{path}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </details>
+                )}
+                <AssetPicker paths={paths} onChange={setPaths} pack={pack} />
+              </>
             ) : (
               <>
                 <label className="field">

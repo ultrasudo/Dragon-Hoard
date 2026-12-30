@@ -473,3 +473,19 @@ aside .visibility {
   font-size: 13px;
   color: var(--accent);
 }
+.missing-members {
+  margin-bottom: 12px;
+  padding: 10px;
+  background: #262429;
+  border-radius: 8px;
+}
+.missing-members summary {
+  cursor: pointer;
+  color: var(--accent);
+}
+.missing-members p {
+  margin: 8px 0;
+}
+.missing-members .choices {
+  max-height: 16dvh;
+}

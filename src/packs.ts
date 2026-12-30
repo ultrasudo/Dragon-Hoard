@@ -15,6 +15,7 @@ export interface Pack {
 export interface PackOptions {
   folders: string[];
   paths: string[];
+  missing: string[];
 }
 
 export class PackError extends Error {}
@@ -123,12 +124,21 @@ export class PackStore {
     return new PackIndex(packs, members);
   }
 
-  options(library: string, entries: Entry[], pack: string): PackOptions {
-    const paths = this.db
+  private members(library: string, pack: string) {
+    return this.db
       .prepare("SELECT path FROM pack_members WHERE library=? AND pack=?")
       .all(library, pack)
       .map((row) => String(row.path));
-    return { folders: [...folders(entries)].sort(), paths };
+  }
+
+  options(library: string, entries: Entry[], pack: string): PackOptions {
+    const paths = this.members(library, pack);
+    const available = new Set(entries.map((entry) => entry.path));
+    return {
+      folders: [...folders(entries)].sort(),
+      paths,
+      missing: paths.filter((path) => !available.has(path)),
+    };
   }
 
   has(library: string, id: string) {
@@ -178,6 +188,10 @@ export class PackStore {
         "That name or folder already belongs to another pack.",
       );
     const valid = new Set(entries.map((entry) => entry.path));
+    // Retain existing references while a member is offline or has moved.
+    // New selections must still be present in this library.
+    if (typeof pack === "string" && folder === null)
+      for (const path of this.members(library, pack)) valid.add(path);
     if (paths.some((path) => typeof path !== "string" || !valid.has(path)))
       throw new PackError("An asset is missing. Refresh the library.");
     const insert = this.db.prepare(

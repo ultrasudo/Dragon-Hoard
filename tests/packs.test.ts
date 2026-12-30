@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
-import { mkdir, mkdtemp, rm, writeFile, readdir } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  rm,
+  writeFile,
+  readdir,
+  rename,
+} from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { Catalog } from "../src/catalog";
@@ -455,4 +462,33 @@ test("packs and files each keep 100 ordered previews across catalog reloads", as
   } finally {
     reopened.close();
   }
+});
+
+test("custom packs allow retaining or removing missing members but reject new unknown paths", async (t) => {
+  const { root, library, catalog, change, gallery } = await fixture(t);
+  const original = "Forest/Wind.wav";
+  const replacement = "Forest/Breeze.wav";
+  const paths = [original, "Loose.wav"];
+  const pack = change({ action: "save", name: "Storm", folder: null, paths })!;
+  await rename(join(root, original), join(root, replacement));
+  const { entries } = await catalog.scan(library, true);
+  const options = () => catalog.packs.options(library.id, entries, pack);
+  assert.deepEqual(options().missing, [original]);
+  const edit = (members: string[]) =>
+    catalog.packs.change(library.id, entries, {
+      action: "save",
+      pack,
+      folder: null,
+      name: "Wind",
+      paths: members,
+    });
+  edit(options().paths);
+  const renamed = await gallery({ pack });
+  assert.equal(renamed.packs[0].name, "Wind");
+  assert.equal(renamed.matched, 1);
+  assert.throws(() => edit([...paths, "absent.wav"]), /missing/);
+  edit(["Loose.wav", replacement]);
+  assert.deepEqual(options().missing, []);
+  assert.equal((await gallery({ pack })).matched, 2);
+  assert.throws(() => edit(paths), /missing/);
 });

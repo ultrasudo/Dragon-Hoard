@@ -28,7 +28,7 @@ Open a network drive in the desktop app and choose **From link**. The app create
 
 - **Fab in Brave** — Paste a listing URL, expand **Set up Download all in Brave** and follow the steps below. Open Fab's file list and click **Download all** in the Dragon Hoard panel to queue the visible files.
 - **Manual downloads** — Click **Open in default browser**. Sign in, accept the store terms if required and choose the files you want. Set the browser to ask where to save each download and paste the network folder path.
-- **Direct file URLs** — Expand **Download direct file links to the NAS**, paste one URL per line and click the download button. Dragon Hoard streams each file to the network drive without using a local downloads folder. This works for links that return model files, ZIPs or materials without browser sign-in. Use the browser for links requiring your session. Failed links stay in the box for retry. Store the listing URL in **Source** instead of temporary signed download URLs.
+- **Direct file URLs** — Expand **Download direct file links to the NAS**, paste one URL per line and click the download button. Dragon Hoard streams each file to the network drive without using a local downloads folder. This works for links that return model files, RAR, 7Z or ZIP archives, or materials without browser sign-in. Use the browser for links requiring your session. Failed links stay in the box for retry. Store the listing URL in **Source** instead of temporary signed download URLs.
 
 Wait for your downloads to finish. All supported files in this folder are candidates, including files left from an earlier import. Choose the main model, check **Model** and **Materials** assignments and select **Skip** for unrelated files. **Review import** opens the ordinary import dialog with the chosen files. Confirm the formats and qualities, add a license or previews, then select **Move to library**. Original downloads are removed from the inbox only after the new asset folder has been published. Skipped files stay in the inbox. Allow space on the share for temporary copies while importing.
 
@@ -90,7 +90,7 @@ A folder pack linked to the entire library automatically includes imported asset
 For a Fab download with four qualities each of FBX, GLB, glTF, USDZ and Unreal, use a single **Import asset** dialog.
 
 1. Choose a main file such as `onion_tlwmdcwiw_high.glb`. A self-contained GLB can be previewed in the inspector.
-2. Under **Model quality**, select **Auto quality** and use **Add models** to choose the remaining mesh files. Check each row, including the main model. Dragon Hoard recognizes Raw, High, Medium (including `_mid`) and Low. You can also select a quality before adding a batch. For a ZIP, first choose the 3D format inside it. The batch dropdown can label several unmarked FBX ZIPs together.
+2. Under **Model quality**, select **Auto quality** and use **Add models** to choose the remaining mesh files. Check each row, including the main model. Dragon Hoard recognizes Raw, High, Medium (including `_mid`) and Low. You can also select a quality before adding a batch. For a RAR, 7Z or ZIP containing a model, choose the 3D format inside it. The batch dropdown can label several unmarked archives together.
 3. Under **Materials & textures**, choose **Add files** for maps, material files or archives such as `onion_tlwmdcwiw_exr_raw.zip`. Use **Add folder** for a texture directory with subfolders. **Auto quality** reads the file and folder names. You can also pick a quality or resolution before adding a batch, or change it on the group afterwards. Use **Shared** for files every quality needs.
 4. Add credits, a license and previews, then click **Import**. One card represents the whole model. The JSON beside the main file records the variants and relative material paths. Material sets live in `Materials/<quality>/` inside the asset folder and stay out of the gallery.
 
@@ -100,7 +100,7 @@ In the inspector, **Model quality** switches the mesh used for previews and down
 
 **Model + materials (ZIP)** contains the chosen model, that material set and shared files. A quality-specific file takes precedence over a shared file with the same relative path. The export restores the original folder structure beside the model. The ordinary download button saves just the chosen model. On a network drive, **Keep selection offline** copies the chosen model, its selected and shared materials and the license document. **Keep all versions offline** copies the entire asset. Both leave the originals on the NAS.
 
-Source ZIPs stay intact. Dragon Hoard does not extract vendor archives, rewrite references or apply external materials to the 3D viewer. If the vendor supplies textures inside the model ZIP, keep them there. Attach separate downloads under **Materials & textures**.
+Source archives stay intact. To unpack a model, select its format and choose **Extract archive** in the inspector. Attach separate downloads under **Materials & textures**. Dragon Hoard does not rewrite references or apply external materials to the 3D viewer.
 
 ## Find, preview and tag assets
 
@@ -136,11 +136,24 @@ Click **Create pack** to open it. Choose a pack in the sidebar to filter its con
 
 Packs group files in the open library without moving them. To add a downloaded ZIP, extract it into the library first, refresh and link the extracted folder. ZIP files appear under **Archives**.
 
+## Inspect and extract RAR, 7Z and ZIP files
+
+1. Use **Import asset** to select a single archive, or **From link** for downloads on the network drive. Keep the default archive format if you want Dragon Hoard to identify Unreal content. If the archive already lives in your library, open its card. Existing archives are checked on first selection to avoid opening every archive on a large drive.
+2. Dragon Hoard reads the directory of the archive. A `.uproject` identifies an **Unreal project**. Archives with `.uasset` or `.umap` files and no descriptor appear under **Unreal assets**. The inspector shows the project path when available, file counts and unpacked size. The catalog caches this summary.
+3. Choose **Extract project**, **Extract content** or **Extract archive**. Confirm the name of a new folder and choose **Extract pack**. Dragon Hoard opens the new pack and keeps the original archive. On a network library both stay on the share. Use **Make available offline** or **Keep pack offline** to request a local copy.
+4. Open the project card to see engine details. If only a `Content` tree is provided, keep its relative paths intact when adding it to a compatible Unreal project. Check any included documentation for plugin or version requirements.
+
+Extraction requires write access and enough free space for the expanded files. It preserves nested file paths, skips hidden files, `__MACOSX` and embedded Dragon Hoard metadata, and copies source, creator, license text and tags to extracted project descriptors. Previews and attached license files stay on the original archive. Canceling before the new folder is published discards the temporary extraction.
+
+Only single-volume, unencrypted archives are supported for extraction. Links, unsafe paths, conflicting filenames and special files are rejected. Limits are 100,000 entries, 64 MiB of listing data and 128 GiB of expanded files per archive. Archives that cannot be unpacked can still be stored and downloaded.
+
+The build includes [7-Zip 26.06](https://github.com/ip7z/7zip/releases/tag/26.06) from `7z-bin`. Its platform licenses are under `dist/7zip`. No separate installation is needed. After updating from an older checkout, run `npm ci` before `npm start`. Reload the Brave helper in `brave://extensions` if you use it for store downloads.
+
 ## Import Unreal Engine assets and projects
 
 - **Loose asset or map** — Choose **Import asset**, select a `.uasset` or `.umap` and use **Add companions** for matching `.uexp`, `.ubulk` or `.uptnl` files. The files stay side by side under their original names. **From link** also recognizes matching payloads for the selected main file. Import one loose package at a time.
 - **Project folder** — Choose **Unreal project** and pick a folder containing one `.uproject`. Dragon Hoard copies the descriptor and supported subfolders into one asset folder. Review the file count and skipped files before importing. You can attach credits, a license and previews as usual. If the project is already on the NAS, keep it in its own folder and choose **Rescan**.
-- **Project ZIP** — Choose **Import asset** or **From link** and set the ZIP format to **Unreal project**. The archive stays intact. To index the project contents, extract it first and import the folder instead. Use **Unreal** for individual model ZIPs intended for Unreal.
+- **Project archive** — Import a RAR, 7Z or ZIP directly. Use **Extract project** to create a separate pack with the project files. You can also label an archive as **Unreal project** yourself. Use **Unreal** for individual model archives intended for Unreal.
 
 Choose **Unreal assets** or **Unreal projects** in the library. Search for a mesh or map by filename to find its project. The inspector reads the engine association from the descriptor when available and shows asset and map counts. **Download project (ZIP)** and **Make available offline** preserve the project tree. A loose package with companions has an **Asset + companions (ZIP)** option. Use Unreal Editor to open the project. A loose package may require other assets at their original content paths. Dragon Hoard does not render Unreal binaries or resolve their internal references.
 
@@ -214,7 +227,7 @@ LIBRARY_PATH=/volume1/Assets
 HOARD_PASSWORD=
 ```
 
-Create a Container Manager project from the Compose file or use `docker compose up -d --build`. The library defaults to a read-only mount. It can import existing JSON files and keep edits in the catalog. To extract Unity packages or save metadata beside assets on the NAS, set `HOARD_READ_ONLY=false` in `.env`, give UID 1000 write access to the desired asset directories and recreate the container. This grants the service write access to the mounted library subject to filesystem permissions. The app can create new files through **Import asset** and write metadata files. Existing asset contents stay unchanged.
+Create a Container Manager project from the Compose file or use `docker compose up -d --build`. The library defaults to a read-only mount. It can import existing JSON files and keep edits in the catalog. To import assets, extract archives or Unity packages, or save metadata beside assets on the NAS, set `HOARD_READ_ONLY=false` in `.env`, give UID 1000 write access to the desired asset directories and recreate the container. This grants the service write access to the mounted library subject to filesystem permissions. The app can create new files through **Import asset** and write metadata files. Existing asset contents stay unchanged.
 
 The service listens on port 3210. Use the browser with username `hoard` and the password you set. HTTP Basic authentication requires TLS to protect credentials in transit. Use DSM's HTTPS reverse proxy and restrict direct access to the port. Anyone with the password can download any visible file. Only serve trusted asset folders.
 

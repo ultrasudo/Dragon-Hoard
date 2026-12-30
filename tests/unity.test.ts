@@ -18,6 +18,7 @@ import { Catalog } from "../src/catalog";
 import { Library } from "../src/library";
 import { createApp } from "../src/http";
 import { transfer, type Transfer } from "../src/transfer";
+import { assetArt, packArt } from "../src/artwork";
 import { readPackage } from "../src/unity/package";
 
 const folder = "a".repeat(32);
@@ -25,7 +26,7 @@ const prefab = "b".repeat(32);
 const script = "c".repeat(32);
 const assetPath = "Assets/Forest/Oak.prefab";
 const file = "Forest.UnityPackage";
-function member(guid: string, part: string, text: string) {
+function member(guid: string, part: string, text: string | Uint8Array) {
   return new WriteEntry({ path: guid + "/" + part }, text);
 }
 function archive(...items: WriteEntry[]) {
@@ -67,7 +68,7 @@ async function fixture(t: TestContext) {
   const base = "http://127.0.0.1:" + address.port + "/api/";
   const url = "unity?" + new URLSearchParams({ id: library.id, path: file });
   const request = (path = url, init: RequestInit = {}) =>
-    fetch(base + path, {
+    fetch(new URL(path, base), {
       ...init,
       headers: { authorization: "Bearer test", ...init.headers },
     });
@@ -376,4 +377,137 @@ test("extraction streams binary and empty files whose pathnames come after their
     (await readFile(join(root, "Models/Assets/empty.txt"))).length,
     0,
   );
+});
+
+// Existing search texture from three.js SMAANode, used as a tiny PNG fixture.
+const png = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAEIAAAAhCAAAAABIXyLAAAAAOElEQVRIx2NgGAWjYBSMglEwEICREYRgFBZBqDCSLA2MGPUIVQETE9iNUAqLR5gIeoQKRgwXjwAAGn4AtaFeYLEAAAAASUVORK5CYII=",
+  "base64",
+);
+
+test("package artwork wins over asset previews, stays available offline and follows selective extraction", async (t) => {
+  const { original, request, extract, library, catalog, root, tmp } =
+    await fixture(t);
+  await writeFile(
+    original,
+    archive(
+      member(prefab, "asset", "oak"),
+      member(prefab, "pathname", assetPath),
+      member(prefab, "preview.png", png),
+      member(script, "asset", "script contents"),
+      member(script, "pathname", "Assets/Forest/Tree.cs"),
+      new WriteEntry({ path: "./.icon.png" }, png),
+    ),
+  );
+  const { version, items } = await (await request()).json();
+  assert.equal(items.length, 2);
+  const {
+    assets: [entry],
+  } = await catalog.gallery(library, new URLSearchParams());
+  assert.equal(entry.unity?.count, 2);
+  const src = assetArt(entry)!;
+  assert.match(src, /^\/api\/unity\?/);
+  const cover = await request(src);
+  assert.equal(cover.headers.get("content-type"), "image/webp");
+  const bytes = Buffer.from(await cover.arrayBuffer());
+  assert.equal(bytes.toString("ascii", 8, 12), "WEBP");
+  assert.equal(
+    assetArt({ ...entry, cover: "Forest.preview.png" }),
+    "/api/thumbnail?path=Forest.preview.png",
+  );
+  assert.equal(
+    assetArt({ ...entry, previews: ["custom"] }),
+    "/api/previews?image=custom&thumb",
+  );
+  const { pack, count } = await (
+    await extract({ version, name: "Tools", guids: [script] })
+  ).json();
+  assert.equal(count, 1);
+  assert.deepEqual(await readdir(join(root, "Tools")), ["Assets"]);
+  const gallery = await catalog.gallery(library, new URLSearchParams({ pack }));
+  assert.deepEqual(gallery.assets[0].previews, []);
+  const packSrc = packArt(gallery.packs[0])!;
+  assert.deepEqual(
+    Buffer.from(await (await request(packSrc)).arrayBuffer()),
+    bytes,
+  );
+  await rename(root, join(tmp, "disconnected"));
+  await library.drive!.check();
+  assert.deepEqual(
+    Buffer.from(await (await request(src)).arrayBuffer()),
+    bytes,
+  );
+  assert.deepEqual(
+    Buffer.from(await (await request(packSrc)).arrayBuffer()),
+    bytes,
+  );
+});
+
+test("a named project cover works even when its image precedes the pathname and has no Unity preview", async (t) => {
+  const { request, original, catalog, library, extract, root } =
+    await fixture(t);
+  await writeFile(
+    original,
+    archive(
+      member(prefab, "asset", "oak"),
+      member(prefab, "pathname", assetPath),
+      member(script, "asset", png),
+      member(script, "pathname", "Assets/Forest/Package-Cover.PNG"),
+      new WriteEntry({ path: "thumbnail.png" }, "not an image"),
+    ),
+  );
+  const { version } = await (await request()).json();
+  assert.ok(catalog.unity.summary(library.id, file)?.cover);
+  const { pack } = await (
+    await extract({ version, name: "Trees", guids: [prefab] })
+  ).json();
+  assert.equal(catalog.previews.ids(library.id, { pack }).length, 1);
+  assert.deepEqual(await readdir(join(root, "Trees/Assets/Forest")), [
+    "Oak.prefab",
+  ]);
+});
+
+test("broken or unrelated package art falls back to the selected asset preview", async (t) => {
+  const { request, original, catalog, library, extract } = await fixture(t);
+  await writeFile(
+    original,
+    archive(
+      member(prefab, "asset", "oak"),
+      member(prefab, "pathname", assetPath),
+      member(prefab, "preview.png", png),
+      new WriteEntry({ path: "cover.png" }, png.subarray(0, 24)),
+      new WriteEntry({ path: "other/cover.png" }, png),
+    ),
+  );
+  const { version } = await (await request()).json();
+  assert.equal(catalog.unity.summary(library.id, file)?.cover, prefab);
+  const { pack } = await (await extract({ version, name: "Trees" })).json();
+  const [id] = catalog.previews.ids(library.id, { pack });
+  assert.deepEqual(
+    Buffer.from(catalog.previews.read(library.id, id, true)!),
+    png,
+  );
+});
+
+test("a shared Unity folder preview is scoped to packages that use that folder", async (t) => {
+  const { original, request, catalog, library } = await fixture(t);
+  for (const common of [true, false]) {
+    await writeFile(
+      original,
+      archive(
+        member(folder, "pathname", "Assets/Forest"),
+        member(folder, "preview.png", png),
+        member(prefab, "asset", "oak"),
+        member(prefab, "pathname", assetPath),
+        member(script, "asset", "code"),
+        member(
+          script,
+          "pathname",
+          common ? "Assets/Forest/Tree.cs" : "Assets/Other/Tree.cs",
+        ),
+      ),
+    );
+    assert.equal((await request()).status, 200);
+    assert.equal(!!catalog.unity.summary(library.id, file)?.cover, common);
+  }
 });

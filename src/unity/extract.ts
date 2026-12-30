@@ -5,6 +5,7 @@ import { pipeline } from "node:stream/promises";
 import type { Catalog } from "../catalog";
 import { occupied, validLibraryName, type Library } from "../library";
 import { readPackage, UnityError, type UnityItem } from "./package";
+import { packageCover } from "./cover";
 import { signature } from "./store";
 
 function select(items: UnityItem[], guids: unknown) {
@@ -157,7 +158,13 @@ export async function extractPack(
       );
       if (png) previews.set(name + "/" + item.path, png);
     }
-    catalog.previews.addEmbedded(library.id, pack, previews);
+    const cover = catalog.unity.image(
+      library.id,
+      path,
+      options.version,
+      packageCover,
+    );
+    catalog.previews.addEmbedded(library.id, pack, previews, cover);
   } catch (error) {
     console.warn("Could not save embedded Unity previews", error);
   }

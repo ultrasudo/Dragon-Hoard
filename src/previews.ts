@@ -133,8 +133,13 @@ export class PreviewStore {
   }
   // Embedded PNGs are already thumbnails. Keep a single copy per owner
   // so removing the source package cannot break an extracted asset's art.
-  addEmbedded(library: string, pack: string, images: Map<string, Uint8Array>) {
-    if (!images.size) return;
+  addEmbedded(
+    library: string,
+    pack: string,
+    images: Map<string, Uint8Array>,
+    artwork?: Uint8Array,
+  ) {
+    if (!images.size && !artwork) return;
     transaction(this.db, () => {
       this.checkTarget(library, { pack }, 1);
       let cover: Uint8Array | undefined;
@@ -143,7 +148,9 @@ export class PreviewStore {
         if (!this.ids(library, { path }).length)
           this.insert(library, { path }, { png });
       }
-      if (cover) this.insert(library, { pack }, { png: cover });
+      if (artwork)
+        this.insert(library, { pack }, { thumb: artwork, image: artwork });
+      else if (cover) this.insert(library, { pack }, { png: cover });
     });
   }
 

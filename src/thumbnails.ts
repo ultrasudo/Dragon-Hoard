@@ -10,7 +10,12 @@ const cache = new Map<string, Uint8Array>();
 
 function render(source: string | Uint8Array) {
   const thread = (worker ??= new Worker(
-    new URL("./thumbnail-worker.mjs", import.meta.url),
+    new URL(
+      import.meta.url.endsWith(".ts")
+        ? "./thumbnail-worker.ts"
+        : "./thumbnail-worker.mjs",
+      import.meta.url,
+    ),
   ));
   return new Promise<PreviewBytes>((resolve, reject) => {
     function failed() {

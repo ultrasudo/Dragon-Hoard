@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { lstat } from "node:fs/promises";
 import type { DatabaseSync } from "node:sqlite";
 import type { Library } from "../library";
+import { packageCover } from "./cover";
 import { transaction } from "../transaction";
 import {
   readPackage,
@@ -20,7 +21,10 @@ export interface UnitySummary {
 export async function signature(file: string) {
   const stat = await lstat(file, { bigint: true });
   if (!stat.isFile()) throw new UnityError("Package unavailable.", 404);
-  return [stat.dev, stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs].join("/");
+  // Re-inspect older cached manifests once the package is available again.
+  return ["v2", stat.dev, stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs].join(
+    "/",
+  );
 }
 
 // The gallery reads summaries only. Keep manifests and embedded artwork
@@ -101,13 +105,18 @@ export class UnityStore {
         "Connect the drive or keep this package offline to inspect it.",
         404,
       );
-    const { items, previews } = await readPackage(file, signal);
+    const {
+      items,
+      previews,
+      cover: thumbnail,
+    } = await readPackage(file, signal);
     if ((await signature(file)) !== stamp)
       throw new UnityError("Package changed while reading. Reopen it.", 409);
     signal.throwIfAborted();
     const version = randomUUID();
-    const cover =
-      items.find((item) => item.preview && !item.folder)?.guid ?? null;
+    const cover = thumbnail
+      ? packageCover
+      : (items.find((item) => item.preview && !item.folder)?.guid ?? null);
     const count = items.filter((item) => !item.folder).length;
     transaction(this.db, () => {
       this.db
@@ -127,6 +136,7 @@ export class UnityStore {
       const insert = this.db.prepare(
         "INSERT INTO unity_previews(version,guid,image) VALUES(?,?,?)",
       );
+      if (thumbnail) insert.run(version, packageCover, thumbnail);
       for (const [guid, image] of previews) insert.run(version, guid, image);
     });
     return { version, items };

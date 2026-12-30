@@ -8,7 +8,14 @@ import {
 } from "@imagemagick/magick-wasm";
 
 await initializeImageMagick(
-  readFileSync(new URL("./magick.wasm", import.meta.url)),
+  readFileSync(
+    new URL(
+      import.meta.url.endsWith(".ts")
+        ? import.meta.resolve("@imagemagick/magick-wasm/magick.wasm")
+        : "./magick.wasm",
+      import.meta.url,
+    ),
+  ),
 );
 
 parentPort!.on("message", (source: string | Uint8Array) => {

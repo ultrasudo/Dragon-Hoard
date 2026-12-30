@@ -2,6 +2,7 @@ import { createReadStream } from "node:fs";
 import { pipeline } from "node:stream/promises";
 import { createGunzip } from "node:zlib";
 import { entries, type ReadEntry } from "tar/core";
+import { PackageCover } from "./cover";
 import { validLibraryName } from "../library";
 
 export class UnityError extends Error {
@@ -73,18 +74,14 @@ async function* bounded(source: AsyncIterable<Buffer>) {
   }
 }
 
-// Unity writes each asset, its original pathname and optional sidecars under
-// a GUID. Their order varies. Only paths and small previews need buffering.
-export async function readPackage(
+const memberPath =
+  /^(?:\.\/)?([0-9a-fA-F]{32})\/(pathname|asset|asset\.meta|preview\.png)$/;
+
+async function walkArchive(
   file: string,
   signal: AbortSignal,
-  visit?: Visit,
+  consume: (entry: ReadEntry) => Promise<void>,
 ) {
-  const items = new Map<string, UnityItem>();
-  const seen = new Set<string>();
-  const previews = new Map<string, Buffer>();
-  let budget = 16 * 1024 ** 2;
-  let paths = 0;
   let members = 0;
   await pipeline(
     createReadStream(file),
@@ -108,58 +105,76 @@ export async function readPackage(
           throw new UnityError(
             "Links and special files are not supported in Unity packages.",
           );
-        const match =
-          /^(?:\.\/)?([0-9a-fA-F]{32})\/(pathname|asset|asset\.meta|preview\.png)$/.exec(
-            entry.path,
-          );
-        if (!match) continue;
-        const guid = match[1].toLowerCase();
-        const part = match[2];
-        const key = guid + "/" + part;
-        if (seen.has(key)) throw new UnityError("Duplicate package entry.");
-        seen.add(key);
-        let item = items.get(guid);
-        if (!item) {
-          if (items.size >= maxItems)
-            throw new UnityError("Package exceeds 50,000 items.", 413);
-          item = {
-            guid,
-            path: "",
-            size: 0,
-            folder: true,
-            meta: false,
-            preview: false,
-          };
-          items.set(guid, item);
-        }
-        if (part === "pathname") {
-          paths += entry.size;
-          if (entry.size > 4096 || paths > 16 * 1024 ** 2)
-            throw new UnityError("Package path limit exceeded.", 413);
-          item.path = unityPath(await entry.bytes());
-        } else if (part === "asset" || part === "asset.meta") {
-          if (part === "asset") {
-            item.size = entry.size;
-            item.folder = false;
-          } else item.meta = true;
-          await visit?.(guid, part, entry);
-        } else if (
-          !visit &&
-          entry.size <= Math.min(budget, 1024 ** 2) &&
-          previews.size < 512
-        ) {
-          const image = Buffer.from((await entry.bytes()).buffer);
-          if (previewImage(image)) {
-            budget -= image.length;
-            previews.set(guid, image);
-            item.preview = true;
-          }
-        }
+        await consume(entry);
       }
       while (!(await input.next()).done) signal.throwIfAborted();
     },
     { signal },
   );
+}
+
+// Unity writes each asset, its original pathname and optional sidecars under
+// a GUID. Their order varies. Read artwork only during inspection.
+export async function readPackage(
+  file: string,
+  signal: AbortSignal,
+  visit?: Visit,
+) {
+  const cover = visit ? undefined : new PackageCover(file, signal);
+  const items = new Map<string, UnityItem>();
+  const seen = new Set<string>();
+  const previews = new Map<string, Buffer>();
+  let budget = 16 * 1024 ** 2;
+  let paths = 0;
+  await walkArchive(file, signal, async (entry) => {
+    const match = memberPath.exec(entry.path);
+    if (!match) {
+      await cover?.root(entry);
+      return;
+    }
+    const guid = match[1].toLowerCase();
+    const part = match[2];
+    const key = guid + "/" + part;
+    if (seen.has(key)) throw new UnityError("Duplicate package entry.");
+    seen.add(key);
+    let item = items.get(guid);
+    if (!item) {
+      if (items.size >= maxItems)
+        throw new UnityError("Package exceeds 50,000 items.", 413);
+      item = {
+        guid,
+        path: "",
+        size: 0,
+        folder: true,
+        meta: false,
+        preview: false,
+      };
+      items.set(guid, item);
+    }
+    if (part === "pathname") {
+      paths += entry.size;
+      if (entry.size > 4096 || paths > 16 * 1024 ** 2)
+        throw new UnityError("Package path limit exceeded.", 413);
+      item.path = unityPath(await entry.bytes());
+    } else if (part === "asset" || part === "asset.meta") {
+      if (part === "asset") {
+        item.size = entry.size;
+        item.folder = false;
+      } else item.meta = true;
+      await visit?.(guid, part, entry);
+    } else if (
+      !visit &&
+      entry.size <= Math.min(budget, 1024 ** 2) &&
+      previews.size < 512
+    ) {
+      const image = Buffer.from((await entry.bytes()).buffer);
+      if (previewImage(image)) {
+        budget -= image.length;
+        previews.set(guid, image);
+        item.preview = true;
+      }
+    }
+  });
 
   const names = new Set<string>();
   const list = [...items.values()];
@@ -173,5 +188,18 @@ export async function readPackage(
   if (!list.some((item) => !item.folder))
     throw new UnityError("No Unity asset files found.");
   list.sort((a, b) => a.path.localeCompare(b.path));
-  return { items: list, previews };
+  if (cover) {
+    // Unity can write asset bytes before the pathname that identifies them
+    // as artwork. Only revisit the archive for named covers lacking a preview.
+    const missing = await cover.project(list, previews);
+    if (missing.size) {
+      await walkArchive(file, signal, async (entry) => {
+        const match = memberPath.exec(entry.path);
+        if (match?.[2] !== "asset") return;
+        const priority = missing.get(match[1].toLowerCase());
+        if (priority !== undefined) await cover.consider(priority, entry);
+      });
+    }
+  }
+  return { items: list, previews, cover: cover?.thumbnail };
 }

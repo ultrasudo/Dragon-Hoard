@@ -5,6 +5,7 @@ import { extension } from "../formats";
 import { json } from "node:stream/consumers";
 import { PackError } from "../packs";
 import { extractPack } from "./extract";
+import { packageCover } from "./cover";
 import { UnityError } from "./package";
 
 export async function serveUnity(
@@ -42,16 +43,17 @@ export async function serveUnity(
       return;
     }
     if (params.has("preview")) {
+      const key = params.get("preview")!;
       const image = catalog.unity.image(
         library.id,
         path,
         params.get("version") ?? "",
-        params.get("preview")!,
+        key,
       );
       if (!image) throw new UnityError("Preview unavailable.", 404);
       res
         .writeHead(200, {
-          "Content-Type": "image/png",
+          "Content-Type": key === packageCover ? "image/webp" : "image/png",
           "Content-Length": image.length,
         })
         .end(image);

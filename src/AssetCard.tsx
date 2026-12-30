@@ -1,3 +1,5 @@
+import { assetArt } from "./artwork";
+import type { Pack } from "./packs";
 import { useState } from "react";
 import {
   Box,
@@ -19,7 +21,7 @@ export const icons = {
   Audio: FileAudio,
   Video: FileVideo,
   Documents: FileText,
-  Packs: Archive,
+  Archives: Archive,
   Tools: Code,
   Other: File,
 };
@@ -27,16 +29,17 @@ export const icons = {
 export function AssetCard({
   asset,
   selected,
+  pack,
   open,
 }: {
   asset: Asset;
   selected: boolean;
+  pack?: Pack;
   open: () => void;
 }) {
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<string>();
   const Icon = icons[asset.kind];
-  const canPreview =
-    !failed && (asset.cover || mediaType(asset.name).startsWith("image/"));
+  const src = assetArt(asset, pack);
   return (
     <article className={selected ? "selected" : ""}>
       <button
@@ -46,15 +49,12 @@ export function AssetCard({
         aria-pressed={selected}
       >
         <div className="art">
-          {canPreview ? (
+          {src && failed !== src ? (
             <img
               loading="lazy"
               alt=""
-              src={
-                "/api/thumbnail?" +
-                new URLSearchParams({ path: asset.cover ?? asset.path })
-              }
-              onError={() => setFailed(true)}
+              src={src}
+              onError={() => setFailed(src)}
             />
           ) : (
             <Icon />
@@ -65,7 +65,7 @@ export function AssetCard({
         <span>
           {asset.tags.length
             ? asset.tags.map((t) => "#" + t).join("  ")
-            : asset.kind}
+            : (pack?.name ?? asset.kind)}
         </span>
       </button>
       {mediaType(asset.name).startsWith("audio/") && (

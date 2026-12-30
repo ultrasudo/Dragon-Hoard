@@ -59,7 +59,7 @@ export function assetKind(name: string) {
     return "Images";
   if (["mid", "midi", "aiff", "aif"].includes(ext)) return "Audio";
   if (["zip", "7z", "rar", "tar", "gz", "unitypackage"].includes(ext))
-    return "Packs";
+    return "Archives";
   if (["gd", "cs", "py", "shader", "glsl", "js", "ts"].includes(ext))
     return "Tools";
   switch (mediaType(name).split("/")[0]) {

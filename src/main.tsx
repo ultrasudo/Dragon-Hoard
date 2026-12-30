@@ -1,3 +1,7 @@
+import { Package, ImagePlus, Pencil } from "lucide-react";
+import { PackDialog } from "./PackDialog";
+import { PreviewDialog, type PreviewSelection } from "./PreviewDialog";
+import { packArt } from "./artwork";
 import { useState, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -16,8 +20,9 @@ import type { Gallery, Asset } from "./catalog";
 import { Inspector } from "./Inspector";
 import { AssetCard, icons } from "./AssetCard";
 import "./style.css";
+import "./packs.css";
 
-const initial = { q: "", kind: "", tag: "", offset: 0 };
+const initial = { pack: "", q: "", kind: "", tag: "", offset: 0 };
 function App() {
   const [filters, setFilters] = useState(initial);
   const [data, setData] = useState<Gallery | null>();
@@ -25,7 +30,14 @@ function App() {
   const [busy, setBusy] = useState(true);
   const [selected, select] = useState<Asset>();
   const [revision, reload] = useState(0);
-  const { q, kind, tag, offset } = filters;
+  const { q, kind, tag, offset, pack } = filters;
+  const [editing, setEditing] = useState<"new" | "edit">();
+  const [preview, setPreview] = useState<PreviewSelection>();
+  const packs = new Map(data?.packs.map((item) => [item.id, item]));
+  const current = packs.get(pack);
+  function openPack(id = "") {
+    filter({ ...initial, pack: id });
+  }
   const [refresh, setRefresh] = useState(false);
   function filter(change: Partial<typeof initial>) {
     setFilters({ ...filters, offset: 0, ...change });
@@ -37,6 +49,7 @@ function App() {
     const params = new URLSearchParams({
       kind,
       q,
+      pack,
       tag,
       offset: String(offset),
     });
@@ -53,7 +66,9 @@ function App() {
           if (controller.signal.aborted) return;
           setData(next);
           setError("");
-          if (next && offset && !next.assets.length)
+          if (next && pack && !next.packs.some((p) => p.id === pack))
+            setFilters(initial);
+          else if (next && offset && !next.assets.length)
             setFilters({ ...filters, offset: 0 });
         } catch {
           if (!controller.signal.aborted)
@@ -135,12 +150,12 @@ function App() {
           {window.desktop && add}
           <h4>Library</h4>
           <button
-            className={!kind && !tag ? "active" : ""}
+            className={!kind && !tag && !pack ? "active" : ""}
             onClick={() => filter(initial)}
           >
             <LayoutGrid />
             <span>All assets</span>
-            {data?.total}
+            {current ? null : data?.total}
           </button>
           {data?.kinds.map(([type, count]) => {
             const Icon = icons[type];
@@ -156,6 +171,38 @@ function App() {
               </button>
             );
           })}
+          {data && (
+            <>
+              <div className="group-heading">
+                <h4>Packs</h4>
+                <button
+                  aria-label="New pack"
+                  title="New pack"
+                  onClick={() => setEditing("new")}
+                >
+                  <Plus />
+                </button>
+              </div>
+              {data.packs.map((item) => (
+                <button
+                  key={item.id}
+                  className={pack === item.id ? "pack-row active" : "pack-row"}
+                  onClick={() => openPack(pack === item.id ? "" : item.id)}
+                >
+                  {packArt(item) ? (
+                    <img alt="" src={packArt(item)} loading="lazy" />
+                  ) : (
+                    <Package />
+                  )}
+                  <span>{item.name}</span>
+                  {item.count}
+                </button>
+              ))}
+              {!data.packs.length && (
+                <p>Group assets into packs and share cover art.</p>
+              )}
+            </>
+          )}
           <h4>Tags</h4>
           {!data?.tags.length && <p>Tag an asset to find it here.</p>}
           {data?.tags.map(([name, count]) => (
@@ -183,6 +230,12 @@ function App() {
               onChange={(e) => filter({ q: e.target.value })}
             />
           </label>
+          {data && (
+            <button className="new-pack" onClick={() => setEditing("new")}>
+              <Plus />
+              Add pack
+            </button>
+          )}
           <button
             title="Refresh library"
             disabled={busy}
@@ -207,11 +260,63 @@ function App() {
           <p>Reading library…</p>
         ) : (
           <>
+            {current && (
+              <section className="pack-heading">
+                <button
+                  className="pack-art"
+                  onClick={() =>
+                    setPreview({
+                      target: { pack: current.id },
+                      name: current.name,
+                      previews: current.previews,
+                    })
+                  }
+                  aria-label="View pack artwork"
+                >
+                  {packArt(current) ? (
+                    <img src={packArt(current)} alt="Pack cover" />
+                  ) : (
+                    <Package />
+                  )}
+                </button>
+                <div className="pack-summary">
+                  <small>
+                    PACK · {current.count}{" "}
+                    {current.count === 1 ? "ASSET" : "ASSETS"}
+                  </small>
+                  <h2>{current.name}</h2>
+                  <div className="pack-tools">
+                    <button
+                      onClick={() =>
+                        setPreview({
+                          target: { pack: current.id },
+                          name: current.name,
+                          previews: current.previews,
+                        })
+                      }
+                    >
+                      <ImagePlus />
+                      {current.previews.length
+                        ? "Preview images (" + current.previews.length + ")"
+                        : "Add preview images"}
+                    </button>
+                    <button onClick={() => setEditing("edit")}>
+                      <Pencil />
+                      Edit pack
+                    </button>
+                  </div>
+                </div>
+                <button aria-label="Close pack" onClick={() => openPack()}>
+                  <X />
+                </button>
+              </section>
+            )}
             <div className="title">
               <div>
-                <small>{data.root}</small>
+                {!current && <small>{data.root}</small>}
                 <h2>
-                  {kind || "All assets"} <em>{data.matched}</em>
+                  {kind || (current ? "Pack assets" : "All assets")}{" "}
+                  <em>{data.matched}</em>
                 </h2>
               </div>
               {tag && (
@@ -258,6 +363,7 @@ function App() {
                   <AssetCard
                     key={asset.path}
                     asset={asset}
+                    pack={packs.get(asset.packId ?? "")}
                     selected={selected?.path === asset.path}
                     open={() => select(asset)}
                   />
@@ -271,8 +377,46 @@ function App() {
         <Inspector
           key={selected.path}
           entry={selected}
+          pack={packs.get(selected.packId ?? "")}
+          openPack={() => openPack(selected.packId)}
+          previews={() =>
+            setPreview({
+              target: { path: selected.path },
+              name: selected.name,
+              previews: selected.previews,
+            })
+          }
           edit={edit}
           close={() => select(undefined)}
+        />
+      )}
+      {data && editing && (
+        <PackDialog
+          library={data}
+          pack={editing === "edit" ? current : undefined}
+          close={() => setEditing(undefined)}
+          saved={(id) => {
+            setEditing(undefined);
+            openPack(id);
+            reload((v) => v + 1);
+          }}
+        />
+      )}
+      {data && preview && (
+        <PreviewDialog
+          {...preview}
+          library={data.id}
+          close={() => setPreview(undefined)}
+          update={(ids) => {
+            const target = preview.target;
+            if ("path" in target)
+              select((asset) =>
+                asset?.path === target.path
+                  ? { ...asset, previews: ids }
+                  : asset,
+              );
+            reload((v) => v + 1);
+          }}
         />
       )}
     </>

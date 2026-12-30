@@ -1,23 +1,40 @@
+import { assetArt, previewUrl } from "./artwork";
+import type { Pack } from "./packs";
 import { lazy, Suspense, useEffect, useState } from "react";
-import { Download, X, File } from "lucide-react";
+import { Download, X, File, ImagePlus, Package } from "lucide-react";
 import { bytes, fileUrl } from "./api";
 import { extension, mediaType } from "./formats";
 import type { Asset as Entry } from "./catalog";
 import { Tags, type EditTag } from "./Tags";
 
 const Model = lazy(() => import("./Model"));
-function Preview({ entry, size }: { entry: Entry; size: number }) {
+function Preview({
+  entry,
+  size,
+  pack,
+}: {
+  entry: Entry;
+  size: number;
+  pack?: Pack;
+}) {
   const url = fileUrl(entry.path);
   const family = mediaType(entry.name).split("/")[0];
   const [failed, setFailed] = useState(false);
   const onError = () => setFailed(true);
-  if (
-    entry.cover &&
-    (failed || (family === "application" && extension(entry.name) !== "glb"))
-  )
-    return <img alt={entry.name + " cover"} src={fileUrl(entry.cover)} />;
-  if (failed) return <p>Preview unavailable</p>;
-  if (family === "audio") return <audio controls src={url} onError={onError} />;
+  const artwork = assetArt(entry, pack);
+  const cover = artwork ? (
+    <img className="cover-art" alt={entry.name + " cover"} src={artwork} />
+  ) : null;
+  if (failed) return cover ?? <p>Preview unavailable</p>;
+  if (family === "audio")
+    return (
+      <>
+        {cover}
+        <audio controls src={url} onError={onError} />
+      </>
+    );
+  if (cover && family === "application" && extension(entry.name) !== "glb")
+    return cover;
   if (family === "video") return <video controls src={url} onError={onError} />;
   if (size > 64 * 1024 * 1024) return <p>Too large for inline preview</p>;
   if (family === "image")
@@ -41,10 +58,16 @@ export function Inspector({
   entry,
   close,
   edit,
+  pack,
+  previews,
+  openPack,
 }: {
   entry: Entry;
   close: () => void;
   edit: EditTag;
+  pack?: Pack;
+  previews: () => void;
+  openPack: () => void;
 }) {
   const [size, setSize] = useState<number>();
   useEffect(() => {
@@ -70,11 +93,30 @@ export function Inspector({
         ) : size < 0 ? (
           "File unavailable"
         ) : (
-          <Preview entry={entry} size={size} />
+          <Preview entry={entry} size={size} pack={pack} />
         )}
       </div>
       <h3>{entry.name}</h3>
       <p>{entry.path}</p>
+      {pack && (
+        <button className="pack-link" onClick={openPack}>
+          <Package />
+          <span>{pack.name}</span>
+        </button>
+      )}
+      <button className="preview-link" onClick={previews}>
+        {entry.previews.length ? (
+          <>
+            <img alt="" src={previewUrl(entry.previews[0], true)} />
+            Preview images ({entry.previews.length})
+          </>
+        ) : (
+          <>
+            <ImagePlus />
+            Add preview images
+          </>
+        )}
+      </button>
       <Tags tags={entry.tags} edit={edit} />
       <dl>
         <dt>Format</dt>

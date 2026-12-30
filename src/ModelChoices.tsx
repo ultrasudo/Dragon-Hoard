@@ -1,0 +1,157 @@
+import { Download } from "lucide-react";
+import { useState } from "react";
+import { fileUrl } from "./api";
+import type { Asset } from "./catalog";
+import {
+  materialsFor,
+  modelQualities,
+  variantFor,
+  type ModelFiles,
+} from "./modelFiles";
+
+export function ModelChoices({
+  entry,
+  path,
+  choose,
+}: {
+  entry: Asset;
+  path: string;
+  choose: (path: string) => void;
+}) {
+  const model = entry.files?.model;
+  const choices = [entry.path, ...(entry.files?.formats ?? [])].map((file) => {
+    const name = file.split("/").pop()!;
+    const variant = variantFor(model, name);
+    return { ...variant, path: file };
+  });
+  const current = choices.find((c) => c.path === path)!;
+  const formats = [...new Set(choices.map((c) => c.format))];
+  const levels = choices
+    .filter((c) => c.format === current.format)
+    .sort(
+      (a, b) =>
+        modelQualities.indexOf(a.quality) - modelQualities.indexOf(b.quality),
+    );
+  function best(format: string) {
+    if (format === current.format) return current;
+    const matches = choices.filter((c) => c.format === format);
+    return matches.find((c) => c.quality === current.quality) ?? matches[0];
+  }
+  return (
+    <>
+      {formats.length > 1 && (
+        <label className="field asset-formats">
+          File format
+          <select
+            aria-label="File format"
+            value={path}
+            onChange={(e) => choose(e.target.value)}
+          >
+            {formats.map((format) => (
+              <option key={format} value={best(format).path}>
+                {format || "Other"}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {levels.length > 1 ? (
+        <label className="field asset-formats">
+          Model quality
+          <select
+            aria-label="Model quality"
+            value={path}
+            onChange={(e) => choose(e.target.value)}
+          >
+            {levels.map((choice) => (
+              <option key={choice.path} value={choice.path}>
+                {choice.quality} · {choice.name}
+                {choice.path === entry.path ? " (main)" : ""}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : (
+        current.quality !== "Default" && (
+          <p>
+            {current.format} · {current.quality}
+          </p>
+        )
+      )}
+    </>
+  );
+}
+
+export function ModelMaterials({
+  model,
+  asset,
+  library,
+  path,
+  available,
+}: {
+  model: ModelFiles;
+  asset: string;
+  library: string;
+  path: string;
+  available: boolean;
+}) {
+  const { quality } = variantFor(model, path.split("/").pop()!);
+  const sets = new Set(model.materials.map((m) => m.quality));
+  if (sets.size > 1) sets.delete("Shared");
+  const levels = [...sets];
+  const [selected, select] = useState("");
+  if (!levels.length) return null;
+  const level =
+    levels.find((q) => q === selected) ??
+    levels.find((q) => q === quality) ??
+    levels[0];
+  const files = materialsFor(asset, model, level);
+  const url =
+    "/api/model?" +
+    new URLSearchParams({ library, asset, variant: path, quality: level });
+  return (
+    <section className="model-materials">
+      <label className="field asset-formats">
+        Material quality
+        <select
+          aria-label="Material quality"
+          value={level}
+          onChange={(e) => select(e.target.value)}
+        >
+          {levels.map((q) => (
+            <option key={q}>{q}</option>
+          ))}
+        </select>
+      </label>
+      <details>
+        <summary>
+          {files.length} material {files.length === 1 ? "file" : "files"}
+        </summary>
+        {files.map((file) =>
+          available ? (
+            <a
+              key={file.path}
+              className="asset-license"
+              download
+              href={fileUrl(file.path) + "&download"}
+            >
+              <Download />
+              {file.name}
+              {file.quality !== level && " (shared)"}
+            </a>
+          ) : (
+            <p key={file.path}>
+              {file.name}
+              {file.quality !== level && " (shared)"}
+            </p>
+          ),
+        )}
+      </details>
+      {available && (
+        <a className="asset-license" href={url} download>
+          <Download /> Model + materials (ZIP)
+        </a>
+      )}
+    </section>
+  );
+}

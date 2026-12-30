@@ -20,6 +20,8 @@ import { CreditFields } from "./CreditFields";
 import { Dialog } from "./Dialog";
 import { mediaType } from "./formats";
 import { LicensePicker } from "./LicensePicker";
+import { Picker } from "./ImportPicker";
+import { MaterialFields, VariantFields, useModelImport } from "./ImportModel";
 import { ImportPreviews } from "./ImportPreviews";
 import {
   imageLimit,
@@ -93,7 +95,10 @@ function ImportDialog({
   const [error, setError] = useState("");
   const pending = useRef<AbortController | null>(null);
   const destination = name.trim();
+  const model = useModelImport(file, formats, destination);
   const grouped = !!(
+    model.changed ||
+    model.materials.length ||
     licenseFile ||
     formats.length ||
     previews.length ||
@@ -103,6 +108,7 @@ function ImportDialog({
     file,
     ...formats,
     ...previews,
+    ...model.materials.map((m) => m.file),
     ...(licenseFile instanceof File ? [licenseFile] : []),
   ];
 
@@ -154,8 +160,19 @@ function ImportDialog({
     setBusy(true);
     setError("");
     try {
+      if (model.materials.length && !model.upload)
+        throw new Error(
+          "Choose a 3D model format for the materials or remove them.",
+        );
       const bundle = grouped
-        ? importBody(credits, file, formats, previews, licenseFile)
+        ? importBody(
+            credits,
+            file,
+            formats,
+            previews,
+            licenseFile,
+            model.upload,
+          )
         : undefined;
       const headers: Record<string, string> = {
         "X-Hoard-Library": library.id,
@@ -197,9 +214,7 @@ function ImportDialog({
   return (
     <Dialog
       title="Import asset"
-      subtitle={
-        file.name + " · " + ("asset" in file ? file.asset : bytes(file.size))
-      }
+      subtitle={file.name + " · " + bytes(file.size)}
       busy={busy}
       close={close}
     >
@@ -214,8 +229,12 @@ function ImportDialog({
           </label>
           <div className="import-row">
             <div>
-              <b>Other formats</b>
-              <small>Keep alternate files on the same asset card.</small>
+              <b>{model.upload ? "3D model variants" : "Other formats"}</b>
+              <small>
+                {model.upload
+                  ? "Check the format and quality of each model."
+                  : "Keep alternate files on the same asset card."}
+              </small>
             </div>
             <Picker
               title="Add formats"
@@ -226,9 +245,15 @@ function ImportDialog({
               <Layers />
             </Picker>
           </div>
-          {formats.length > 0 && (
+          {model.variants.length > 0 && (
+            <VariantFields
+              model={model}
+              remove={(item) => setFormats(formats.filter((f) => f !== item))}
+            />
+          )}
+          {model.other.length > 0 && (
             <div className="import-files">
-              {formats.map((item) => (
+              {model.other.map((item) => (
                 <FileChip
                   key={item.name}
                   file={item}
@@ -238,6 +263,13 @@ function ImportDialog({
                 />
               ))}
             </div>
+          )}
+          {(model.upload || model.materials.length > 0) && (
+            <MaterialFields
+              files={model.materials}
+              change={model.setMaterials}
+              error={setError}
+            />
           )}
           <div className="import-credits">
             <CreditFields
@@ -353,44 +385,5 @@ function FileChip({
       <span>{file.name}</span>
       <X />
     </button>
-  );
-}
-
-function Picker({
-  children,
-  title,
-  inputLabel,
-  choose,
-  multiple,
-  accept,
-}: {
-  children: React.ReactNode;
-  title: string;
-  inputLabel: string;
-  choose: (files: File[]) => void;
-  multiple?: boolean;
-  accept?: string;
-}) {
-  const ref = useRef<HTMLInputElement>(null);
-  return (
-    <>
-      <input
-        type="file"
-        aria-label={inputLabel}
-        hidden
-        multiple={multiple}
-        accept={accept}
-        ref={ref}
-        onChange={(event) => {
-          const files = Array.from(event.target.files ?? []);
-          if (files.length) choose(files);
-          event.target.value = "";
-        }}
-      />
-      <button className="import-pick" onClick={() => ref.current?.click()}>
-        {children}
-        {title}
-      </button>
-    </>
   );
 }

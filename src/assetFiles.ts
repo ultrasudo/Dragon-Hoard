@@ -13,7 +13,7 @@ export interface AssetFiles {
 export function checkFiles(
   value: AssetFiles,
   valid: (name: string) => boolean,
-  primary?: string,
+  primary: string,
 ) {
   function names(list: string[]) {
     if (

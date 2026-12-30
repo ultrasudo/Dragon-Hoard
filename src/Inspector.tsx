@@ -1,5 +1,6 @@
 import { UnityPreview } from "./unity/UnityPreview";
 import { OfflineAsset, type RequestTransfer } from "./OfflineControls";
+import { ModelChoices, ModelMaterials } from "./ModelChoices";
 import { MetadataEditor } from "./MetadataEditor";
 import type { AssetDetails } from "./assetDetails";
 import { assetArt, coverId, previewUrl } from "./artwork";
@@ -144,22 +145,36 @@ export function Inspector({
       </div>
       <h3>{entry.name}</h3>
       <p>{path}</p>
-      {formats.length > 0 && (
-        <label className="field asset-formats">
-          File format
-          <select
-            aria-label="File format"
-            value={path}
-            onChange={(e) => choose(e.target.value)}
-          >
-            {[entry.path, ...formats].map((option) => (
-              <option key={option} value={option}>
-                {option.split("/").pop()}
-                {option === entry.path ? " (main)" : ""}
-              </option>
-            ))}
-          </select>
-        </label>
+      {entry.files?.model ? (
+        <>
+          <ModelChoices entry={entry} path={path} choose={choose} />
+          <ModelMaterials
+            key={path}
+            model={entry.files.model}
+            library={library}
+            asset={entry.path}
+            path={path}
+            available={!offline || !!entry.local}
+          />
+        </>
+      ) : (
+        formats.length > 0 && (
+          <label className="field asset-formats">
+            File format
+            <select
+              aria-label="File format"
+              value={path}
+              onChange={(e) => choose(e.target.value)}
+            >
+              {[entry.path, ...formats].map((option) => (
+                <option key={option} value={option}>
+                  {option.split("/").pop()}
+                  {option === entry.path ? " (main)" : ""}
+                </option>
+              ))}
+            </select>
+          </label>
+        )
       )}
       {licenseFile && (!offline || entry.local) && (
         <a

@@ -283,7 +283,20 @@ test("Fab model formats and materials of different qualities stay on one card an
       { ...suggestVariant(file.name), format: "FBX" },
       suggestVariant(other.name),
     ],
-    materials: [texture("Raw"), texture("Medium")],
+    materials: [
+      texture("Raw"),
+      texture("Medium"),
+      {
+        quality: "Shared",
+        path: "Onion.mtl",
+        file: new File(["shared settings"], "Onion.mtl"),
+      },
+      {
+        ...texture("Raw"),
+        quality: "Shared",
+        file: new File(["default pixels"], "Normal.exr"),
+      },
+    ],
   };
   const bundle = importBody(credits, file, [other], [], terms, model);
   const response = await send(bundle, file.name);
@@ -338,19 +351,30 @@ test("Fab model formats and materials of different qualities stay on one card an
       new AbortController().signal,
       () => {},
     );
-  assert.equal(await run("asset"), 5);
+  assert.equal(await run("asset"), 7);
   const away = join(tmp, "away");
   await rename(root, away);
   await library.drive!.check();
   const zip = await download("Medium");
   assert.equal(zip.headers.get("content-type"), "application/zip");
   const bytes = Buffer.from(await zip.arrayBuffer());
-  for (const text of ["medium mesh", "Medium pixels", "Textures/Normal.exr"])
+  for (const text of [
+    "Onion.mtl",
+    "shared settings",
+    "medium mesh",
+    "Medium pixels",
+    "Textures/Normal.exr",
+  ])
     assert.ok(bytes.includes(text));
-  for (const text of ["Raw pixels", "original archive", "Materials/Medium"])
+  for (const text of [
+    "default pixels",
+    "Raw pixels",
+    "original archive",
+    "Materials/Medium",
+  ])
     assert.ok(!bytes.includes(text));
   await rename(away, root);
-  assert.equal(await run("free"), 5);
+  assert.equal(await run("free"), 7);
 });
 
 test("reject unsafe material directories, conflicting files and unrelated variants", async (t) => {

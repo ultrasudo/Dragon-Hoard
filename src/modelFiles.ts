@@ -103,11 +103,31 @@ export function variantFor(model: ModelFiles | undefined, name: string) {
   return model?.variants.find((v) => v.name === name) ?? suggestVariant(name);
 }
 
+// Entries have library-relative paths. Export shared files beside the
+// chosen level, letting a more specific version replace a shared default.
+export function materialsFor(
+  asset: string,
+  model: ModelFiles,
+  level: string | null,
+) {
+  if (!model.materials.some((m) => m.quality === level)) return [];
+  const root = asset.slice(0, asset.lastIndexOf("/") + 1) + "Materials/";
+  const files = new Map<string, Material & { name: string }>();
+  for (const item of model.materials) {
+    if (item.quality !== level && item.quality !== "Shared") continue;
+    const name = item.path.slice(root.length + item.quality.length + 1);
+    const key = name.normalize().toLowerCase();
+    if (!files.has(key) || item.quality === level)
+      files.set(key, { ...item, name });
+  }
+  return [...files.values()];
+}
+
 export function checkModel(
   model: ModelFiles,
   formats: string[],
   valid: (name: string) => boolean,
-  primary?: string,
+  primary: string,
 ) {
   const invalid = new Error(
     "Check model variants, material names and quality levels.",
@@ -118,8 +138,7 @@ export function checkModel(
     Object.keys(model).some((k) => k !== "variants" && k !== "materials")
   )
     throw invalid;
-  const allowed = new Set(formats);
-  if (primary) allowed.add(primary);
+  const allowed = new Set([primary, ...formats]);
   const names = new Set<string>();
   for (const variant of model.variants) {
     const { name, format, quality } = variant;
@@ -127,7 +146,7 @@ export function checkModel(
       typeof name !== "string" ||
       !valid(name) ||
       names.has(name) ||
-      (primary && !allowed.has(name)) ||
+      !allowed.has(name) ||
       !modelQualities.includes(quality) ||
       Object.keys(variant).some(
         (k) => !["name", "format", "quality"].includes(k),
@@ -142,11 +161,11 @@ export function checkModel(
   }
   if (!model.variants.some(isModel)) throw invalid;
   const used = new Set<string>();
-  const folders = new Set<string>();
+  const allFiles = new Set<string>();
+  const allFolders = new Set<string>();
   const reserved = new Set(
-    [...names, ...formats].map((n) => n.normalize().toLowerCase()),
+    [...allowed].map((n) => n.normalize().toLowerCase()),
   );
-  if (primary) reserved.add(primary.normalize().toLowerCase());
   for (const item of model.materials) {
     const { quality, path } = item;
     if (
@@ -162,13 +181,16 @@ export function checkModel(
       reserved.has(parts[0].normalize().toLowerCase())
     )
       throw invalid;
-    let key: string = quality;
+    let key = "";
     for (const [index, part] of parts.entries()) {
       key += "/" + part.normalize().toLowerCase();
-      if (used.has(key)) throw invalid;
-      if (index < parts.length - 1) folders.add(key);
+      if (index < parts.length - 1) {
+        if (allFiles.has(key)) throw invalid;
+        allFolders.add(key);
+      }
     }
-    if (folders.has(key)) throw invalid;
-    used.add(key);
+    if (allFolders.has(key) || used.has(quality + key)) throw invalid;
+    allFiles.add(key);
+    used.add(quality + key);
   }
 }

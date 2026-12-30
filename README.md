@@ -62,7 +62,20 @@ Tree/
 
 Use **File format** in the inspector to switch the active preview and download. All formats share the main asset's credits, tags and gallery. **Make available offline** copies the files in the group, including the license document and original previews. The desktop catalog retains the metadata. To transfer the asset to another library, copy the complete original folder including the JSON file and refresh. This restores the initial preview selection. Later preview edits and cover changes stay in the catalog.
 
-A folder pack linked to the entire library automatically includes imported assets. Use **Refresh library** for existing files. Only files explicitly linked at import are grouped. Importing related formats does not collect external textures or resolve project dependencies.
+A folder pack linked to the entire library automatically includes imported assets. Use **Refresh library** for existing files. Only files explicitly linked at import are grouped. Include external materials explicitly when importing a model.
+
+### Import a 3D model with several qualities
+
+For a Fab download with four qualities each of FBX, GLB, glTF, USDZ and Unreal, use a single **Import asset** dialog.
+
+1. Choose a main file such as `onion_tlwmdcwiw_high.glb`. A self-contained GLB can be previewed in the inspector.
+2. Use **Add formats** to select the remaining model files. Check the suggested Raw, High, Medium and Low qualities. A filename ending in `_mid` maps to Medium. Use the batch dropdown to label unmarked FBX ZIPs together. You can correct individual ZIP labels as well.
+3. Under **Materials & textures**, choose **Add files** for maps, material files or archives such as `onion_tlwmdcwiw_exr_raw.zip`. Use **Add folder** for a texture directory with subfolders. **Auto quality** reads the file and folder names. You can also pick a quality or resolution before adding a batch, or change it on the group afterwards. Use **Shared** for files every quality needs.
+4. Add credits, a license and previews, then click **Import**. One card represents the whole model. The JSON beside the main file records the variants and relative material paths. Material sets live in `Materials/<quality>/` inside the asset folder and stay out of the gallery.
+
+In the inspector, changing **File format** keeps the same **Model quality** when available. **Material quality** follows a matching model level and can be changed independently. **Model + materials (ZIP)** contains the chosen model, that material set and shared files. A quality-specific file takes precedence over a shared file with the same relative path. The export restores the original folder structure beside the model. The ordinary download button saves just the chosen model. **Make available offline** keeps all variants and materials together.
+
+Source ZIPs stay intact. Dragon Hoard does not extract vendor archives, rewrite references or apply external materials to the 3D viewer. If the vendor supplies textures inside the model ZIP, keep them there. Attach separate downloads under **Materials & textures**.
 
 ## Find, preview and tag assets
 

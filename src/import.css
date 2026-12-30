@@ -205,3 +205,127 @@ dialog[open]:has(> .import-content) {
 .asset-license:hover {
   text-decoration: underline;
 }
+.model-variants,
+.materials,
+.model-materials {
+  font-size: 13px;
+  padding: 0 0 12px;
+}
+.model-variants select,
+.materials select {
+  background: #15171a;
+  color: inherit;
+  font: inherit;
+  border-radius: 7px;
+  border: 1px solid #41444b;
+  padding: 6px 4px;
+  min-width: 0;
+  cursor: pointer;
+}
+.archive-batch {
+  margin-bottom: 8px;
+  justify-content: space-between;
+}
+.variant-list,
+.material-list {
+  max-height: 210px;
+  overflow: auto;
+}
+.variant-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 88px 90px 28px;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 0;
+}
+.variant-row div {
+  min-width: 0;
+}
+.variant-row span {
+  display: block;
+}
+.variant-row > span {
+  color: var(--accent);
+  text-align: center;
+}
+.variant-row button,
+.material-group button {
+  padding: 5px;
+}
+.materials {
+  padding-top: 13px;
+  border-top: 1px solid var(--line);
+}
+.materials b {
+  font-weight: 550;
+}
+.material-actions,
+.material-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  align-items: center;
+}
+.material-actions {
+  margin-top: 10px;
+}
+.material-actions select {
+  margin-right: auto;
+  height: 36px;
+}
+.material-group,
+.model-materials {
+  margin-top: 9px;
+  border-radius: 8px;
+  padding: 9px 11px;
+  background: #14161a;
+}
+.material-row span {
+  color: #abb0ba;
+  margin-right: auto;
+}
+.material-list {
+  max-height: 120px;
+  margin-top: 6px;
+}
+.material-list button {
+  width: 100%;
+  justify-content: space-between;
+}
+.material-list svg {
+  width: 13px;
+  color: #abb0ba;
+}
+.model-materials {
+  margin: 0 0 10px;
+}
+.model-materials summary {
+  cursor: pointer;
+  color: #bbc1cc;
+}
+.model-materials details {
+  max-height: 200px;
+  overflow: auto;
+}
+.model-materials > a {
+  padding-bottom: 0;
+  margin-top: 5px;
+}
+@media (max-width: 530px) {
+  .variant-row {
+    grid-template-columns: minmax(0, 1fr) 78px 78px 26px;
+    gap: 3px;
+    font-size: 12px;
+  }
+  .variant-row div span {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .material-actions .import-pick {
+    padding: 8px;
+    gap: 4px;
+  }
+  .material-actions select {
+    flex: 1 1 100%;
+  }
+}

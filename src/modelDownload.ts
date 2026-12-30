@@ -5,6 +5,7 @@ import type { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { ZipFile } from "yazl";
 import type { Catalog } from "./catalog";
+import { materialsFor } from "./modelFiles";
 import type { Library } from "./library";
 
 // Export exactly one registered variant and material set. Restore the artist's
@@ -27,20 +28,10 @@ export async function downloadModel(
     (entry.path !== variant && !entry.files.formats.includes(variant))
   )
     throw new Error("Unknown model");
-  const materials = entry.files.model.materials.filter(
-    (m) => m.quality === quality,
-  );
+  const materials = materialsFor(entry.path, entry.files.model, quality);
   if (!materials.length) throw new Error("Unknown material set");
   const name = basename(variant);
-  const folder =
-    entry.path.slice(0, entry.path.lastIndexOf("/") + 1) +
-    "Materials/" +
-    quality +
-    "/";
-  const files = [
-    { path: variant, name },
-    ...materials.map(({ path }) => ({ path, name: path.slice(folder.length) })),
-  ];
+  const files = [{ path: variant, name }, ...materials];
   const sources = [];
   for (const file of files) {
     signal.throwIfAborted();

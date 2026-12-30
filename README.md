@@ -43,7 +43,7 @@ Open a pack or select an asset in the gallery. Click **Add preview images**, or 
 
 Choose **Set as cover** on a saved image to change the thumbnail. Removing a saved preview leaves the original file and its visibility setting intact.
 
-Each pack or file can have up to 12 PNG, JPEG or WebP previews. Each image can be up to 12 MiB and 40 megapixels. The catalog keeps a scaled WebP copy and a thumbnail. The source image stays untouched.
+Each pack or file can have up to 100 PNG, JPEG or WebP previews. Each image can be up to 12 MiB and 40 megapixels. The catalog keeps a scaled WebP copy and a thumbnail. The source image stays untouched.
 
 Audio cards and their players automatically use the first available image in this order.
 

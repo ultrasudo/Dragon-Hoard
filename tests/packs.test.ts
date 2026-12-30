@@ -406,3 +406,53 @@ test("hidden custom members keep their pack and are reusable on other files", as
   assert.equal(store.ids(library.id, { path: audio }).length, 1);
   assert.equal(store.ids(library.id, { pack }).length, 1);
 });
+
+test("packs and files each keep 100 ordered previews across catalog reloads", async (t) => {
+  const { library, db, catalog, change, gallery } = await fixture(t);
+  const pack = change({
+    action: "save",
+    name: "Forest",
+    folder: "Forest",
+    paths: [],
+  })!;
+  const { id } = library;
+  const store = catalog.previews;
+  const file = { path: "Forest/Wind.wav" };
+  const bytes = { thumb: Buffer.from("thumb"), image: Buffer.from("preview") };
+  const images = new Map(
+    Array.from(
+      { length: 100 },
+      (_, i) => ["art/" + i + ".png", bytes] as const,
+    ),
+  );
+  store.addFromLibrary(id, { pack }, images, false);
+  const packIds = store.ids(id, { pack });
+  assert.equal(packIds.length, 100);
+  const fileIds = Array.from({ length: 100 }, () => store.add(id, file, bytes));
+  assert.throws(() => store.add(id, { pack }, bytes), /Too many previews/);
+  assert.throws(
+    () => store.addFromLibrary(id, file, new Map([["extra.png", bytes]]), true),
+    /Too many previews/,
+  );
+  assert.equal(store.hiddenPaths(id).size, 0);
+  const result = await gallery({ pack });
+  assert.deepEqual(result.packs[0].previews, packIds);
+  assert.deepEqual(
+    result.assets.find((a) => a.path === file.path)?.previews,
+    fileIds,
+  );
+  store.change(id, { pack }, packIds[99], "cover");
+  const reopened = new Catalog(db);
+  try {
+    assert.deepEqual(reopened.previews.ids(id, { pack }), [
+      packIds[99],
+      ...packIds.slice(0, 99),
+    ]);
+    assert.deepEqual(reopened.previews.ids(id, file), fileIds);
+    reopened.previews.change(id, file, fileIds[99], "remove");
+    const replacement = reopened.previews.add(id, file, bytes);
+    assert.equal(reopened.previews.ids(id, file)[99], replacement);
+  } finally {
+    reopened.close();
+  }
+});

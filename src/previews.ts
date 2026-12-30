@@ -94,7 +94,7 @@ export class PreviewStore {
       );
       for (const [path, bytes] of images) {
         if (used.has(path)) throw new Error("Duplicate preview");
-        const id = this.add(library, target, bytes);
+        const id = this.insert(library, target, bytes);
         link.run(id, path);
       }
       if (hide) this.setHidden(library, [...images.keys()], true);
@@ -118,9 +118,12 @@ export class PreviewStore {
       .get(library, id)?.data as Uint8Array | undefined;
   }
   add(library: string, target: PreviewTarget, bytes: PreviewBytes) {
-    const id = randomUUID();
     if (this.ids(library, target).length >= maxPreviews)
       throw new Error("Too many previews");
+    return this.insert(library, target, bytes);
+  }
+  private insert(library: string, target: PreviewTarget, bytes: PreviewBytes) {
+    const id = randomUUID();
     this.db
       .prepare(
         "INSERT INTO previews(id,library,kind,owner,thumb,image) VALUES(?,?,?,?,?,?)",

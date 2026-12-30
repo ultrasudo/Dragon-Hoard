@@ -1,6 +1,7 @@
+import { assetPaths, companions } from "./assetFiles";
 import { transaction } from "./transaction";
 import type { DatabaseSync } from "node:sqlite";
-import type { Library, Listing } from "./library";
+import type { Entry, Library, Listing } from "./library";
 import {
   creatorLimit,
   licenseLimit,
@@ -26,6 +27,10 @@ export class MetadataStore {
       CREATE TABLE IF NOT EXISTS asset_metadata (
         library TEXT NOT NULL, path TEXT NOT NULL,
         source TEXT NOT NULL, creator TEXT NOT NULL, revision INTEGER NOT NULL,
+        PRIMARY KEY(library,path)
+      );
+      CREATE TABLE IF NOT EXISTS asset_files (
+        library TEXT NOT NULL, path TEXT NOT NULL, files TEXT NOT NULL,
         PRIMARY KEY(library,path)
       );
       CREATE TABLE IF NOT EXISTS metadata_files (
@@ -71,6 +76,25 @@ export class MetadataStore {
       revision: Number(row?.revision ?? 0),
       storage: (row?.storage ?? (row ? "catalog" : "none")) as MetadataStorage,
     };
+  }
+
+  // Group only files explicitly listed by an available primary. Orphaned
+  // files stay visible so a missing main file never hides the originals.
+  groupFiles(library: string, entries: Entry[]) {
+    const rows = this.db
+      .prepare("SELECT path,files FROM asset_files WHERE library=?")
+      .all(library);
+    if (!rows.length) return entries;
+    const byPath = new Map(entries.map((entry) => [entry.path, entry]));
+    const grouped = new Set<string>();
+    for (const row of rows) {
+      const entry = byPath.get(String(row.path));
+      if (!entry) continue;
+      const files = assetPaths(entry.path, JSON.parse(String(row.files)));
+      entry.files = files;
+      for (const path of companions(files)) grouped.add(path);
+    }
+    return entries.filter((entry) => !grouped.has(entry.path));
   }
 
   private tags(library: string, path: string) {
@@ -186,7 +210,11 @@ export class MetadataStore {
       this.status(library, path, "catalog", previous);
     });
     const { source, creator, license } = this.get(library, path);
+    const files = this.db
+      .prepare("SELECT files FROM asset_files WHERE library=? AND path=?")
+      .get(library, path)?.files;
     const data: PortableMetadata = {
+      files: files ? JSON.parse(String(files)) : undefined,
       version: 1,
       source,
       creator,
@@ -243,13 +271,21 @@ export class MetadataStore {
           this.status(id, path, "conflict", previous);
           continue;
         }
-        const { source, creator, license, tags } = file.metadata;
+        const { source, creator, license, tags, files } = file.metadata;
         const existing =
           !current.revision || (!previous && current.storage === "unreadable")
             ? this.tags(id, path)
             : [];
         transaction(this.db, () => {
           this.credits(id, path, source, creator, license);
+          if (files)
+            this.db
+              .prepare("INSERT OR REPLACE INTO asset_files VALUES(?,?,?)")
+              .run(id, path, JSON.stringify(files));
+          else
+            this.db
+              .prepare("DELETE FROM asset_files WHERE library=? AND path=?")
+              .run(id, path);
           this.db
             .prepare("DELETE FROM tags WHERE library=? AND path=?")
             .run(id, path);

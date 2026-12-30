@@ -1,3 +1,4 @@
+import type { AssetFiles } from "./assetFiles";
 import { NetworkDrive } from "./networkDrive";
 import { metadataSuffix } from "./assetDetails";
 import { createHash } from "node:crypto";
@@ -8,6 +9,7 @@ export interface Entry {
   name: string;
   path: string;
   cover?: string;
+  files?: AssetFiles;
   unityMetadata?: string[];
 }
 export interface Listing {

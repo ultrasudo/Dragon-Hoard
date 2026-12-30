@@ -97,7 +97,9 @@ export class Catalog {
         : library.scan();
       const scan = read.then(async (listing) => {
         if (!listing.cached) await this.metadata.restore(library, listing);
-        return listing;
+        const entries = this.metadata.groupFiles(library.id, listing.entries);
+        this.previews.linkImports(library.id, entries);
+        return { ...listing, entries };
       });
       this.cached = undefined;
       this.snapshot = { library, scan };

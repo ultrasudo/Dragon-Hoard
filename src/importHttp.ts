@@ -1,3 +1,5 @@
+import { manifestHeader } from "./assetFiles";
+import { importBundle, ImportError } from "./importBundle";
 import { constants } from "node:fs";
 import { copyFile, link, open, unlink } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
@@ -51,6 +53,7 @@ export async function importAsset(
   library: Library,
   catalog: Catalog,
   name: string,
+  signal: AbortSignal,
 ) {
   if (req.headers["x-hoard-library"] !== library.id) {
     res.writeHead(409).end("Library changed. Refresh before importing.");
@@ -65,20 +68,43 @@ export async function importAsset(
     return;
   }
   try {
-    if ((await occupied(target)) || (await occupied(target + metadataSuffix))) {
-      res
-        .writeHead(409)
-        .end("A file or its metadata already exists. Choose a different name.");
-      return;
+    const manifest = req.headers[manifestHeader];
+    let path = name;
+    if (manifest !== undefined) {
+      path = await importBundle(
+        req,
+        library,
+        name,
+        size,
+        Number(manifest),
+        signal,
+      );
+    } else {
+      if (
+        (await occupied(target)) ||
+        (await occupied(target + metadataSuffix))
+      ) {
+        res
+          .writeHead(409)
+          .end(
+            "A file or its metadata already exists. Choose a different name.",
+          );
+        return;
+      }
+      await receive(req, await library.resolve(""), target, size);
     }
-    await receive(req, await library.resolve(""), target, size);
     catalog.invalidate(library);
     res
       .writeHead(201, { "Content-Type": "application/json" })
-      .end(JSON.stringify({ path: name }));
+      .end(JSON.stringify({ path }));
   } catch (error) {
+    if (signal.aborted) return;
+    if (error instanceof ImportError) {
+      res.writeHead(error.status).end(error.message);
+      return;
+    }
     const code = (error as NodeJS.ErrnoException).code;
-    if (code === "EEXIST")
+    if (code === "EEXIST" || code === "ENOTEMPTY")
       res.writeHead(409).end("File already exists. Choose a different name.");
     else if (code === "EROFS" || code === "EACCES" || code === "EPERM")
       res

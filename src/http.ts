@@ -88,6 +88,7 @@ export function createApp(
           library,
           catalog,
           searchParams.get("name") ?? "",
+          controller.signal,
         );
       } else if (req.method === "POST") {
         if (

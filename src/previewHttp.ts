@@ -23,7 +23,7 @@ import {
   isVideoPreview,
   type PreviewTarget,
 } from "./artwork";
-import { preparePreview } from "./thumbnails";
+import { preparePreview, thumbnail } from "./thumbnails";
 
 class PreviewError extends Error {
   constructor(
@@ -115,6 +115,25 @@ export async function servePreview(
   const store = catalog.previews;
   const image = params.get("image") ?? "";
   if (req.method !== "POST") {
+    if (image.startsWith("file-")) {
+      const path = store.imageSource(library.id, image);
+      if (!path) {
+        res.writeHead(404).end();
+        return;
+      }
+      if (!params.has("thumb"))
+        return sendFile(res, await library.mediaFile(path), false);
+      const bytes = library.drive
+        ? await library.drive.thumbnail(library, path, signal)
+        : await thumbnail(await library.assertFile(path), signal);
+      res
+        .writeHead(200, {
+          "Content-Type": "image/webp",
+          "Content-Length": bytes.length,
+        })
+        .end(bytes);
+      return;
+    }
     if (isVideoPreview(image)) {
       if (params.has("thumb")) {
         res.writeHead(404).end();

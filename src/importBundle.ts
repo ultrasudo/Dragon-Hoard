@@ -1,0 +1,180 @@
+import { mkdir, mkdtemp, open, readFile, rename, rm } from "node:fs/promises";
+import type { IncomingMessage } from "node:http";
+import { join } from "node:path";
+import { creatorLimit, licenseLimit, sourceLimit } from "./assetDetails";
+import {
+  assetFolder,
+  assetPaths,
+  checkFiles,
+  companions,
+  maxManifestBytes,
+} from "./assetFiles";
+import { videoTypes } from "./artwork";
+import { mediaType } from "./formats";
+import { occupied, validLibraryName, type Library } from "./library";
+import { maxUploadBytes, maxVideoBytes } from "./limits";
+import { field, writeSidecar, type PortableMetadata } from "./sidecar";
+import { preparePreview } from "./thumbnails";
+import { checkVideoFile } from "./video";
+
+export class ImportError extends Error {
+  constructor(
+    message: string,
+    readonly status = 400,
+  ) {
+    super(message);
+  }
+}
+
+// A request chunk can span multiple files. Pass bounded slices through to
+// the filesystem, retaining only the remainder of the current chunk.
+function reader(req: IncomingMessage) {
+  const stream = req[Symbol.asyncIterator]();
+  let pending: Buffer = Buffer.alloc(0);
+  async function* take(size: number) {
+    while (size > 0) {
+      if (!pending.length) {
+        const next = await stream.next();
+        if (next.done) throw new ImportError("Incomplete import.");
+        pending = next.value;
+      }
+      const part = pending.subarray(0, size);
+      pending = pending.subarray(part.length);
+      size -= part.length;
+      yield part;
+    }
+  }
+  async function finish() {
+    if (pending.length || !(await stream.next()).done || !req.complete)
+      throw new ImportError("Unexpected upload length.");
+  }
+  return { take, finish };
+}
+
+function parseManifest(text: string, name: string, size: number) {
+  try {
+    const value = JSON.parse(text);
+    checkFiles(value.files, validLibraryName);
+    const metadata: PortableMetadata = {
+      version: 1,
+      tags: [],
+      creator: field(value.creator, creatorLimit),
+      source: field(value.source, sourceLimit),
+      license: field(value.license, licenseLimit) || undefined,
+      files: value.files,
+    };
+    const paths = assetPaths(name, value.files);
+    const ordered = [name, ...companions(paths)];
+    const sizes: number[] = value.sizes;
+    if (
+      !Array.isArray(sizes) ||
+      sizes.length !== ordered.length ||
+      sizes.some((n) => !Number.isSafeInteger(n) || n < 0) ||
+      sizes.reduce((a, b) => a + b, 0) !== size
+    )
+      throw new ImportError("File sizes do not match this import.");
+    if (
+      value.files.formats.some(
+        (file: string) =>
+          file.normalize().toLowerCase() === name.normalize().toLowerCase(),
+      )
+    )
+      throw new ImportError("Remove the main file from other formats.");
+    const files = ordered.map((path, index) => ({ path, size: sizes[index] }));
+    for (const file of files) {
+      if (!file.path.startsWith("Previews/")) continue;
+      const limit = videoTypes.includes(mediaType(file.path))
+        ? maxVideoBytes
+        : maxUploadBytes;
+      if (!file.size || file.size > limit)
+        throw new ImportError("Invalid preview size for " + file.path + ".");
+    }
+    return { metadata, files };
+  } catch (error) {
+    if (error instanceof ImportError) throw error;
+    throw new ImportError(
+      "Check the credits, filenames and preview types. Remove any duplicates.",
+    );
+  }
+}
+
+async function checkPreview(path: string, file: string, signal: AbortSignal) {
+  try {
+    const type = mediaType(path);
+    if (videoTypes.includes(type)) await checkVideoFile(file, type);
+    else await preparePreview(await readFile(file), signal);
+  } catch {
+    signal.throwIfAborted();
+    throw new ImportError("Cannot read " + path + ". Choose another preview.");
+  }
+}
+
+export async function importBundle(
+  req: IncomingMessage,
+  library: Library,
+  name: string,
+  size: number,
+  prefix: number,
+  signal: AbortSignal,
+) {
+  const folder = assetFolder(name);
+  if (!validLibraryName(folder) || /^(formats|previews|license)$/i.test(name))
+    throw new ImportError(
+      "Choose a file name that can also name the asset folder.",
+    );
+  if (
+    !Number.isSafeInteger(prefix) ||
+    prefix <= 0 ||
+    prefix > maxManifestBytes ||
+    prefix > size
+  )
+    throw new ImportError("Invalid import details.");
+  const target = join(library.directory, folder);
+  async function checkTarget() {
+    if (await occupied(target))
+      throw new ImportError(
+        "That folder or file already exists. Choose another name.",
+        409,
+      );
+  }
+  await checkTarget();
+  const input = reader(req);
+  const chunks: Buffer[] = [];
+  for await (const part of input.take(prefix)) chunks.push(part);
+  const { metadata, files } = parseManifest(
+    Buffer.concat(chunks).toString("utf8"),
+    name,
+    size - prefix,
+  );
+  const stage = await mkdtemp(join(library.directory, ".hoard-import-"));
+  let published = false;
+  try {
+    for (const file of files) {
+      signal.throwIfAborted();
+      const dest = join(stage, file.path);
+      const slash = file.path.indexOf("/");
+      if (slash !== -1)
+        await mkdir(join(stage, file.path.slice(0, slash)), {
+          recursive: true,
+        });
+      const handle = await open(dest, "wx");
+      try {
+        await handle.writeFile(input.take(file.size));
+        await handle.sync();
+      } finally {
+        await handle.close();
+      }
+      if (file.path.startsWith("Previews/"))
+        await checkPreview(file.path, dest, signal);
+    }
+    await input.finish();
+    await writeSidecar(join(stage, name), metadata, null);
+    await checkTarget();
+    signal.throwIfAborted();
+    await rename(stage, target);
+    published = true;
+    return folder + "/" + name;
+  } finally {
+    if (!published) await rm(stage, { recursive: true, force: true });
+  }
+}

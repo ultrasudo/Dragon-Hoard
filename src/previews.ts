@@ -1,3 +1,5 @@
+import type { Entry } from "./library";
+import { mediaType } from "./formats";
 import { maxPreviews, maxVideoBytes } from "./limits";
 import { transaction } from "./transaction";
 import { randomUUID } from "node:crypto";
@@ -5,6 +7,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { videoId, writeVideo, videoParts } from "./video";
 import {
   isVideoPreview,
+  videoTypes,
   type PreviewBytes,
   type PreviewTarget,
 } from "./artwork";
@@ -32,6 +35,10 @@ export class PreviewStore {
    preview TEXT PRIMARY KEY REFERENCES previews(id) ON DELETE CASCADE,
    path TEXT NOT NULL
  );
+ CREATE TABLE IF NOT EXISTS imported_previews (
+   library TEXT NOT NULL, owner TEXT NOT NULL, path TEXT NOT NULL,
+   PRIMARY KEY(library,owner,path)
+ );
  CREATE TABLE IF NOT EXISTS preview_video_chunks (
    preview TEXT REFERENCES previews(id) ON DELETE CASCADE,
    part INTEGER NOT NULL, data BLOB NOT NULL, PRIMARY KEY(preview,part)
@@ -47,6 +54,48 @@ export class PreviewStore {
       "SELECT id FROM previews WHERE library=? AND kind=? AND owner=? ORDER BY priority DESC,rowid",
     );
   }
+  // Rebuild the initial gallery from the sidecar on another computer. A
+  // preview removed in this catalog stays removed on subsequent rescans.
+  linkImports(library: string, entries: Entry[]) {
+    const linked = this.db.prepare(
+      "SELECT 1 FROM imported_previews WHERE library=? AND owner=? AND path=?",
+    );
+    const remember = this.db.prepare(
+      "INSERT OR IGNORE INTO imported_previews VALUES(?,?,?)",
+    );
+    const attach = this.db.prepare("INSERT INTO preview_sources VALUES(?,?)");
+    for (const { path, files } of entries) {
+      if (!files?.previews.length) continue;
+      const pending = files.previews.filter(
+        (file) => !linked.get(library, path, file),
+      );
+      if (!pending.length) continue;
+      transaction(this.db, () => {
+        const existing = this.sources(library, { path });
+        let room = maxPreviews - this.ids(library, { path }).length;
+        for (const file of pending) {
+          if (!room) break;
+          if (!remember.run(library, path, file).changes || existing.has(file))
+            continue;
+          const type = mediaType(file);
+          const image = videoTypes.includes(type)
+            ? this.insert(library, { path }, { video: type })
+            : this.insert(library, { path }, { linked: true });
+          attach.run(image, file);
+          room--;
+        }
+      });
+    }
+  }
+
+  imageSource(library: string, id: string) {
+    return this.db
+      .prepare(
+        "SELECT path FROM preview_sources JOIN previews ON preview=id WHERE library=? AND id=?",
+      )
+      .get(library, id)?.path as string | undefined;
+  }
+
   hiddenPaths(library: string) {
     return new Set(
       this.db
@@ -157,12 +206,14 @@ export class PreviewStore {
   private insert(
     library: string,
     target: PreviewTarget,
-    bytes: SelectedPreview | { png: Uint8Array },
+    bytes: SelectedPreview | { png: Uint8Array } | { linked: true },
   ) {
     const id =
       "video" in bytes
         ? videoId(bytes.video)
-        : randomUUID() + ("png" in bytes ? ".png" : "");
+        : "linked" in bytes
+          ? "file-" + randomUUID()
+          : randomUUID() + ("png" in bytes ? ".png" : "");
     const empty = Buffer.alloc(0);
     this.db
       .prepare(

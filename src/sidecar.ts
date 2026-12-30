@@ -1,3 +1,5 @@
+import { checkFiles, type AssetFiles } from "./assetFiles";
+import { validLibraryName } from "./library";
 import { randomUUID, createHash } from "node:crypto";
 import { constants } from "node:fs";
 import { lstat, mkdir, open, rename, rmdir, unlink } from "node:fs/promises";
@@ -18,6 +20,7 @@ export interface PortableMetadata {
   creator: string;
   tags: string[];
   license?: string;
+  files?: AssetFiles;
 }
 
 export class MetadataError extends Error {}
@@ -40,12 +43,16 @@ function parse(text: string): PortableMetadata {
     !Array.isArray(value.tags) ||
     Object.keys(value).some(
       (key) =>
-        !["source", "creator", "version", "tags", "license"].includes(key),
+        !["source", "creator", "version", "tags", "license", "files"].includes(
+          key,
+        ),
     )
   )
     throw new SidecarConflict();
+  if (value.files !== undefined) checkFiles(value.files, validLibraryName);
   return {
     version: 1,
+    files: value.files,
     source: field(value.source, sourceLimit),
     creator: field(value.creator, creatorLimit),
     license:

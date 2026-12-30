@@ -1,0 +1,227 @@
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import {
+  cp,
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  rename,
+  rm,
+  writeFile,
+} from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test, type TestContext } from "node:test";
+import { importBody, manifestHeader } from "../src/assetFiles";
+import { previewUrl, isVideoPreview } from "../src/artwork";
+import { Catalog } from "../src/catalog";
+import { createApp } from "../src/http";
+import { Library } from "../src/library";
+import { transfer } from "../src/transfer";
+
+const credits = {
+  creator: "Studio A",
+  source: "https://example.org",
+  license: "CC BY 4.0",
+};
+const primary = new File(["primary model"], "Tree.fbx");
+const alternate = new File(["second format"], "Oak.obj");
+const terms = new File(["the original terms"], "Terms.txt");
+// Existing SMAA search texture from three.js.
+const png = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAEIAAAAhCAAAAABIXyLAAAAAOElEQVRIx2NgGAWjYBSMglEwEICREYRgFBZBqDCSLA2MGPUIVQETE9iNUAqLR5gIeoQKRgwXjwAAGn4AtaFeYLEAAAAASUVORK5CYII=",
+  "base64",
+);
+const image = new File([png], "Hero.PNG");
+const video = new File(["0000ftypisom0000"], "Spin.mp4");
+
+async function setup(t: TestContext) {
+  const tmp = await mkdtemp(join(tmpdir(), "dragon-import-"));
+  const root = join(tmp, "Library");
+  await mkdir(root);
+  const library = Library.network(root, join(tmp, "cache"));
+  const catalog = new Catalog(join(tmp, "catalog.sqlite"));
+  const server = createApp(() => library, "Bearer test", catalog).listen(
+    0,
+    "127.0.0.1",
+  );
+  await once(server, "listening");
+  t.after(async () => {
+    server.close();
+    catalog.close();
+    library.drive!.close();
+    await rm(tmp, { recursive: true, force: true });
+  });
+  const addr = server.address();
+  assert.ok(addr && typeof addr !== "string");
+  const base = "http://127.0.0.1:" + addr.port;
+  const send = (
+    { body, size }: { body: Blob; size: number },
+    name = primary.name,
+    id = library.id,
+  ) =>
+    fetch(base + "/api/import?" + new URLSearchParams({ name }), {
+      method: "POST",
+      headers: {
+        authorization: "Bearer test",
+        "x-hoard-library": id,
+        [manifestHeader]: String(size),
+        "content-type": "application/octet-stream",
+      },
+      body,
+    });
+  const get = (url: string) =>
+    fetch(base + url, { headers: { authorization: "Bearer test" } });
+  const gallery = (search = "") =>
+    catalog.gallery(library, new URLSearchParams(search));
+  await gallery();
+  return { catalog, library, root, tmp, send, get, gallery };
+}
+
+test("one import groups formats, preserves license and links images and clips across catalogs", async (t) => {
+  const { catalog, library, root, tmp, send, get, gallery } = await setup(t);
+  const data = importBody(credits, primary, [alternate], [video, image], terms);
+  const res = await send(data, "Chêne.fbx");
+  assert.equal(res.status, 201, res.ok ? "" : await res.text());
+  const { path } = await res.json();
+  assert.equal(path, "Chêne/Chêne.fbx");
+  const { assets, total } = await gallery("q=Oak.obj");
+  assert.equal(total, 1);
+  const asset = assets[0];
+  assert.equal(asset.path, path);
+  assert.equal(asset.details.license, credits.license);
+  assert.equal(asset.details.storage, "synced");
+  assert.deepEqual(asset.files?.formats, ["Chêne/Formats/Oak.obj"]);
+  assert.equal(asset.files?.licenseFile, "Chêne/License/Terms.txt");
+  assert.equal((await gallery("q=cc+by")).matched, 1);
+  assert.equal((await gallery("q=studio")).matched, 1);
+  for (const [key, expected] of [
+    [path, primary],
+    [asset.files!.formats[0], alternate],
+    [asset.files!.licenseFile!, terms],
+  ] as const) {
+    const file = await get(
+      "/api/file?" + new URLSearchParams({ path: key }) + "&download",
+    );
+    assert.equal(file.status, 200);
+    assert.equal(await file.text(), await expected.text());
+  }
+  const [clip, cover] = asset.previews;
+  assert.equal(asset.previews.length, 2);
+  assert.ok(isVideoPreview(clip));
+  assert.equal(await (await get(previewUrl(clip))).text(), await video.text());
+  assert.deepEqual(
+    Buffer.from(await (await get(previewUrl(cover))).arrayBuffer()),
+    png,
+  );
+  assert.equal(
+    (await get(previewUrl(cover, true))).headers.get("content-type"),
+    "image/webp",
+  );
+  await catalog.metadata.save(library, path, {
+    ...asset.details,
+    license: "Custom terms",
+    id: library.id,
+  });
+  await catalog.change(library, path, {
+    id: library.id,
+    action: "add",
+    tag: "Trees",
+  });
+  const json = JSON.parse(
+    await readFile(join(root, path + ".dragon-hoard.json"), "utf8"),
+  );
+  assert.deepEqual(json.files, {
+    formats: [alternate.name],
+    licenseFile: terms.name,
+    previews: [video.name, image.name],
+  });
+  assert.equal(json.license, "Custom terms");
+  catalog.previews.change(library.id, { path }, clip, "remove");
+  assert.deepEqual((await gallery("refresh=1")).assets[0].previews, [cover]);
+  const moved = join(tmp, "Another library");
+  await cp(join(root, "Chêne"), moved, { recursive: true });
+  const fresh = new Catalog();
+  t.after(() => fresh.close());
+  const next = await fresh.gallery(
+    await Library.open(moved),
+    new URLSearchParams(),
+  );
+  assert.equal(next.total, 1);
+  assert.deepEqual(next.assets[0].tags, ["trees"]);
+  assert.equal(next.assets[0].details.license, "Custom terms");
+  assert.equal(next.assets[0].previews.length, 2);
+  assert.deepEqual(next.assets[0].files?.formats, ["Formats/Oak.obj"]);
+});
+
+test("offline copy and release include all local formats, original previews and license", async (t) => {
+  const { catalog, library, root, tmp, send, get, gallery } = await setup(t);
+  const big = new File([Buffer.alloc(13 * 1024 * 1024, 42)], "Large.glb");
+  const res = await send(
+    importBody(credits, primary, [big, alternate], [image], terms),
+  );
+  assert.equal(res.status, 201);
+  const { path } = await res.json();
+  const [asset] = (await gallery()).assets;
+  const run = (kind: "asset" | "free") =>
+    transfer(
+      catalog,
+      library,
+      { kind, path },
+      new AbortController().signal,
+      () => {},
+    );
+  assert.equal(await run("asset"), 5);
+  const away = join(tmp, "away");
+  await rename(root, away);
+  await library.drive!.check();
+  assert.equal(
+    await (await get("/api/file?path=Tree/License/Terms.txt")).text(),
+    await terms.text(),
+  );
+  assert.equal(
+    (await (await get("/api/file?path=Tree/Formats/Large.glb")).arrayBuffer())
+      .byteLength,
+    big.size,
+  );
+  assert.deepEqual(
+    Buffer.from(await (await get(previewUrl(asset.previews[0]))).arrayBuffer()),
+    png,
+  );
+  await rename(away, root);
+  await run("free");
+  assert.equal(library.drive!.copies.paths().size, 0);
+  assert.equal(
+    await readFile(join(root, "Tree/Formats/Oak.obj"), "utf8"),
+    await alternate.text(),
+  );
+});
+
+test("unsafe or partial multi-file imports never publish, merge or overwrite", async (t) => {
+  const { send, root, library } = await setup(t);
+  const data = importBody(credits, primary, [alternate], [image], terms);
+  assert.equal((await send(data, primary.name, "other")).status, 409);
+  for (const invalid of [
+    importBody(credits, primary, [primary], []),
+    importBody(credits, primary, [alternate, new File([], "oak.obj")], []),
+    importBody(credits, primary, [new File([], "../outside.obj")], []),
+    importBody(credits, primary, [], [new File(["bad"], "invalid.png")]),
+    importBody(credits, primary, [], [new File(["bad"], "invalid.mp4")]),
+    importBody(credits, primary, [], [], new File(["bad"], "../Terms.txt")),
+    { ...data, body: data.body.slice(0, -1) },
+    { ...data, size: 0 },
+  ])
+    assert.equal((await send(invalid)).status, 400);
+  assert.deepEqual(await readdir(root), []);
+  assert.equal(library.drive!.online, true);
+  await writeFile(join(root, "Tree"), "preserved");
+  assert.equal((await send(data)).status, 409);
+  assert.equal(await readFile(join(root, "Tree"), "utf8"), "preserved");
+  const racing = await Promise.all([
+    send(data, "Oak.fbx"),
+    send(data, "Oak.fbx"),
+  ]);
+  assert.deepEqual(racing.map((r) => r.status).sort(), [201, 409]);
+  assert.deepEqual((await readdir(root)).sort(), ["Oak", "Tree"]);
+});

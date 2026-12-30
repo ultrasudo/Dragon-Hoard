@@ -1,3 +1,4 @@
+import { companions } from "./assetFiles";
 import type { Catalog } from "./catalog";
 import type { Entry, Library } from "./library";
 import { CopyError } from "./offlineFiles";
@@ -19,6 +20,8 @@ function withMetadata(entries: Entry[]) {
   const paths = new Set<string>();
   for (const entry of entries) {
     paths.add(entry.path);
+    if (entry.files)
+      for (const file of companions(entry.files)) paths.add(file);
     for (const path of entry.unityMetadata ?? []) paths.add(path);
   }
   return [...paths];
@@ -27,6 +30,9 @@ function withMetadata(entries: Entry[]) {
 function releasePaths(entry: Entry, copies: Set<string>) {
   const paths = [entry.path];
   copies.delete(entry.path);
+  if (entry.files)
+    for (const file of companions(entry.files))
+      if (copies.delete(file)) paths.push(file);
   // Walk from the file back up the tree. Keep each folder GUID while
   // another downloaded asset still uses the folder.
   for (const meta of (entry.unityMetadata ?? []).toReversed()) {
@@ -59,7 +65,7 @@ export async function transfer(
       const entry = entries.find((entry) => entry.path === action.path);
       if (!entry) throw new CopyError("Unknown asset.");
       paths =
-        action.kind === "free" && entry.unityMetadata
+        action.kind === "free" && (entry.unityMetadata || entry.files)
           ? releasePaths(entry, drive.copies.paths())
           : withMetadata([entry]);
       break;

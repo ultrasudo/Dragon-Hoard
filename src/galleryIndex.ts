@@ -103,9 +103,17 @@ export class GalleryIndex {
       // A NUL separates fields so a literal search cannot straddle two values.
       const credit = credits.get(entry.path);
       const text =
-        !pack && !credit && !tags.length
+        !pack && !credit && !tags.length && !entry.files
           ? entry.path.toLowerCase()
-          : [entry.path, pack?.name, credit, ...tags].join("\0").toLowerCase();
+          : [
+              entry.path,
+              pack?.name,
+              credit,
+              ...tags,
+              ...(entry.files?.formats ?? []),
+            ]
+              .join("\0")
+              .toLowerCase();
       const row: Row = {
         entry,
         packId: pack?.id,

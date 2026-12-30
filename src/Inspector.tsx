@@ -82,7 +82,7 @@ export function Inspector({
   edit: EditTag;
   pack?: Pack;
   previews: () => void;
-  openPack: () => void;
+  openPack: (id: string) => void;
 }) {
   const cover = coverId(entry.previews);
   const [size, setSize] = useState<number>();
@@ -109,6 +109,8 @@ export function Inspector({
             entry={entry}
             library={library}
             indexed={visibilityChanged}
+            offline={offline}
+            openPack={openPack}
           />
         ) : size === undefined ? (
           "Loading…"
@@ -133,7 +135,7 @@ export function Inspector({
         />
       )}
       {pack && (
-        <button className="pack-link" onClick={openPack}>
+        <button className="pack-link" onClick={() => openPack(pack.id)}>
           <Package />
           <span>{pack.name}</span>
         </button>

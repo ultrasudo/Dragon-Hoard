@@ -147,6 +147,24 @@ export class PackStore {
       .get(library, id);
   }
 
+  checkAvailable(
+    library: string,
+    name: string,
+    folder: string | null,
+    id = "",
+  ) {
+    if (
+      this.db
+        .prepare(
+          "SELECT 1 FROM packs WHERE library=? AND id<>? AND (name=? OR folder=?)",
+        )
+        .get(library, id, name, folder)
+    )
+      throw new PackError(
+        "That name or folder already belongs to another pack.",
+      );
+  }
+
   change(library: string, entries: Entry[], body: Record<string, unknown>) {
     const { pack, action, folder, paths } = body;
     if (
@@ -177,16 +195,7 @@ export class PackStore {
     if (!Array.isArray(paths) || (folder !== null && paths.length))
       throw new PackError("Invalid selection.");
     const id = typeof pack === "string" ? pack : randomUUID();
-    if (
-      this.db
-        .prepare(
-          "SELECT 1 FROM packs WHERE library=? AND id<>? AND (name=? OR folder=?)",
-        )
-        .get(library, id, name, folder)
-    )
-      throw new PackError(
-        "That name or folder already belongs to another pack.",
-      );
+    this.checkAvailable(library, name, folder, id);
     const valid = new Set(entries.map((entry) => entry.path));
     // Retain existing references while a member is offline or has moved.
     // New selections must still be present in this library.

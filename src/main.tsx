@@ -421,7 +421,7 @@ function App() {
             reload();
           }}
           pack={packs.get(selected.packId ?? "")}
-          openPack={() => openPack(selected.packId)}
+          openPack={openPack}
           previews={() =>
             setPreview({
               target: { path: selected.path },

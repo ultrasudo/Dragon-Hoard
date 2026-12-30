@@ -3,7 +3,12 @@ import { lstat } from "node:fs/promises";
 import type { DatabaseSync } from "node:sqlite";
 import type { Library } from "../library";
 import { transaction } from "../transaction";
-import { readPackage, UnityError, type UnityManifest } from "./package";
+import {
+  readPackage,
+  UnityError,
+  type UnityItem,
+  type UnityManifest,
+} from "./package";
 
 export interface UnitySummary {
   library: string;
@@ -15,7 +20,7 @@ export interface UnitySummary {
 export async function signature(file: string) {
   const stat = await lstat(file, { bigint: true });
   if (!stat.isFile()) throw new UnityError("Package unavailable.", 404);
-  return [stat.size, stat.mtimeNs, stat.ctimeNs].join("/");
+  return [stat.dev, stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs].join("/");
 }
 
 // The gallery reads summaries only. Keep manifests and embedded artwork
@@ -48,6 +53,26 @@ export class UnityStore {
         WHERE library=? AND path=? AND version=? AND guid=?`,
       )
       .get(library, path, version, guid)?.image as Uint8Array | undefined;
+  }
+
+  async forExtraction(library: Library, path: string, version: string) {
+    const saved = this.db
+      .prepare(
+        "SELECT signature,items FROM unity_packages WHERE library=? AND path=? AND version=?",
+      )
+      .get(library.id, path, version);
+    const file =
+      saved && (await library.mediaFile(path).catch(() => undefined));
+    if (!saved || !file || saved.signature !== (await signature(file)))
+      throw new UnityError(
+        "Package changed or unavailable. Reopen it before extracting.",
+        409,
+      );
+    return {
+      file,
+      stamp: saved.signature,
+      items: JSON.parse(String(saved.items)) as UnityItem[],
+    };
   }
 
   async inspect(

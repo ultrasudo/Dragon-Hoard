@@ -38,6 +38,16 @@ export function validLibraryName(name: string) {
   );
 }
 
+export async function occupied(path: string) {
+  try {
+    await lstat(path);
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
+    throw error;
+  }
+}
+
 export class Library {
   readonly id: string;
   readonly drive?: NetworkDrive;
@@ -102,7 +112,20 @@ export class Library {
         const children = await readdir(await this.resolve(parent), {
           withFileTypes: true,
         });
+        // Unity keeps GUIDs in neighboring .meta files, including for folders.
+        // Leave unmatched metadata visible in the library.
+        const siblings = new Set(
+          children
+            .filter((child) => child.isFile() || child.isDirectory())
+            .map((child) => child.name),
+        );
         for (const child of children) {
+          if (
+            child.isFile() &&
+            child.name.endsWith(".meta") &&
+            siblings.has(child.name.slice(0, -5))
+          )
+            continue;
           const path = parent ? parent + "/" + child.name : child.name;
           if (child.name.endsWith(metadataSuffix))
             sidecars.add(path.slice(0, -metadataSuffix.length));

@@ -90,3 +90,37 @@ dialog:has(> .unity-browser) {
   max-height: 65dvh;
   object-fit: contain;
 }
+.unity-file input[type="checkbox"] {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  cursor: pointer;
+  accent-color: var(--accent);
+}
+.unity-file input:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 3px;
+}
+.unity-file:has(:checked) {
+  background: #f9b7640d;
+}
+.unity-name {
+  display: block;
+  color: inherit;
+  padding: 0;
+  height: auto;
+  border: 0;
+  background: none;
+}
+.unity-file:has(input) .unity-name {
+  cursor: pointer;
+}
+.unity-matches {
+  color: var(--accent);
+  font-size: 13px;
+}
+.unity-browser + footer,
+.unity-totals {
+  flex-wrap: wrap;
+}

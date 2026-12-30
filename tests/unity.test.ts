@@ -1,6 +1,15 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  symlink,
+  rename,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
@@ -62,7 +71,16 @@ async function fixture(t: TestContext) {
       headers: { authorization: "Bearer test", ...init.headers },
     });
   await catalog.scan(library);
-  return { tmp, root, library, catalog, original, url, request };
+  const extract = (options: unknown) =>
+    request(url, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-hoard-library": library.id,
+      },
+      body: JSON.stringify(options),
+    });
+  return { tmp, root, library, catalog, original, url, request, extract };
 }
 
 test("Unity packages are indexed on demand, including folders, unordered GUIDs and optional artwork", async (t) => {
@@ -152,4 +170,112 @@ test("inspection streams large assets and responds to cancellation", async (t) =
   await assert.rejects(readPackage(original, AbortSignal.abort()), {
     name: "AbortError",
   });
+});
+
+test("selective and full extraction preserve Unity GUID sidecars without adding them as assets", async (t) => {
+  const { request, extract, root, library, catalog, original } =
+    await fixture(t);
+  const before = await readFile(original);
+  const { version } = await (await request()).json();
+  const response = await extract({ version, name: "Trees", guids: [prefab] });
+  assert.equal(
+    response.status,
+    201,
+    response.ok ? undefined : await response.text(),
+  );
+  const { pack, count } = await response.json();
+  assert.equal(count, 1);
+  const oak = join(root, "Trees", assetPath);
+  assert.equal(await readFile(oak, "utf8"), "oak");
+  assert.equal(await readFile(oak + ".meta", "utf8"), "guid: " + prefab);
+  assert.equal(
+    await readFile(join(root, "Trees/Assets/Forest.meta"), "utf8"),
+    "guid: " + folder + "\nfolderAsset: yes",
+  );
+  assert.deepEqual((await readdir(join(root, "Trees/Assets/Forest"))).sort(), [
+    "Oak.prefab",
+    "Oak.prefab.meta",
+  ]);
+  const gallery = await catalog.gallery(library, new URLSearchParams({ pack }));
+  assert.deepEqual(
+    gallery.assets.map((a) => a.path),
+    ["Trees/" + assetPath],
+  );
+  assert.equal(gallery.packs[0].folder, "Trees");
+  const full = await extract({ version, name: "All trees" });
+  assert.equal(full.status, 201);
+  assert.equal((await full.json()).count, 2);
+  assert.equal(
+    await readFile(join(root, "All trees/Assets/Forest/Tree.cs"), "utf8"),
+    "script contents",
+  );
+  assert.deepEqual(await readFile(original), before);
+});
+
+test("only the current package and a new destination can be extracted", async (t) => {
+  const { request, url, extract, root, tmp, library, original, catalog } =
+    await fixture(t);
+  const { version } = await (await request()).json();
+  const options = { version, name: "Trees" };
+  assert.equal(
+    (await request(url, { method: "POST", body: "{}" })).status,
+    409,
+  );
+  for (const name of [
+    "../outside",
+    ".hidden",
+    "A/B",
+    "C:\\folder",
+    "CON",
+    "x".repeat(101),
+  ])
+    assert.equal((await extract({ version, name })).status, 400);
+  for (const guids of [
+    [],
+    [prefab, prefab],
+    [folder],
+    ["unknown"],
+    ["../bad"],
+    null,
+  ])
+    assert.equal((await extract({ ...options, guids })).status, 400);
+  assert.equal((await extract({ ...options, name: file })).status, 409);
+  await mkdir(join(root, "occupied"));
+  assert.equal((await extract({ ...options, name: "occupied" })).status, 409);
+  if (process.platform !== "win32") {
+    await symlink(tmp, join(root, "alias"));
+    assert.equal((await extract({ ...options, name: "alias" })).status, 409);
+  }
+  catalog.packs.change(library.id, [], {
+    action: "save",
+    folder: null,
+    name: "INDEX",
+    paths: [],
+  });
+  assert.equal((await extract({ ...options, name: "index" })).status, 409);
+  assert.equal((await extract({ ...options, version: "old" })).status, 409);
+  await writeFile(original, "replacement");
+  assert.equal((await extract(options)).status, 409);
+  assert.ok(!(await readdir(root)).includes("Trees"));
+  await rename(root, join(tmp, "disconnected"));
+  assert.equal((await extract(options)).status, 503);
+});
+
+test("incompatible output paths leave no partial files or packs", async (t) => {
+  const { request, extract, original, root, library, catalog } =
+    await fixture(t);
+  await writeFile(
+    original,
+    archive(
+      member(prefab, "pathname", "Assets/Conflict"),
+      member(prefab, "asset", "one"),
+      member(script, "pathname", "Assets/Conflict/test.cs"),
+      member(script, "asset", "two"),
+    ),
+  );
+  const { version } = await (await request()).json();
+  const response = await extract({ version, name: "Conflict" });
+  assert.equal(response.status, 409, await response.text());
+  assert.deepEqual(await readdir(root), [file]);
+  assert.deepEqual(catalog.packs.index(library.id).packs, []);
 });

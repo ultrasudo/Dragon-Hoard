@@ -1,21 +1,11 @@
 import { constants } from "node:fs";
-import { copyFile, link, lstat, open, unlink } from "node:fs/promises";
+import { copyFile, link, open, unlink } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import type { Library } from "./library";
+import { occupied, type Library } from "./library";
 import type { Catalog } from "./catalog";
 import { metadataSuffix } from "./assetDetails";
-
-async function occupied(path: string) {
-  try {
-    await lstat(path);
-    return true;
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
-    throw error;
-  }
-}
 
 // Stage in the destination directory so a failed transfer never appears in
 // a scan. Both publication methods refuse an existing file or link.

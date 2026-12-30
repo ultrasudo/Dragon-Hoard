@@ -79,6 +79,10 @@ Packs group files in the open library without moving them. To add a downloaded Z
 
 Import a `.unitypackage` as a single asset or put it in your library and refresh. Choose **Unity packages** and select a package to index it. **Browse package** lets you search the original Unity paths and open included PNG previews. The first preview becomes the library cover unless you supply your own. You can do this without installing Unity.
 
+Choose **Extract all** to create a folder pack, or check files and choose **Extract selected**. **Select matches** includes every search result across pages. Confirm the new pack name to create a folder at the library root. Existing files and folders are never merged. Dragon Hoard keeps the original package, restores paths like `Assets/Forest/Oak.prefab` and preserves the included file and folder `.meta` files. The gallery hides paired `.meta` files and leaves unmatched ones visible.
+
+Selective extraction does not resolve dependencies. Include referenced materials, textures and scripts, or extract the full package. Dragon Hoard does not run package scripts. Only open trusted code in Unity. To keep everything together offline, make the original `.unitypackage` available offline. Extraction requires a connected, writable library.
+
 Dragon Hoard reads the compressed file on first inspection and caches the list and previews in the catalog for offline browsing. Scanning a NAS library does not decompress its packages. Inspection supports up to 50,000 items and 16 GiB of expanded archive data per package. The preview cache accepts up to 512 PNGs per package, each up to 1 MiB and 2048 × 2048 pixels, with a 16 MiB total per package.
 
 ## Add preview images and videos
@@ -137,7 +141,7 @@ LIBRARY_PATH=/volume1/Assets
 HOARD_PASSWORD=
 ```
 
-Create a Container Manager project from the Compose file or use `docker compose up -d --build`. The library defaults to a read-only mount. It can import existing JSON files and keep edits in the catalog. To save metadata beside assets on the NAS, set `HOARD_READ_ONLY=false` in `.env`, give UID 1000 write access to the desired asset directories and recreate the container. This grants the service write access to the mounted library subject to filesystem permissions. The app can create new files through **Import asset** and write metadata files. Existing asset contents stay unchanged.
+Create a Container Manager project from the Compose file or use `docker compose up -d --build`. The library defaults to a read-only mount. It can import existing JSON files and keep edits in the catalog. To extract Unity packages or save metadata beside assets on the NAS, set `HOARD_READ_ONLY=false` in `.env`, give UID 1000 write access to the desired asset directories and recreate the container. This grants the service write access to the mounted library subject to filesystem permissions. The app can create new files through **Import asset** and write metadata files. Existing asset contents stay unchanged.
 
 The service listens on port 3210. Use the browser with username `hoard` and the password you set. HTTP Basic authentication requires TLS to protect credentials in transit. Use DSM's HTTPS reverse proxy and restrict direct access to the port. Anyone with the password can download any visible file. Only serve trusted asset folders.
 

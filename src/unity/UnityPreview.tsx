@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronLeft,
   ChevronRight,
@@ -9,18 +9,30 @@ import {
 import { bytes } from "../api";
 import { assetArt, unityUrl } from "../artwork";
 import type { Asset } from "../catalog";
+import { ExtractDialog } from "./ExtractDialog";
 import { Dialog } from "../Dialog";
 import { extension } from "../formats";
 import type { UnityManifest } from "./package";
 import "./unity.css";
 
-interface Props {
-  entry: Asset;
+interface PackageProps {
   library: string;
+  offline: boolean;
+  openPack: (id: string) => void;
+}
+
+interface Props extends PackageProps {
+  entry: Asset;
   indexed: () => void;
 }
 
-export function UnityPreview({ entry, library, indexed }: Props) {
+export function UnityPreview({
+  entry,
+  library,
+  indexed,
+  offline,
+  openPack,
+}: Props) {
   const [manifest, setManifest] = useState<UnityManifest>();
   const [error, setError] = useState("");
   const [open, setOpen] = useState(false);
@@ -70,6 +82,9 @@ export function UnityPreview({ entry, library, indexed }: Props) {
           {open && (
             <PackageBrowser
               name={entry.name}
+              offline={offline}
+              library={library}
+              openPack={openPack}
               manifest={manifest}
               url={url}
               close={() => setOpen(false)}
@@ -88,7 +103,10 @@ function PackageBrowser({
   manifest,
   url,
   close,
-}: {
+  library,
+  openPack,
+  offline,
+}: PackageProps & {
   name: string;
   manifest: UnityManifest;
   url: string;
@@ -97,11 +115,25 @@ function PackageBrowser({
   const [query, search] = useState("");
   const [page, setPage] = useState(0);
   const [zoom, setZoom] = useState("");
-  const files = manifest.items.filter((item) => !item.folder);
-  const term = query.trim().toLowerCase();
-  const matches = files.filter((item) =>
-    item.path.toLowerCase().includes(term),
+  const [selected, setSelected] = useState(new Set<string>());
+  const [confirm, setConfirm] = useState(false);
+  const files = useMemo(
+    () => manifest.items.filter((item) => !item.folder),
+    [manifest],
   );
+  const term = query.trim().toLowerCase();
+  const matches = useMemo(
+    () =>
+      term
+        ? files.filter((item) => item.path.toLowerCase().includes(term))
+        : files,
+    [files, term],
+  );
+  function toggle(guid: string) {
+    const next = new Set(selected);
+    if (!next.delete(guid)) next.add(guid);
+    setSelected(next);
+  }
   const pages = Math.ceil(matches.length / pageSize);
   return (
     <Dialog title="Package contents" subtitle={name} close={close} busy={false}>
@@ -124,6 +156,18 @@ function PackageBrowser({
             {matches.length} of {files.length} files ·{" "}
             {bytes(matches.reduce((sum, file) => sum + file.size, 0))}
           </small>
+          {!offline && term && matches.length > 0 && (
+            <button
+              className="unity-matches"
+              onClick={() => {
+                const next = new Set(selected);
+                for (const item of matches) next.add(item.guid);
+                setSelected(next);
+              }}
+            >
+              Select matches
+            </button>
+          )}
           {pages > 1 && (
             <div className="pages">
               <button
@@ -152,6 +196,15 @@ function PackageBrowser({
               url + "&version=" + manifest.version + "&preview=" + item.guid;
             return (
               <div key={item.guid} className="unity-file">
+                {!offline && (
+                  <input
+                    id={"unity-" + item.guid}
+                    type="checkbox"
+                    aria-label={item.path}
+                    checked={selected.has(item.guid)}
+                    onChange={() => toggle(item.guid)}
+                  />
+                )}
                 {item.preview ? (
                   <button
                     className="unity-thumb"
@@ -166,10 +219,10 @@ function PackageBrowser({
                     <small>{extension(basename).toUpperCase()}</small>
                   </div>
                 )}
-                <div className="unity-name">
+                <label className="unity-name" htmlFor={"unity-" + item.guid}>
                   <strong>{basename}</strong>
                   <small>{item.path.slice(0, -basename.length) || "/"}</small>
-                </div>
+                </label>
                 <small>{bytes(item.size)}</small>
               </div>
             );
@@ -190,10 +243,39 @@ function PackageBrowser({
         )}
       </div>
       <footer>
-        <button className="cancel primary" onClick={close}>
+        {offline ? (
+          <small>Reconnect the drive to extract files.</small>
+        ) : (
+          selected.size > 0 && (
+            <button onClick={() => setSelected(new Set())}>
+              Clear selection
+            </button>
+          )
+        )}
+        <button className="cancel" onClick={close}>
           Done
         </button>
+        {!offline && (
+          <button className="primary" onClick={() => setConfirm(true)}>
+            <PackageOpen />
+            {selected.size
+              ? "Extract selected (" + selected.size + ")"
+              : "Extract all (" + files.length + ")"}
+          </button>
+        )}
       </footer>
+      {confirm && (
+        <ExtractDialog
+          name={name}
+          library={library}
+          url={url}
+          version={manifest.version}
+          selected={selected}
+          total={files.length}
+          close={() => setConfirm(false)}
+          openPack={openPack}
+        />
+      )}
     </Dialog>
   );
 }

@@ -374,3 +374,50 @@ dd {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+.metadata {
+  display: block;
+  flex: none;
+  height: auto;
+  background: none;
+  color: inherit;
+  padding: 0;
+  border: 0;
+}
+.metadata .field input {
+  margin: 6px 0 12px;
+  height: 36px;
+}
+.source-field {
+  position: relative;
+}
+.source-field:has(a) input {
+  padding-right: 40px;
+}
+.source-field a {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  padding: 9px 11px;
+  display: flex;
+  color: var(--accent);
+}
+.metadata-actions {
+  display: flex;
+  gap: 6px;
+  font-size: 13px;
+}
+.metadata-actions button[type="submit"] {
+  justify-content: center;
+  flex: 1;
+  border: 1px solid #404249;
+  color: var(--accent);
+}
+.metadata p {
+  font-size: 12px;
+  line-height: 1.5;
+  margin: 8px 0 0;
+}
+.metadata .warning,
+.metadata [role="alert"] {
+  color: #fcc286;
+}

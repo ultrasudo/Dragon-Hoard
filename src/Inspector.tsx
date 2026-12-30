@@ -1,3 +1,5 @@
+import { MetadataEditor } from "./MetadataEditor";
+import type { AssetDetails } from "./assetDetails";
 import { assetArt, previewUrl } from "./artwork";
 import type { Pack } from "./packs";
 import { lazy, Suspense, useEffect, useState } from "react";
@@ -59,6 +61,7 @@ export function Inspector({
   entry,
   library,
   visibilityChanged,
+  metadataSaved,
   close,
   edit,
   pack,
@@ -68,6 +71,7 @@ export function Inspector({
   entry: Entry;
   library: string;
   visibilityChanged: () => void;
+  metadataSaved: (details: AssetDetails) => void;
   close: () => void;
   edit: EditTag;
   pack?: Pack;
@@ -131,6 +135,7 @@ export function Inspector({
         />
       )}
       <Tags tags={entry.tags} edit={edit} />
+      <MetadataEditor entry={entry} library={library} saved={metadataSaved} />
       <dl>
         <dt>Format</dt>
         <dd>{extension(entry.name).toUpperCase() || "—"}</dd>

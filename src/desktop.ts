@@ -1,6 +1,7 @@
+import { sourceLink } from "./assetDetails";
 import { readFile, writeFile } from "node:fs/promises";
 import { Catalog } from "./catalog";
-import { app, BrowserWindow, dialog, ipcMain } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, shell } from "electron";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { once } from "node:events";
@@ -48,6 +49,16 @@ async function start() {
   );
   win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   win.webContents.on("will-navigate", (event) => event.preventDefault());
+  ipcMain.handle("open-source", async (event, value: unknown) => {
+    if (
+      event.senderFrame !== win.webContents.mainFrame ||
+      typeof value !== "string"
+    )
+      throw new Error("Invalid request");
+    const link = sourceLink(value);
+    if (!link) throw new Error("Expected an HTTP or HTTPS source");
+    await shell.openExternal(link);
+  });
   ipcMain.handle("choose", async (event) => {
     if (event.senderFrame !== win.webContents.mainFrame) return false;
     const { filePaths } = await dialog.showOpenDialog(win, {

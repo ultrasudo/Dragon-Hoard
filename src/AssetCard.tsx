@@ -73,6 +73,7 @@ export function AssetCard({
         </div>
         <strong>{asset.name}</strong>
         <span>
+          {asset.details.creator && asset.details.creator + " · "}
           {asset.tags.length
             ? asset.tags.map((t) => "#" + t).join("  ")
             : (pack?.name ?? asset.kind)}

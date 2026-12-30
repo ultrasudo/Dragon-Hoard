@@ -2,7 +2,10 @@ import type { PreviewTarget } from "./artwork";
 
 declare global {
   interface Window {
-    desktop?: { choose: () => Promise<boolean> };
+    desktop?: {
+      choose: () => Promise<boolean>;
+      openSource: (url: string) => Promise<void>;
+    };
   }
 }
 export const fileUrl = (path: string) =>

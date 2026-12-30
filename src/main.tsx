@@ -268,7 +268,7 @@ function App() {
             <Search />
             <input
               type="search"
-              placeholder="Search assets and tags"
+              placeholder="Search assets, tags, creators and sources"
               aria-label="Search assets and tags"
               value={q}
               onChange={(e) => filter({ q: e.target.value })}
@@ -484,6 +484,12 @@ function App() {
           entry={selected}
           library={data.id}
           visibilityChanged={() => reload((v) => v + 1)}
+          metadataSaved={(details) => {
+            select((asset) =>
+              asset?.path === selected.path ? { ...asset, details } : asset,
+            );
+            reload((v) => v + 1);
+          }}
           pack={packs.get(selected.packId ?? "")}
           openPack={() => openPack(selected.packId)}
           previews={() =>

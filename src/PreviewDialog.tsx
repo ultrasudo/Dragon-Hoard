@@ -1,3 +1,4 @@
+import { saveImageSelection } from "./api";
 import { AssetPicker } from "./AssetPicker";
 import { useRef, useState } from "react";
 import { ImagePlus, Star, Trash2, LibraryBig } from "lucide-react";
@@ -35,14 +36,22 @@ export function PreviewDialog({
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [picking, setPicking] = useState(false);
+  const [paths, setPaths] = useState(new Set<string>());
+  const [hide, setHide] = useState(false);
   const [removing, setRemoving] = useState(false);
   function choose(id: string) {
     setCurrent(id);
     setRemoving(false);
   }
+  function stopPicking() {
+    setPicking(false);
+    setPaths(new Set());
+    setHide(false);
+    setMessage("");
+  }
   async function edit(
-    action: "add" | "remove" | "cover",
-    files?: (File | string)[],
+    action: "add" | "library" | "remove" | "cover",
+    files?: File[],
   ) {
     if (files && files.length + ids.length > maxPreviews) {
       setMessage("You can add up to " + maxPreviews + " preview images.");
@@ -51,16 +60,24 @@ export function PreviewDialog({
     setBusy(true);
     setMessage("");
     try {
+      if (action === "library") {
+        const res = await saveImageSelection(library, paths, hide, target);
+        const next: string[] = await res.json();
+        setIds(next);
+        choose(next[next.length - paths.size]);
+        update(next);
+        stopPicking();
+        return;
+      }
       for (const file of files ?? [undefined]) {
-        if (file instanceof File && file.size > maxUploadBytes)
+        if (file && file.size > maxUploadBytes)
           throw new Error("Choose images up to 12 MB each.");
         const params = new URLSearchParams({ ...target, action });
-        if (typeof file === "string") params.set("source", file);
-        else if (!file) params.set("image", current);
+        if (!file) params.set("image", current);
         const res = await fetch("/api/previews?" + params, {
           method: "POST",
           headers: { "X-Hoard-Library": library },
-          body: file instanceof File ? file : undefined,
+          body: file,
         });
         if (!res.ok)
           throw new Error((await res.text()) || "Could not update previews.");
@@ -68,7 +85,6 @@ export function PreviewDialog({
         setIds(next);
         choose(file ? next[next.length - 1] : next[0]);
         update(next);
-        setPicking(false);
       }
     } catch (error) {
       setMessage(
@@ -82,14 +98,32 @@ export function PreviewDialog({
     <Dialog title="Preview images" subtitle={name} close={close} busy={busy}>
       <div className="artwork-editor">
         <p>
-          {"pack" in target
-            ? "Audio files inherit the pack cover unless they have their own preview."
-            : "The cover takes priority over any existing artwork for this file."}
+          {picking
+            ? "Choose PNG, JPEG or WebP images up to 12 MB each." +
+              (ids.length ? "" : " The first selection becomes the cover.")
+            : "pack" in target
+              ? "Audio files inherit the pack cover unless they have their own preview."
+              : "The cover takes priority over any existing artwork for this file."}
         </p>
         {picking ? (
           <fieldset disabled={busy}>
-            <AssetPicker onPick={(path) => edit("add", [path])} />
-            <button onClick={() => setPicking(false)}>Back to previews</button>
+            <AssetPicker
+              paths={paths}
+              onChange={setPaths}
+              artwork={{ target, limit: maxPreviews - ids.length }}
+            />
+            <label className="hide-option">
+              <input
+                type="checkbox"
+                checked={hide}
+                onChange={(event) => setHide(event.target.checked)}
+              />
+              Mark selected images as preview-only
+            </label>
+            <p className="hide-hint">
+              Hide originals from the asset library. Restore them anytime in
+              Preview only.
+            </p>
           </fieldset>
         ) : (
           <>
@@ -173,9 +207,28 @@ export function PreviewDialog({
         {message && <p role="alert">{message}</p>}
       </div>
       <footer>
-        <button className="primary cancel" disabled={busy} onClick={close}>
-          Done
-        </button>
+        {picking ? (
+          <>
+            <button disabled={busy} onClick={stopPicking}>
+              Back to previews
+            </button>
+            <button
+              className="primary cancel"
+              disabled={busy || !paths.size}
+              onClick={() => edit("library")}
+            >
+              {busy
+                ? "Saving…"
+                : paths.size === 1
+                  ? "Add 1 preview"
+                  : "Add " + paths.size + " previews"}
+            </button>
+          </>
+        ) : (
+          <button className="primary cancel" disabled={busy} onClick={close}>
+            Done
+          </button>
+        )}
       </footer>
     </Dialog>
   );

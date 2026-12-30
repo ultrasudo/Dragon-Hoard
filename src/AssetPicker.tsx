@@ -2,13 +2,20 @@ import { useState, useEffect } from "react";
 import { Search, ChevronLeft, ChevronRight } from "lucide-react";
 import type { Gallery } from "./catalog";
 import type { Pack } from "./packs";
+import type { PreviewTarget } from "./artwork";
 
-type PickerProps =
-  | { paths: Set<string>; onChange: (paths: Set<string>) => void; pack?: Pack }
-  | { onPick: (path: string) => void };
+interface PickerProps {
+  paths: Set<string>;
+  onChange: (paths: Set<string>) => void;
+  pack?: Pack;
+  artwork?: { target: PreviewTarget; limit: number };
+}
 
-export function AssetPicker(props: PickerProps) {
-  const artwork = "onPick" in props;
+export function AssetPicker({ paths, onChange, pack, artwork }: PickerProps) {
+  const target = artwork?.target;
+  const ownerPack = target && "pack" in target ? target.pack : "";
+  const ownerFile = target && "path" in target ? target.path : "";
+  const [inPack, setInPack] = useState(!!ownerPack);
   const [q, search] = useState("");
   const [offset, page] = useState(0);
   const [data, setData] = useState<Gallery>();
@@ -25,7 +32,10 @@ export function AssetPicker(props: PickerProps) {
               new URLSearchParams({
                 q,
                 offset: String(offset),
-                ...(artwork ? { artwork: "1" } : {}),
+                ...(ownerPack || ownerFile
+                  ? { artwork: "1", ownerPack, ownerFile }
+                  : {}),
+                ...(inPack ? { pack: ownerPack } : {}),
               }),
             { signal: controller.signal },
           );
@@ -42,57 +52,89 @@ export function AssetPicker(props: PickerProps) {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [q, offset, artwork]);
-  const custom = new Set(
+  }, [q, offset, ownerPack, ownerFile, inPack]);
+
+  const reserved = new Set(
     data?.packs
-      .filter((p) => p.folder === null && !artwork && p.id !== props.pack?.id)
+      .filter((p) => p.folder === null && !artwork && p.id !== pack?.id)
       .map((p) => p.id),
   );
   const selectable =
-    data?.assets.filter((a) => !a.packId || !custom.has(a.packId)) ?? [];
-  const all =
-    !artwork &&
-    selectable.length > 0 &&
-    selectable.every((a) => props.paths.has(a.path));
+    data?.assets
+      .filter((a) => !a.alreadyAdded && !(a.packId && reserved.has(a.packId)))
+      .map((a) => a.path) ?? [];
+  const available = selectable.filter((path) => !paths.has(path));
+  const remaining = artwork ? artwork.limit - paths.size : Infinity;
+  const clearPage = selectable.length > 0 && !available.length;
   function toggle(files: string[], remove: boolean) {
-    if (artwork) return;
-    const next = new Set(props.paths);
-    for (const path of files)
+    const next = new Set(paths);
+    for (const path of files) {
       if (remove) next.delete(path);
       else next.add(path);
-    props.onChange(next);
+    }
+    onChange(next);
   }
   return (
     <div className="picker">
-      <label>
-        <Search />
-        <input
-          type="search"
-          placeholder="Find assets"
-          aria-label="Find assets"
-          value={q}
-          onChange={(event) => {
-            search(event.target.value);
-            page(0);
-          }}
-        />
-      </label>
-      <div className="picker-actions">
-        {!artwork && (
-          <>
+      <div className="picker-search">
+        <label>
+          <Search />
+          <input
+            type="search"
+            placeholder={artwork ? "Find images" : "Find assets"}
+            aria-label={artwork ? "Find images" : "Find assets"}
+            value={q}
+            onChange={(event) => {
+              search(event.target.value);
+              page(0);
+            }}
+          />
+        </label>
+        {ownerPack && (
+          <div className="switch">
             <button
-              disabled={!selectable.length}
-              onClick={() =>
-                toggle(
-                  selectable.map((a) => a.path),
-                  all,
-                )
-              }
+              aria-pressed={inPack}
+              onClick={() => {
+                setInPack(true);
+                page(0);
+              }}
             >
-              {all ? "Clear page" : "Select page"}
+              This pack
             </button>
-            <small>{props.paths.size} selected</small>
-          </>
+            <button
+              aria-pressed={!inPack}
+              onClick={() => {
+                setInPack(false);
+                page(0);
+              }}
+            >
+              All images
+            </button>
+          </div>
+        )}
+      </div>
+      <div className="picker-actions">
+        <button
+          disabled={!selectable.length || (!clearPage && !remaining)}
+          onClick={() =>
+            toggle(
+              clearPage ? selectable : available.slice(0, remaining),
+              clearPage,
+            )
+          }
+        >
+          {clearPage
+            ? "Clear page"
+            : available.length > remaining && remaining
+              ? "Select first " + remaining
+              : "Select page"}
+        </button>
+        <small aria-live="polite">
+          {paths.size}
+          {artwork && "/" + artwork.limit} selected
+        </small>
+        {artwork && paths.size > 0 && (
+          <button onClick={() => onChange(new Set())}>Clear all</button>
         )}
         {data && data.matched > 60 && (
           <div className="pages">
@@ -114,20 +156,33 @@ export function AssetPicker(props: PickerProps) {
           </div>
         )}
       </div>
-      <div className="choices" key={q + offset}>
+      <div
+        className={artwork ? "choices art-grid" : "choices"}
+        key={q + offset + inPack}
+      >
         {!data ? (
           <p>{failed ? "Could not load assets." : "Loading…"}</p>
         ) : !data.matched ? (
-          <p>No matching assets</p>
+          <p>
+            {inPack
+              ? "No matching images in this pack. Try All images."
+              : artwork
+                ? "No matching images."
+                : "No matching assets"}
+          </p>
         ) : (
           data.assets.map((a) => {
+            const checked = paths.has(a.path);
             if (artwork)
               return (
                 <button
                   className="art-choice"
                   title={a.path}
+                  aria-label={a.path}
+                  aria-pressed={checked}
                   key={a.path}
-                  onClick={() => props.onPick(a.path)}
+                  disabled={a.alreadyAdded || (!checked && !remaining)}
+                  onClick={() => toggle([a.path], checked)}
                 >
                   <img
                     loading="lazy"
@@ -136,20 +191,28 @@ export function AssetPicker(props: PickerProps) {
                       "/api/thumbnail?" + new URLSearchParams({ path: a.path })
                     }
                   />
-                  <span>{a.path}</span>
+                  {checked && <b>{[...paths].indexOf(a.path) + 1}</b>}
+                  <span>{a.name}</span>
+                  <small>
+                    {a.alreadyAdded
+                      ? "Already added"
+                      : a.previewOnly
+                        ? "Preview only"
+                        : a.path.slice(0, -a.name.length) || "/"}
+                  </small>
                 </button>
               );
-            const reserved = a.packId && custom.has(a.packId);
+            const taken = !!a.packId && reserved.has(a.packId);
             return (
               <label key={a.path} title={a.path}>
                 <input
                   type="checkbox"
-                  checked={props.paths.has(a.path)}
-                  disabled={!!reserved}
-                  onChange={() => toggle([a.path], props.paths.has(a.path))}
+                  checked={checked}
+                  disabled={taken}
+                  onChange={() => toggle([a.path], checked)}
                 />
                 <span>{a.path}</span>
-                {reserved && <small>In another pack</small>}
+                {taken && <small>In another pack</small>}
               </label>
             );
           })

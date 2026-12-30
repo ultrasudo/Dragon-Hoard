@@ -1,7 +1,7 @@
 import { FolderPlus, Plus, X } from "lucide-react";
 import { useState } from "react";
 import { bytes } from "./api";
-import { extension } from "./formats";
+import { assetKind, extension } from "./formats";
 import { Picker } from "./ImportPicker";
 import {
   archiveFormats,
@@ -9,6 +9,7 @@ import {
   materialQualities,
   materialQuality,
   modelQualities,
+  planVariants,
   suggestVariant,
   type MaterialQuality,
   type ModelUpload,
@@ -17,27 +18,32 @@ import {
 
 type Materials = ModelUpload["materials"];
 
+export function modelCandidate(name: string) {
+  return extension(name) === "zip" || assetKind(name) === "3D models";
+}
+
 export function useModelImport(
   primary: File,
   formats: File[],
   destination: string,
 ) {
+  const [newQuality, setNewQuality] = useState<Variant["quality"] | "Auto">(
+    "Auto",
+  );
   const [materials, setMaterials] = useState<Materials>([]);
   const [edits, setEdits] = useState(new Map<File, Variant>());
   const variants = [];
   const other = [];
   for (const file of [primary, ...formats]) {
     const variant = edits.get(file) ?? suggestVariant(file.name);
-    if (isModel(variant) || extension(file.name) === "zip")
-      variants.push({ file, variant });
+    if (modelCandidate(file.name)) variants.push({ file, variant });
     else if (file !== primary) other.push(file);
   }
   const active = variants.some(({ variant }) => isModel(variant));
+  const plan = planVariants(variants, primary, destination);
   const upload = active
     ? {
-        variants: variants.map(({ file, variant }) =>
-          file === primary ? { ...variant, name: destination } : variant,
-        ),
+        variants: [...plan.variants.values()],
         materials,
       }
     : undefined;
@@ -55,6 +61,17 @@ export function useModelImport(
     variants,
     other,
     upload,
+    formats: formats.map((file) => {
+      const name = plan.variants.get(file)?.name;
+      return active && name && name !== file.name ? { name, file } : file;
+    }),
+    conflict:
+      plan.conflict ||
+      (!active && plan.repeated
+        ? "Select the 3D format inside these ZIP files to use model qualities."
+        : ""),
+    newQuality,
+    setNewQuality,
     edit,
     materials,
     setMaterials,
@@ -92,9 +109,14 @@ export function VariantFields({
           </select>
         </label>
       )}
+      <div className="variant-head" aria-hidden="true">
+        <span>Model file</span>
+        <span>Format</span>
+        <span>Quality</span>
+      </div>
       <div className="variant-list">
-        {variants.map(({ file, variant }) => (
-          <div className="variant-row" key={file.name}>
+        {variants.map(({ file, variant }, index) => (
+          <div className="variant-row" key={index + "-" + file.name}>
             <div title={file.name}>
               <span>{file.name}</span>
               <small>

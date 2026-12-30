@@ -41,7 +41,7 @@ Choose **Import asset** and select the main file. You can rename the copy and cl
 
 For an asset with multiple files, use the same dialog.
 
-- **Add formats** attaches other versions you already have, such as OBJ and GLB copies of an FBX. Each file keeps its own name. Dragon Hoard does not convert between formats.
+- **Add formats** (or **Add models** for a 3D model) attaches other versions you already have, such as OBJ and GLB copies of an FBX. Each file keeps its own name. Dragon Hoard does not convert between formats.
 - Enter **Publisher / creator**, **Source** and **License** as needed. The license can be a name or URL.
 - Under **License file**, choose **Attach file** to upload a document or **Use existing** to search this library by filename, license, creator or asset. Check the source asset path when names match. Choosing a file fills an empty **License** field and saves an independent copy in the new asset folder.
 - **Add previews** accepts multiple images and videos. The first image is the cover. Select the star on a different image to use it instead. Remove a file with × before importing.
@@ -69,11 +69,15 @@ A folder pack linked to the entire library automatically includes imported asset
 For a Fab download with four qualities each of FBX, GLB, glTF, USDZ and Unreal, use a single **Import asset** dialog.
 
 1. Choose a main file such as `onion_tlwmdcwiw_high.glb`. A self-contained GLB can be previewed in the inspector.
-2. Use **Add formats** to select the remaining model files. Check the suggested Raw, High, Medium and Low qualities. A filename ending in `_mid` maps to Medium. Use the batch dropdown to label unmarked FBX ZIPs together. You can correct individual ZIP labels as well.
+2. Under **Model quality**, select **Auto quality** and use **Add models** to choose the remaining mesh files. Check each row, including the main model. Dragon Hoard recognizes Raw, High, Medium (including `_mid`) and Low. You can also select a quality before adding a batch. For a ZIP, first choose the 3D format inside it. The batch dropdown can label several unmarked FBX ZIPs together.
 3. Under **Materials & textures**, choose **Add files** for maps, material files or archives such as `onion_tlwmdcwiw_exr_raw.zip`. Use **Add folder** for a texture directory with subfolders. **Auto quality** reads the file and folder names. You can also pick a quality or resolution before adding a batch, or change it on the group afterwards. Use **Shared** for files every quality needs.
 4. Add credits, a license and previews, then click **Import**. One card represents the whole model. The JSON beside the main file records the variants and relative material paths. Material sets live in `Materials/<quality>/` inside the asset folder and stay out of the gallery.
 
-In the inspector, changing **File format** keeps the same **Model quality** when available. **Material quality** follows a matching model level and can be changed independently. **Model + materials (ZIP)** contains the chosen model, that material set and shared files. A quality-specific file takes precedence over a shared file with the same relative path. The export restores the original folder structure beside the model. The ordinary download button saves just the chosen model. **Make available offline** keeps all variants and materials together.
+Each model quality uses an actual file you supply. Dragon Hoard does not generate simplified meshes. If several qualities share a filename like `Onion.fbx`, each alternate keeps its name under `Formats/<quality>/`. The main file stays at the top of the asset folder.
+
+In the inspector, **Model quality** switches the mesh used for previews and downloads. Changing **File format** keeps the same model level when available. **Material quality** follows the model until you choose a different material set. Choose **Match model quality** to restore automatic matching.
+
+**Model + materials (ZIP)** contains the chosen model, that material set and shared files. A quality-specific file takes precedence over a shared file with the same relative path. The export restores the original folder structure beside the model. The ordinary download button saves just the chosen model. **Make available offline** keeps all variants and materials together.
 
 Source ZIPs stay intact. Dragon Hoard does not extract vendor archives, rewrite references or apply external materials to the 3D viewer. If the vendor supplies textures inside the model ZIP, keep them there. Attach separate downloads under **Materials & textures**.
 

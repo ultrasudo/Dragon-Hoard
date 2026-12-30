@@ -408,7 +408,8 @@ function App() {
       {dialog}
       {data && selected && (
         <Inspector
-          key={data.id + mediaKey + selected.path}
+          key={data.id + selected.path}
+          mediaKey={mediaKey}
           request={data.drive ? request : undefined}
           offline={offline}
           entry={selected}

@@ -131,7 +131,7 @@ export function planVariants(
     )
       variant.name = variant.quality + "/" + variant.name;
   }
-  return { variants, conflict };
+  return { variants, conflict, repeated: duplicate.size > 0 };
 }
 
 export function variantFor(

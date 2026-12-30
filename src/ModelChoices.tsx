@@ -122,6 +122,11 @@ export function ModelMaterials({
           ))}
         </select>
       </label>
+      {selected && levels.length > 1 && (
+        <button className="match-quality" onClick={() => select("")}>
+          Match model quality
+        </button>
+      )}
       <details>
         <summary>
           {files.length} material {files.length === 1 ? "file" : "files"}

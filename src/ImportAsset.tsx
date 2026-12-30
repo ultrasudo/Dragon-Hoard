@@ -18,10 +18,16 @@ import {
 import { previewTypes, videoTypes } from "./artwork";
 import { CreditFields } from "./CreditFields";
 import { Dialog } from "./Dialog";
+import { modelQualities } from "./modelFiles";
 import { mediaType } from "./formats";
 import { LicensePicker } from "./LicensePicker";
 import { Picker } from "./ImportPicker";
-import { MaterialFields, VariantFields, useModelImport } from "./ImportModel";
+import {
+  MaterialFields,
+  VariantFields,
+  useModelImport,
+  modelCandidate,
+} from "./ImportModel";
 import { ImportPreviews } from "./ImportPreviews";
 import {
   imageLimit,
@@ -125,12 +131,25 @@ function ImportDialog({
 
   function add(files: File[], type: "formats" | "previews") {
     const next = [...(type === "formats" ? formats : previews), ...files];
-    const names = next.map((item) => item.name.normalize().toLowerCase());
-    if (new Set(names).size !== next.length)
-      return setError("Two files have the same name. Rename one or remove it.");
+    const names = new Set<string>();
+    for (const item of next) {
+      // Repeated model names are resolved by their quality in the variant list.
+      if (type === "formats" && modelCandidate(item.name)) continue;
+      const key = item.name.normalize().toLowerCase();
+      if (names.has(key))
+        return setError(
+          "Two files have the same name. Rename one or remove it.",
+        );
+      names.add(key);
+    }
     if (type === "formats") {
-      if (names.includes(destination.normalize().toLowerCase()))
+      if (names.has(destination.normalize().toLowerCase()))
         return setError("The main file is already included.");
+      if (model.upload && model.newQuality !== "Auto")
+        model.edit(
+          files.filter((f) => modelCandidate(f.name)),
+          { quality: model.newQuality },
+        );
       setFormats(next);
     } else {
       if (next.length > maxPreviews)
@@ -154,7 +173,7 @@ function ImportDialog({
   }
 
   async function submit() {
-    if (!destination || pending.current) return;
+    if (!destination || pending.current || model.conflict) return;
     const controller = new AbortController();
     pending.current = controller;
     setBusy(true);
@@ -168,7 +187,7 @@ function ImportDialog({
         ? importBody(
             credits,
             file,
-            formats,
+            model.formats,
             previews,
             licenseFile,
             model.upload,
@@ -227,17 +246,35 @@ function ImportDialog({
               onChange={(event) => setName(event.target.value)}
             />
           </label>
-          <div className="import-row">
+          <div className="import-row model-add">
             <div>
-              <b>{model.upload ? "3D model variants" : "Other formats"}</b>
+              <b>{model.upload ? "Model quality" : "Other formats"}</b>
               <small>
                 {model.upload
-                  ? "Check the format and quality of each model."
+                  ? "Add mesh files for each quality or format."
                   : "Keep alternate files on the same asset card."}
               </small>
             </div>
+            {model.upload && (
+              <select
+                aria-label="Quality for new models"
+                value={model.newQuality}
+                onChange={(event) =>
+                  model.setNewQuality(
+                    event.target.value as typeof model.newQuality,
+                  )
+                }
+              >
+                <option value="Auto">Auto quality</option>
+                {modelQualities
+                  .filter((q) => q !== "Default")
+                  .map((q) => (
+                    <option key={q}>{q}</option>
+                  ))}
+              </select>
+            )}
             <Picker
-              title="Add formats"
+              title={model.upload ? "Add models" : "Add formats"}
               inputLabel="Other formats"
               multiple
               choose={(files) => add(files, "formats")}
@@ -335,7 +372,9 @@ function ImportDialog({
           </div>
         </div>
       </div>
-      {error && <p role="alert">{error}</p>}
+      {(model.conflict || error) && (
+        <p role="alert">{model.conflict || error}</p>
+      )}
       <footer>
         <small role="status">
           {files.length} {files.length === 1 ? "upload" : "uploads"} ·{" "}
@@ -349,7 +388,7 @@ function ImportDialog({
         </button>
         <button
           className="primary"
-          disabled={busy || !destination}
+          disabled={busy || !destination || !!model.conflict}
           onClick={submit}
         >
           {busy ? "Importing…" : "Import"}

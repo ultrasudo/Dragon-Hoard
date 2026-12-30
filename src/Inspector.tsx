@@ -62,6 +62,7 @@ function Preview({
 }
 export function Inspector({
   entry,
+  mediaKey,
   offline,
   request,
   library,
@@ -74,6 +75,7 @@ export function Inspector({
   openPack,
 }: {
   entry: Entry;
+  mediaKey: string;
   library: string;
   offline: boolean;
   request?: RequestTransfer;
@@ -113,7 +115,7 @@ export function Inspector({
       )
       .catch(() => measured(-1));
     return () => controller.abort();
-  }, [path]);
+  }, [path, mediaKey]);
   return (
     <aside className="inspector">
       <header>
@@ -122,7 +124,7 @@ export function Inspector({
           <X />
         </button>
       </header>
-      <div className="preview" key={path}>
+      <div className="preview" key={mediaKey + path}>
         {active.kind === "Unity packages" ? (
           <UnityPreview
             entry={active}
@@ -149,7 +151,6 @@ export function Inspector({
         <>
           <ModelChoices entry={entry} path={path} choose={choose} />
           <ModelMaterials
-            key={path}
             model={entry.files.model}
             library={library}
             asset={entry.path}

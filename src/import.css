@@ -75,7 +75,7 @@ dialog[open]:has(> .import-content) {
   margin: 8px 0 12px;
 }
 .license-picker button {
-  flex: 1 0 auto;
+  flex: 1 1 auto;
   padding: 6px;
   gap: 5px;
   height: 40px;
@@ -175,7 +175,7 @@ dialog[open]:has(> .import-content) {
 .import-tile:has([aria-pressed="true"]) {
   border: 1px solid var(--accent);
 }
-@media (max-width: 530px) {
+@media (max-width: 600px) {
   .import-credits {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -211,6 +211,13 @@ dialog[open]:has(> .import-content) {
   font-size: 13px;
   padding: 0 0 12px;
 }
+.model-add > div {
+  margin-right: auto;
+}
+.model-add select {
+  height: 36px;
+}
+.model-add select,
 .model-variants select,
 .materials select {
   background: #15171a;
@@ -231,6 +238,16 @@ dialog[open]:has(> .import-content) {
   max-height: 210px;
   overflow: auto;
 }
+.variant-head {
+  color: #abb0ba;
+  text-align: center;
+  font-size: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.variant-head span:first-child {
+  text-align: left;
+}
+.variant-head,
 .variant-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 88px 90px 28px;
@@ -299,6 +316,12 @@ dialog[open]:has(> .import-content) {
 .model-materials {
   margin: 0 0 10px;
 }
+.match-quality {
+  color: var(--accent);
+  padding: 0;
+  margin: -3px 0 12px;
+  font-size: 12px;
+}
 .model-materials summary {
   cursor: pointer;
   color: #bbc1cc;
@@ -312,6 +335,13 @@ dialog[open]:has(> .import-content) {
   margin-top: 5px;
 }
 @media (max-width: 530px) {
+  .model-add > div {
+    flex: 1 1 100%;
+  }
+  .model-add select {
+    flex: 1;
+  }
+  .variant-head,
   .variant-row {
     grid-template-columns: minmax(0, 1fr) 78px 78px 26px;
     gap: 3px;

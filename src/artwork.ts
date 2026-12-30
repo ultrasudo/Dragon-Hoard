@@ -3,8 +3,6 @@ import type { Pack } from "./packs";
 import { mediaType } from "./formats";
 
 export const previewTypes = ["image/png", "image/jpeg", "image/webp"];
-export const maxUploadBytes = 12 * 1024 * 1024;
-export const maxPreviews = 100;
 export type PreviewTarget = { pack: string } | { path: string };
 export interface PreviewBytes {
   thumb: Uint8Array;

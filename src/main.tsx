@@ -1,54 +1,52 @@
+import { pageSize } from "./limits";
 import { PackDialog } from "./PackDialog";
 import { PreviewDialog, type PreviewSelection } from "./PreviewDialog";
 import { packArt } from "./artwork";
-import { useState, useEffect } from "react";
+import { useState } from "react";
+import { LibrarySidebar } from "./LibrarySidebar";
+import { initial, useGallery } from "./useGallery";
+import { MetadataDrafts } from "./MetadataEditor";
 import { createRoot } from "react-dom/client";
 import {
   Package,
   ImagePlus,
   Pencil,
-  Layers,
-  LayoutGrid,
   EyeOff,
   Eye,
   LibraryBig,
   Search,
   RefreshCw,
-  Tags,
   ChevronLeft,
   ChevronRight,
   Plus,
   X,
 } from "lucide-react";
-import type { Gallery, Asset } from "./catalog";
 import { ImageVisibility } from "./ImageVisibility";
 import { Inspector } from "./Inspector";
-import { AssetCard, icons } from "./AssetCard";
+import { AssetCard } from "./AssetCard";
 import "./style.css";
 import "./packs.css";
 
-const initial = { view: "", pack: "", q: "", kind: "", tag: "", offset: 0 };
 function App() {
-  const [filters, setFilters] = useState(initial);
-  const [data, setData] = useState<Gallery | null>();
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(true);
-  const [selected, select] = useState<Asset>();
-  const [marked, mark] = useState<Set<string>>();
-  const images = data?.assets.filter((asset) => asset.kind === "Images") ?? [];
-  function openAsset(asset: Asset) {
-    if (!marked) {
-      select(asset);
-      return;
-    }
-    const next = new Set(marked);
-    if (next.has(asset.path)) next.delete(asset.path);
-    else next.add(asset.path);
-    mark(next);
-  }
-  const [revision, reload] = useState(0);
+  const {
+    data,
+    filters,
+    filter,
+    previewOnly,
+    busy,
+    error,
+    selected,
+    select,
+    openAsset,
+    marked,
+    mark,
+    images,
+    refresh,
+    choose,
+    edit,
+    reload,
+  } = useGallery();
   const { q, kind, tag, offset, pack, view } = filters;
-  const previewOnly = view === "preview-only";
   const [editing, setEditing] = useState<"new" | "edit">();
   const [preview, setPreview] = useState<PreviewSelection>();
   const packs = new Map(data?.packs.map((item) => [item.id, item]));
@@ -64,204 +62,24 @@ function App() {
         previews: current.previews,
       });
   }
-  const [refresh, setRefresh] = useState(false);
-  function filter(change: Partial<typeof initial>) {
-    mark(undefined);
-    setFilters({ ...filters, offset: 0, ...change });
-    select(undefined);
-  }
-
-  useEffect(() => {
-    const controller = new AbortController();
-    const params = new URLSearchParams({
-      view,
-      kind,
-      q,
-      pack,
-      tag,
-      offset: String(offset),
-    });
-    if (refresh) params.set("refresh", "1");
-    setBusy(true);
-    const timer = setTimeout(
-      async () => {
-        try {
-          const res = await fetch("/api/gallery?" + params, {
-            signal: controller.signal,
-          });
-          if (!res.ok) throw new Error();
-          const next: Gallery | null = await res.json();
-          if (controller.signal.aborted) return;
-          setData(next);
-          mark(undefined);
-          select(
-            (asset) =>
-              asset && next?.assets.find((item) => item.path === asset.path),
-          );
-          setError("");
-          if (next && pack && !next.packs.some((p) => p.id === pack))
-            setFilters(initial);
-          else if (next && kind && !next.kinds.some(([name]) => name === kind))
-            setFilters({ ...filters, kind: "", offset: 0 });
-          else if (next && offset && !next.assets.length)
-            setFilters({ ...filters, offset: 0 });
-        } catch {
-          if (!controller.signal.aborted)
-            setError("Library unavailable. Check access and refresh.");
-        } finally {
-          if (!controller.signal.aborted) {
-            setBusy(false);
-            setRefresh(false);
-          }
-        }
-      },
-      q ? 200 : 0,
-    );
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [filters, revision, refresh]);
-
-  async function choose() {
-    try {
-      if (await window.desktop?.choose()) {
-        select(undefined);
-        setData(undefined);
-        setFilters(initial);
-        reload((v) => v + 1);
-      }
-    } catch {
-      setError("Unable to open this library.");
-    }
-  }
-
-  async function edit(action: "add" | "remove", value: string) {
-    if (!selected || !data) return;
-    const response = await fetch(
-      "/api/tags?" + new URLSearchParams({ path: selected.path }),
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: data.id, action, tag: value }),
-      },
-    );
-    if (!response.ok) throw new Error();
-    const normalized = value
-      .trim()
-      .replace(/^#+/, "")
-      .trim()
-      .normalize()
-      .toLowerCase();
-    select((current) =>
-      current === selected
-        ? {
-            ...current,
-            tags:
-              action === "add"
-                ? [...new Set([...current.tags, normalized])].sort()
-                : current.tags.filter((t) => t !== normalized),
-          }
-        : current,
-    );
-    reload((v) => v + 1);
-  }
-
   const add = (
     <button className="primary" onClick={choose}>
       <Plus />
       Open library
     </button>
   );
-  const pages = data ? Math.ceil(data.matched / 60) : 0;
+  const pages = data ? Math.ceil(data.matched / pageSize) : 0;
   return (
     <>
-      <nav>
-        <header>
-          <Layers className="logo" />
-          Dragon Hoard
-        </header>
-        <div className="filters">
-          {window.desktop && add}
-          <h4>Library</h4>
-          <button
-            className={!kind && !tag && !pack && !previewOnly ? "active" : ""}
-            onClick={() => filter(initial)}
-          >
-            <LayoutGrid />
-            <span>All assets</span>
-            {current || previewOnly ? null : data?.total}
-          </button>
-          {!previewOnly &&
-            data?.kinds.map(([type, count]) => {
-              const Icon = icons[type];
-              return (
-                <button
-                  key={type}
-                  className={kind === type ? "active" : ""}
-                  onClick={() => filter({ kind: type === kind ? "" : type })}
-                >
-                  <Icon />
-                  <span>{type}</span>
-                  {count}
-                </button>
-              );
-            })}
-          {data && (
-            <>
-              <button
-                className={previewOnly ? "active" : ""}
-                onClick={() => filter({ ...initial, view: "preview-only" })}
-              >
-                <EyeOff />
-                <span>Preview only</span>
-                {data.previewOnlyCount}
-              </button>
-              <div className="group-heading">
-                <h4>Packs</h4>
-                <button
-                  aria-label="New pack"
-                  title="New pack"
-                  onClick={() => setEditing("new")}
-                >
-                  <Plus />
-                </button>
-              </div>
-              {data.packs.map((item) => (
-                <button
-                  key={item.id}
-                  className={pack === item.id ? "pack-row active" : "pack-row"}
-                  onClick={() => openPack(pack === item.id ? "" : item.id)}
-                >
-                  {packArt(item) ? (
-                    <img alt="" src={packArt(item)} loading="lazy" />
-                  ) : (
-                    <Package />
-                  )}
-                  <span>{item.name}</span>
-                  {item.count}
-                </button>
-              ))}
-              {!data.packs.length && (
-                <p>Group assets into packs and share cover art.</p>
-              )}
-            </>
-          )}
-          <h4>Tags</h4>
-          {!data?.tags.length && <p>Tag an asset to find it here.</p>}
-          {data?.tags.map(([name, count]) => (
-            <button
-              className={tag === name ? "active" : ""}
-              key={name}
-              onClick={() => filter({ tag: tag === name ? "" : name })}
-            >
-              <Tags />
-              <span>{name}</span>
-              {count}
-            </button>
-          ))}
-        </div>
-      </nav>
+      <LibrarySidebar
+        data={data}
+        filters={filters}
+        filter={filter}
+        previewOnly={previewOnly}
+        add={add}
+        openPack={openPack}
+        addPack={() => setEditing("new")}
+      />
       <main>
         <header>
           <label>
@@ -280,14 +98,7 @@ function App() {
               Add pack
             </button>
           )}
-          <button
-            title="Refresh library"
-            disabled={busy}
-            onClick={() => {
-              select(undefined);
-              setRefresh(true);
-            }}
-          >
+          <button title="Refresh library" disabled={busy} onClick={refresh}>
             <RefreshCw />
           </button>
         </header>
@@ -400,15 +211,15 @@ function App() {
                   <button
                     aria-label="Previous page"
                     disabled={!!marked || !offset}
-                    onClick={() => filter({ offset: offset - 60 })}
+                    onClick={() => filter({ offset: offset - pageSize })}
                   >
                     <ChevronLeft />
                   </button>
-                  {offset / 60 + 1} / {pages}
+                  {offset / pageSize + 1} / {pages}
                   <button
                     aria-label="Next page"
-                    disabled={!!marked || offset + 60 >= data.matched}
-                    onClick={() => filter({ offset: offset + 60 })}
+                    disabled={!!marked || offset + pageSize >= data.matched}
+                    onClick={() => filter({ offset: offset + pageSize })}
                   >
                     <ChevronRight />
                   </button>
@@ -435,7 +246,7 @@ function App() {
                   library={data.id}
                   paths={marked}
                   hide={!previewOnly}
-                  changed={() => reload((v) => v + 1)}
+                  changed={reload}
                 />
                 <button onClick={() => mark(undefined)}>Cancel</button>
               </div>
@@ -483,12 +294,12 @@ function App() {
           key={selected.path}
           entry={selected}
           library={data.id}
-          visibilityChanged={() => reload((v) => v + 1)}
+          visibilityChanged={reload}
           metadataSaved={(details) => {
             select((asset) =>
               asset?.path === selected.path ? { ...asset, details } : asset,
             );
-            reload((v) => v + 1);
+            reload();
           }}
           pack={packs.get(selected.packId ?? "")}
           openPack={() => openPack(selected.packId)}
@@ -511,7 +322,7 @@ function App() {
           saved={(id) => {
             setEditing(undefined);
             openPack(id);
-            reload((v) => v + 1);
+            reload();
           }}
         />
       )}
@@ -528,11 +339,15 @@ function App() {
                   ? { ...asset, previews: ids }
                   : asset,
               );
-            reload((v) => v + 1);
+            reload();
           }}
         />
       )}
     </>
   );
 }
-createRoot(document.getElementById("root")!).render(<App />);
+createRoot(document.getElementById("root")!).render(
+  <MetadataDrafts>
+    <App />
+  </MetadataDrafts>,
+);

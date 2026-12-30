@@ -1,4 +1,5 @@
-import { normalizeTag } from "./sidecar";
+import { pageSize } from "./limits";
+import { normalizeTag } from "./assetDetails";
 import type { AssetDetails } from "./assetDetails";
 import { MetadataStore } from "./metadata";
 import { previewTypes } from "./artwork";
@@ -146,7 +147,7 @@ export class Catalog {
         !tags.some((t) => t.includes(search))
       )
         continue;
-      if (matched++ >= offset && assets.length < 60)
+      if (matched++ >= offset && assets.length < pageSize)
         assets.push({
           ...entry,
           previewOnly,

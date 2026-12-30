@@ -1,16 +1,11 @@
+import { pageSize, maxPreviews, maxUploadBytes, imageLimit } from "./limits";
 import { buffer } from "node:stream/consumers";
 import { stat, readFile } from "node:fs/promises";
 import { assetKind, mediaType } from "./formats";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Library } from "./library";
 import type { Catalog } from "./catalog";
-import {
-  maxPreviews,
-  maxUploadBytes,
-  previewTypes,
-  type PreviewTarget,
-  type PreviewBytes,
-} from "./artwork";
+import { previewTypes, type PreviewTarget, type PreviewBytes } from "./artwork";
 import { preparePreview } from "./thumbnails";
 
 class PreviewError extends Error {
@@ -24,7 +19,7 @@ class PreviewError extends Error {
 
 function checkSize(length: number) {
   if (!Number.isSafeInteger(length) || length <= 0 || length > maxUploadBytes)
-    throw new PreviewError("Choose an image up to 12 MB.", 413);
+    throw new PreviewError(`Choose an image up to ${imageLimit}.`, 413);
 }
 
 async function readSelection(req: IncomingMessage, limit: number) {
@@ -120,7 +115,7 @@ export async function servePreview(
   const action = params.get("action") ?? "";
   try {
     if (action === "visibility") {
-      const { paths, hide } = await readSelection(req, 60);
+      const { paths, hide } = await readSelection(req, pageSize);
       for (const path of paths) {
         if (assetKind(path) !== "Images")
           throw new PreviewError("Only images can be marked preview-only.");

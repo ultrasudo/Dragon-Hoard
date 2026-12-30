@@ -25,3 +25,10 @@ export function sourceLink(source: string) {
     // Plain store names and other non-URL sources are valid credits.
   }
 }
+
+export function normalizeTag(value: string) {
+  const tag = value.trim().replace(/^#+/, "").trim().normalize().toLowerCase();
+  if (!tag || tag.length > 48 || /[\x00-\x1f,]/.test(tag))
+    throw new Error("Invalid tag");
+  return tag;
+}

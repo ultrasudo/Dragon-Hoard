@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { createContext, useContext, useState, type ReactNode } from "react";
 import { ExternalLink, Save } from "lucide-react";
 import {
   creatorLimit,
@@ -23,6 +23,22 @@ const messages: Record<MetadataStorage, string> = {
     "Saved in the catalog only. Another writer or a changed file prevented syncing. Compare both copies before retrying.",
 };
 
+// Session drafts survive inspector changes without persisting uncommitted
+// metadata in the library or mixing identical paths from different roots.
+function useDraftStore() {
+  const [drafts, setDrafts] = useState(new Map<string, AssetDetails>());
+  return { drafts, setDrafts };
+}
+const DraftContext = createContext<ReturnType<typeof useDraftStore> | null>(
+  null,
+);
+export function MetadataDrafts({ children }: { children: ReactNode }) {
+  const store = useDraftStore();
+  return (
+    <DraftContext.Provider value={store}>{children}</DraftContext.Provider>
+  );
+}
+
 export function MetadataEditor({
   entry,
   library,
@@ -32,14 +48,30 @@ export function MetadataEditor({
   library: string;
   saved: (details: AssetDetails) => void;
 }) {
-  const [draft, setDraft] = useState<AssetDetails>();
+  const { drafts, setDrafts } = useContext(DraftContext)!;
+  const key = library + "/" + entry.path;
+  const draft = drafts.get(key);
+  function setDraft(next?: AssetDetails) {
+    setDrafts((current) => {
+      // An older save finishing in the background must not discard a newer edit.
+      if (!next && current.get(key) !== draft) return current;
+      const updated = new Map(current);
+      if (
+        next &&
+        (next.source !== entry.details.source ||
+          next.creator !== entry.details.creator)
+      )
+        updated.set(key, next);
+      else updated.delete(key);
+      return updated;
+    });
+  }
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const { details } = entry;
   const fields = draft ?? details;
   const link = sourceLink(fields.source);
-  const dirty =
-    fields.source !== details.source || fields.creator !== details.creator;
+  const dirty = !!draft;
   const { storage } = details;
   const canSave =
     dirty ||
@@ -151,10 +183,18 @@ export function MetadataEditor({
       {error && <p role="alert">{error}</p>}
       <p
         role="status"
-        className={storage === "none" || storage === "synced" ? "" : "warning"}
+        className={
+          !dirty && (storage === "none" || storage === "synced")
+            ? ""
+            : "warning"
+        }
       >
-        {messages[storage]}
-        {storage !== "none" && storage !== "catalog" && (
+        {busy
+          ? "Saving metadata…"
+          : dirty
+            ? "Unsaved changes. This draft stays available while the library app is open."
+            : messages[storage]}
+        {!dirty && storage !== "none" && storage !== "catalog" && (
           <code>{entry.name + metadataSuffix}</code>
         )}
       </p>

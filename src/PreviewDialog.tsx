@@ -1,15 +1,11 @@
+import { maxPreviews, maxUploadBytes, imageLimit } from "./limits";
 import { saveImageSelection } from "./api";
 import { PreviewGallery } from "./PreviewGallery";
 import { AssetPicker } from "./AssetPicker";
 import { useRef, useState } from "react";
 import { ImagePlus, Star, Trash2, LibraryBig } from "lucide-react";
 import { Dialog } from "./Dialog";
-import {
-  maxPreviews,
-  previewTypes,
-  maxUploadBytes,
-  type PreviewTarget,
-} from "./artwork";
+import { previewTypes, type PreviewTarget } from "./artwork";
 
 export interface PreviewSelection {
   target: PreviewTarget;
@@ -73,7 +69,7 @@ export function PreviewDialog({
       }
       for (const file of files ?? [undefined]) {
         if (file && file.size > maxUploadBytes)
-          throw new Error("Choose images up to 12 MB each.");
+          throw new Error(`Choose images up to ${imageLimit} each.`);
         const params = new URLSearchParams({ ...target, action });
         if (!file) params.set("image", current);
         const res = await fetch("/api/previews?" + params, {
@@ -105,7 +101,7 @@ export function PreviewDialog({
       <div className="artwork-editor">
         <p>
           {picking
-            ? "Choose PNG, JPEG or WebP images up to 12 MB each." +
+            ? `Choose PNG, JPEG or WebP images up to ${imageLimit} each.` +
               (ids.length ? "" : " The first selection becomes the cover.")
             : "pack" in target
               ? "Audio files inherit the pack cover unless they have their own preview."
@@ -188,7 +184,8 @@ export function PreviewDialog({
               <ImagePlus />
               {busy ? "Saving…" : "Add images"}
               <small>
-                PNG, JPEG or WebP · 12 MB each · {ids.length}/{maxPreviews}
+                PNG, JPEG or WebP · {imageLimit} each · {ids.length}/
+                {maxPreviews}
               </small>
             </button>
             <button

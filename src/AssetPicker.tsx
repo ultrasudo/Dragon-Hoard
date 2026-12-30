@@ -1,3 +1,4 @@
+import { pageSize } from "./limits";
 import { useState, useEffect } from "react";
 import { Search, ChevronLeft, ChevronRight } from "lucide-react";
 import type { Gallery } from "./catalog";
@@ -136,20 +137,20 @@ export function AssetPicker({ paths, onChange, pack, artwork }: PickerProps) {
         {artwork && paths.size > 0 && (
           <button onClick={() => onChange(new Set())}>Clear all</button>
         )}
-        {data && data.matched > 60 && (
+        {data && data.matched > pageSize && (
           <div className="pages">
             <button
               aria-label="Previous assets"
               disabled={!offset}
-              onClick={() => page(offset - 60)}
+              onClick={() => page(offset - pageSize)}
             >
               <ChevronLeft />
             </button>
-            {offset / 60 + 1}/{Math.ceil(data.matched / 60)}
+            {offset / pageSize + 1}/{Math.ceil(data.matched / pageSize)}
             <button
               aria-label="Next assets"
-              disabled={offset + 60 >= data.matched}
-              onClick={() => page(offset + 60)}
+              disabled={offset + pageSize >= data.matched}
+              onClick={() => page(offset + pageSize)}
             >
               <ChevronRight />
             </button>

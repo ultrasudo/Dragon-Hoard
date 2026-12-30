@@ -1,0 +1,159 @@
+import { useEffect, useReducer, useRef, useState } from "react";
+import type { Gallery, Asset } from "./catalog";
+import { normalizeTag } from "./assetDetails";
+export const initial = {
+  view: "",
+  pack: "",
+  q: "",
+  kind: "",
+  tag: "",
+  offset: 0,
+};
+
+export function useGallery() {
+  const [filters, setFilters] = useState(initial);
+  const [data, setData] = useState<Gallery | null>();
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(true);
+  const [selected, select] = useState<Asset>();
+  const [marked, mark] = useState<Set<string>>();
+  const images = data?.assets.filter((asset) => asset.kind === "Images") ?? [];
+  function openAsset(asset: Asset) {
+    if (!marked) {
+      select(asset);
+      return;
+    }
+    const next = new Set(marked);
+    if (next.has(asset.path)) next.delete(asset.path);
+    else next.add(asset.path);
+    mark(next);
+  }
+  const [revision, reload] = useReducer((value) => value + 1, 0);
+  const { q, kind, tag, offset, pack, view } = filters;
+  const previewOnly = view === "preview-only";
+  const rescan = useRef(false);
+  function refresh() {
+    select(undefined);
+    rescan.current = true;
+    reload();
+  }
+
+  function filter(change: Partial<typeof initial>) {
+    mark(undefined);
+    setFilters({ ...filters, offset: 0, ...change });
+    select(undefined);
+  }
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const params = new URLSearchParams({
+      view,
+      kind,
+      q,
+      pack,
+      tag,
+      offset: String(offset),
+    });
+
+    setBusy(true);
+    const timer = setTimeout(
+      async () => {
+        try {
+          if (rescan.current) {
+            params.set("refresh", "1");
+            rescan.current = false;
+          }
+          const res = await fetch("/api/gallery?" + params, {
+            signal: controller.signal,
+          });
+          if (!res.ok) throw new Error();
+          const next: Gallery | null = await res.json();
+          if (controller.signal.aborted) return;
+          setData(next);
+          mark(undefined);
+          select(
+            (asset) =>
+              asset && next?.assets.find((item) => item.path === asset.path),
+          );
+          setError("");
+          if (next && pack && !next.packs.some((p) => p.id === pack))
+            setFilters(initial);
+          else if (next && kind && !next.kinds.some(([name]) => name === kind))
+            setFilters({ ...filters, kind: "", offset: 0 });
+          else if (next && offset && !next.assets.length)
+            setFilters({ ...filters, offset: 0 });
+        } catch {
+          if (!controller.signal.aborted)
+            setError("Library unavailable. Check access and refresh.");
+        } finally {
+          if (!controller.signal.aborted) {
+            setBusy(false);
+          }
+        }
+      },
+      q ? 200 : 0,
+    );
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [filters, revision]);
+
+  async function choose() {
+    try {
+      if (await window.desktop?.choose()) {
+        select(undefined);
+        setData(undefined);
+        setFilters(initial);
+        reload();
+      }
+    } catch {
+      setError("Unable to open this library.");
+    }
+  }
+
+  async function edit(action: "add" | "remove", value: string) {
+    if (!selected || !data) return;
+    const response = await fetch(
+      "/api/tags?" + new URLSearchParams({ path: selected.path }),
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: data.id, action, tag: value }),
+      },
+    );
+    if (!response.ok) throw new Error();
+    const normalized = normalizeTag(value);
+    select((current) =>
+      current === selected
+        ? {
+            ...current,
+            tags:
+              action === "add"
+                ? [...new Set([...current.tags, normalized])].sort()
+                : current.tags.filter((t) => t !== normalized),
+          }
+        : current,
+    );
+    reload();
+  }
+
+  return {
+    data,
+    filters,
+    filter,
+    previewOnly,
+    busy,
+    error,
+    selected,
+    select,
+    openAsset,
+    marked,
+    mark,
+    images,
+    refresh,
+    choose,
+    edit,
+    reload,
+  };
+}

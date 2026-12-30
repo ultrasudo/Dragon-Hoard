@@ -1,7 +1,8 @@
+import { maxPreviews } from "./limits";
 import { transaction } from "./transaction";
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import { maxPreviews, type PreviewBytes, type PreviewTarget } from "./artwork";
+import type { PreviewBytes, PreviewTarget } from "./artwork";
 
 function owner(target: PreviewTarget) {
   return "pack" in target ? ["pack", target.pack] : ["asset", target.path];

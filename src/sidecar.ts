@@ -2,7 +2,12 @@ import { randomUUID, createHash } from "node:crypto";
 import { constants } from "node:fs";
 import { lstat, mkdir, open, rename, rmdir, unlink } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
-import { creatorLimit, sourceLimit, metadataSuffix } from "./assetDetails";
+import {
+  creatorLimit,
+  sourceLimit,
+  metadataSuffix,
+  normalizeTag,
+} from "./assetDetails";
 
 const maxBytes = 256 * 1024;
 
@@ -24,13 +29,6 @@ export function field(value: unknown, limit: number) {
   )
     throw new MetadataError("Invalid source or creator.");
   return value.trim();
-}
-
-export function normalizeTag(value: string) {
-  const tag = value.trim().replace(/^#+/, "").trim().normalize().toLowerCase();
-  if (!tag || tag.length > 48 || /[\x00-\x1f,]/.test(tag))
-    throw new Error("Invalid tag");
-  return tag;
 }
 
 function parse(text: string): PortableMetadata {

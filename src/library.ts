@@ -5,12 +5,12 @@ import { basename, join } from "node:path";
 export interface Entry {
   name: string;
   path: string;
-  folder: boolean;
+  cover?: string;
 }
 export interface Listing {
   root: string;
   entries: Entry[];
-  truncated: boolean;
+
   skipped: number;
 }
 
@@ -34,9 +34,6 @@ export class Library {
     if (!(await lstat(file)).isFile()) throw new Error();
     return file;
   }
-  scan() {
-    return this.list("", "", undefined, true);
-  }
 
   static async open(path: string) {
     const root = await realpath(path);
@@ -57,47 +54,26 @@ export class Library {
     return file;
   }
 
-  async list(
-    path: string,
-    query = "",
-    signal?: AbortSignal,
-    recursive = false,
-  ): Promise<Listing> {
-    const search = query.trim().toLowerCase();
+  async scan(): Promise<Listing> {
+    const pending = [""];
     const entries: Entry[] = [];
-    const pending = [path];
     let skipped = 0;
-    let truncated = false;
     while (pending.length) {
-      signal?.throwIfAborted();
       const parent = pending.pop()!;
       try {
         const children = await readdir(await this.resolve(parent), {
           withFileTypes: true,
         });
         for (const child of children) {
-          if (!allowed(child.name) || !(child.isFile() || child.isDirectory()))
-            continue;
-          const relative = parent ? parent + "/" + child.name : child.name;
-          if ((recursive || search) && child.isDirectory())
-            pending.push(relative);
-          if (recursive && child.isDirectory()) continue;
-          if (!child.name.toLowerCase().includes(search)) continue;
-          if (search && entries.length >= 500) {
-            truncated = true;
-            break;
-          }
-          entries.push({
-            name: child.name,
-            path: relative,
-            folder: child.isDirectory(),
-          });
+          if (!allowed(child.name)) continue;
+          const path = parent ? parent + "/" + child.name : child.name;
+          if (child.isDirectory()) pending.push(path);
+          if (child.isFile()) entries.push({ name: child.name, path });
         }
       } catch (error) {
-        if (parent === path) throw error;
+        if (!parent) throw error;
         skipped++;
       }
-      if (truncated) break;
     }
     const collator = new Intl.Collator(undefined, {
       numeric: true,
@@ -105,13 +81,32 @@ export class Library {
     });
     entries.sort(
       (a, b) =>
-        Number(b.folder) - Number(a.folder) || collator.compare(a.name, b.name),
+        collator.compare(a.name, b.name) || collator.compare(a.path, b.path),
     );
     return {
       root: basename(this.directory) || this.directory,
-      entries,
-      truncated,
+      entries: attachCovers(entries),
       skipped,
     };
   }
+}
+
+// A matching artist-supplied cover belongs to its asset. Unmatched images
+// stay visible, including covers whose originals have been moved.
+function attachCovers(entries: Entry[]) {
+  const covers = new Map<string, string>();
+  for (const { path } of entries) {
+    const match = path.match(/^(.+)\.preview\.(png|jpe?g|webp)$/i);
+    if (match) covers.set(match[1], path);
+  }
+  const used = new Set<string>();
+  for (const entry of entries) {
+    const stem = entry.path.replace(/\.[^./]+$/, "");
+    const cover = covers.get(stem);
+    if (cover) {
+      entry.cover = cover;
+      used.add(cover);
+    }
+  }
+  return entries.filter((entry) => !used.has(entry.path));
 }

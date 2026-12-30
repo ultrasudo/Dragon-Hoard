@@ -36,7 +36,7 @@ export class Catalog {
       !("tag" in value) ||
       typeof value.tag !== "string" ||
       !("action" in value) ||
-      !["add", "remove"].includes(String(value.action))
+      (value.action !== "add" && value.action !== "remove")
     )
       throw new Error();
     const tag = value.tag

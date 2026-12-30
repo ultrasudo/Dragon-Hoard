@@ -35,7 +35,8 @@ export function AssetCard({
 }) {
   const [failed, setFailed] = useState(false);
   const Icon = icons[asset.kind];
-  const canPreview = !failed && mediaType(asset.name).startsWith("image/");
+  const canPreview =
+    !failed && (asset.cover || mediaType(asset.name).startsWith("image/"));
   return (
     <article className={selected ? "selected" : ""}>
       <button
@@ -50,7 +51,8 @@ export function AssetCard({
               loading="lazy"
               alt=""
               src={
-                "/api/thumbnail?" + new URLSearchParams({ path: asset.path })
+                "/api/thumbnail?" +
+                new URLSearchParams({ path: asset.cover ?? asset.path })
               }
               onError={() => setFailed(true)}
             />

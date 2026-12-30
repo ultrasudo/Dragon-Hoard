@@ -1,3 +1,4 @@
+import { readFile, writeFile } from "node:fs/promises";
 import { Catalog } from "./catalog";
 import { app, BrowserWindow, dialog, ipcMain } from "electron";
 import { randomUUID } from "node:crypto";
@@ -7,8 +8,12 @@ import { Library } from "./library";
 import { createApp } from "./http";
 
 async function start() {
-  let library = process.env.HOARD_ROOT
-    ? await Library.open(process.env.HOARD_ROOT)
+  const lastLibrary = join(app.getPath("userData"), "last-library.txt");
+  const root =
+    process.env.HOARD_ROOT ??
+    (await readFile(lastLibrary, "utf8").catch(() => ""));
+  let library = root
+    ? await Library.open(root).catch(() => undefined)
     : undefined;
   const authorization = "Bearer " + randomUUID();
   const catalog = new Catalog(join(app.getPath("userData"), "catalog.sqlite"));
@@ -50,6 +55,9 @@ async function start() {
     });
     if (!filePaths.length) return false;
     library = await Library.open(filePaths[0]);
+    await writeFile(lastLibrary, filePaths[0]).catch(() =>
+      console.warn("Could not remember library"),
+    );
     return true;
   });
   app.on("window-all-closed", () => {

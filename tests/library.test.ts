@@ -28,15 +28,11 @@ async function fixture(t: TestContext) {
 test("browse and recursive search preserve the original tree", async (t) => {
   const { root, library } = await fixture(t);
   const before = await readdir(root, { recursive: true });
-  const listing = await library.list("");
+  const listing = await library.scan();
   assert.deepEqual(
-    listing.entries.map((e) => e.name),
-    ["Stone", "Notes.md"],
+    listing.entries.map((e) => e.path),
+    ["Stone/License.txt", "Notes.md"],
   );
-  assert.deepEqual((await library.list("", "LICENSE")).entries, [
-    { folder: false, path: "Stone/License.txt", name: "License.txt" },
-  ]);
-  assert.equal((await library.list("Stone", "notes")).entries.length, 0);
   assert.deepEqual(await readdir(root, { recursive: true }), before);
   assert.equal(
     await readFile(join(root, "Stone", "License.txt"), "utf8"),
@@ -57,7 +53,7 @@ test("reject hidden paths, traversal and directory links", async (t) => {
   ]) {
     await assert.rejects(library.resolve(name));
   }
-  assert.equal((await library.list("")).entries.length, 2);
+  assert.equal((await library.scan()).entries.length, 2);
 });
 
 test("server requires credentials and streams only requested bytes", async (t) => {
@@ -168,4 +164,27 @@ test("tag writes require authentication and JSON", async (t) => {
     await fetch(base + "/api/gallery?tag=ref", { headers })
   ).json();
   assert.deepEqual(gallery.assets[0].tags, ["ref"]);
+});
+
+test("artist covers match variants within their directory and leave unrelated files visible", async (t) => {
+  const { root, library } = await fixture(t);
+  for (const file of [
+    "Stone/Rock.preview.png",
+    "Stone/Rock.fbx",
+    "Stone/Rock.glb",
+    "Rock.obj",
+    "Loose.preview.jpg",
+  ])
+    await writeFile(join(root, file), "");
+  const { entries } = await library.scan();
+  assert.equal(
+    entries.filter((e) => e.cover === "Stone/Rock.preview.png").length,
+    2,
+  );
+  assert.equal(entries.find((e) => e.path === "Rock.obj")?.cover, undefined);
+  assert.equal(
+    entries.some((e) => e.path === "Stone/Rock.preview.png"),
+    false,
+  );
+  assert.ok(entries.some((e) => e.path === "Loose.preview.jpg"));
 });

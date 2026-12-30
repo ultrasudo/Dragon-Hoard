@@ -11,6 +11,11 @@ function Preview({ entry, size }: { entry: Entry; size: number }) {
   const family = mediaType(entry.name).split("/")[0];
   const [failed, setFailed] = useState(false);
   const onError = () => setFailed(true);
+  if (
+    entry.cover &&
+    (failed || (family === "application" && extension(entry.name) !== "glb"))
+  )
+    return <img alt={entry.name + " cover"} src={fileUrl(entry.cover)} />;
   if (failed) return <p>Preview unavailable</p>;
   if (family === "audio") return <audio controls src={url} onError={onError} />;
   if (family === "video") return <video controls src={url} onError={onError} />;

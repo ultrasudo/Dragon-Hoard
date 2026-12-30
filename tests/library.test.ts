@@ -75,6 +75,36 @@ test("server requires credentials and streams only requested bytes", async (t) =
   });
   assert.equal(partial.status, 206);
   assert.equal(await partial.text(), "red");
+  for (const [range, expected, interval] of [
+    ["bytes=-2", "it", "4-5"],
+    ["bytes=-999", "credit", "0-5"],
+    ["bytes=3-", "dit", "3-5"],
+    ["bytes=1-99", "redit", "1-5"],
+  ]) {
+    const response = await fetch(file, { headers: { ...headers, range } });
+    assert.equal(response.status, 206);
+    assert.equal(
+      response.headers.get("content-range"),
+      "bytes " + interval + "/6",
+    );
+    assert.equal(
+      response.headers.get("content-length"),
+      String(expected.length),
+    );
+    assert.equal(await response.text(), expected);
+  }
+  const head = await fetch(file, {
+    method: "HEAD",
+    headers: { ...headers, range: "bytes=-2" },
+  });
+  assert.equal(head.status, 206);
+  assert.equal(head.headers.get("content-length"), "2");
+  assert.equal(await head.text(), "");
+  const empty = await fetch(file, {
+    headers: { ...headers, range: "bytes=-0" },
+  });
+  assert.equal(empty.status, 416);
+  assert.equal(empty.headers.get("content-range"), "bytes */6");
   assert.equal(
     (await fetch(file, { headers: { ...headers, range: "bytes=9-" } })).status,
     416,

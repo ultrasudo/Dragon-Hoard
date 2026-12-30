@@ -1,3 +1,4 @@
+import { transaction } from "./transaction";
 import type { DatabaseSync } from "node:sqlite";
 import type { Library, Listing } from "./library";
 import {
@@ -41,17 +42,6 @@ export class MetadataStore {
       () => {},
     );
     return task;
-  }
-
-  private transaction(work: () => void) {
-    this.db.exec("BEGIN IMMEDIATE");
-    try {
-      work();
-      this.db.exec("COMMIT");
-    } catch (error) {
-      this.db.exec("ROLLBACK");
-      throw error;
-    }
   }
 
   get(library: string, path: string): AssetDetails {
@@ -142,14 +132,13 @@ export class MetadataStore {
     const creator = field(value.creator, creatorLimit);
     return this.serial(async () => {
       const file = await library.assertFile(path);
-      const current = this.get(library.id, path);
-      if (current.revision !== value.revision)
-        throw new MetadataError(
-          "These details changed. Refresh before saving.",
-        );
-      await this.persist(library.id, path, file, () =>
-        this.credits(library.id, path, source, creator),
-      );
+      await this.persist(library.id, path, file, () => {
+        if (this.get(library.id, path).revision !== value.revision)
+          throw new MetadataError(
+            "These details changed. Refresh before saving.",
+          );
+        this.credits(library.id, path, source, creator);
+      });
       return this.get(library.id, path);
     });
   }
@@ -171,7 +160,7 @@ export class MetadataStore {
   ) {
     const previous = this.digest(library, path);
     // A crash or read-only share must leave the new catalog copy intact.
-    this.transaction(() => {
+    transaction(this.db, () => {
       edit();
       this.status(library, path, "catalog", previous);
     });
@@ -237,7 +226,7 @@ export class MetadataStore {
           !current.revision || (!previous && current.storage === "unreadable")
             ? this.tags(id, path)
             : [];
-        this.transaction(() => {
+        transaction(this.db, () => {
           this.credits(id, path, source, creator);
           this.db
             .prepare("DELETE FROM tags WHERE library=? AND path=?")

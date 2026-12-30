@@ -1,3 +1,4 @@
+import { transaction } from "./transaction";
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { maxPreviews, type PreviewBytes, type PreviewTarget } from "./artwork";
@@ -49,16 +50,7 @@ export class PreviewStore {
         .map((row) => String(row.path)),
     );
   }
-  private transaction(write: () => void) {
-    this.db.exec("BEGIN IMMEDIATE");
-    try {
-      write();
-      this.db.exec("COMMIT");
-    } catch (error) {
-      this.db.exec("ROLLBACK");
-      throw error;
-    }
-  }
+
   private setHidden(library: string, paths: string[], hidden: boolean) {
     const statement = this.db.prepare(
       hidden
@@ -68,7 +60,7 @@ export class PreviewStore {
     for (const path of paths) statement.run(library, path);
   }
   visibility(library: string, paths: string[], hidden: boolean) {
-    this.transaction(() => this.setHidden(library, paths, hidden));
+    transaction(this.db, () => this.setHidden(library, paths, hidden));
   }
   // Decode before taking the write lock. Recheck membership and capacity
   // here so concurrent editors cannot leave a partially hidden batch.
@@ -78,7 +70,7 @@ export class PreviewStore {
     images: Map<string, PreviewBytes>,
     hide: boolean,
   ) {
-    this.transaction(() => {
+    transaction(this.db, () => {
       const used = this.sources(library, target);
       if (this.ids(library, target).length + images.size > maxPreviews)
         throw new Error("Too many previews");

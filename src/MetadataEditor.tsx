@@ -20,7 +20,7 @@ const messages: Record<MetadataStorage, string> = {
   unreadable:
     "The metadata file could not be read. Check the file and refresh the library.",
   conflict:
-    "Saved in the catalog only. The metadata file changed or is unreadable. Move it aside before saving again.",
+    "Saved in the catalog only. Another writer or a changed file prevented syncing. Compare both copies before retrying.",
 };
 
 export function MetadataEditor({

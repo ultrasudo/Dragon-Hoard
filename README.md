@@ -34,7 +34,7 @@ Dragon Hoard reserves the `.dragon-hoard.json` suffix for metadata and omits tho
 
 - **Catalog only** means the current edits are in this catalog. Check that the asset directory is writable and click **Save metadata** again before copying the asset elsewhere.
 - If a metadata file is missing, save again to recreate it from the catalog. A damaged file or a file changed since the last scan is preserved. Keep a copy, compare it with your current edits and move it aside before saving the catalog version.
-- Refresh after making changes in another app. Valid external updates load on refresh when the previous copies were in sync. The app preserves pending local edits if they conflict with a file on disk. Avoid editing the same asset on multiple devices simultaneously.
+- Refresh after making changes in another app. Valid external updates load on refresh when the previous copies were in sync. The app preserves pending local edits if they conflict with a file on disk. When two Dragon Hoard clients save the same file, one may report a conflict. Its edits stay in its own catalog. Compare both copies before resolving the conflict. A temporary lock directory such as `.Knight.fbx.hoard-lock` protects the file during a save. If a crash leaves a lock behind, first stop all writers, then remove only the empty lock directory and retry.
 
 ## Create and manage packs
 

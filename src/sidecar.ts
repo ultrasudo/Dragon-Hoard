@@ -1,7 +1,7 @@
 import { randomUUID, createHash } from "node:crypto";
 import { constants } from "node:fs";
-import { lstat, open, rename, unlink } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { lstat, mkdir, open, rename, rmdir, unlink } from "node:fs/promises";
+import { basename, dirname, join } from "node:path";
 import { creatorLimit, sourceLimit, metadataSuffix } from "./assetDetails";
 
 const maxBytes = 256 * 1024;
@@ -100,10 +100,26 @@ export async function writeSidecar(
     } finally {
       await handle.close();
     }
-    const existing = await readSidecar(asset);
-    if (existing && existing.digest !== previous) throw new SidecarConflict();
-    await rename(temp, asset + metadataSuffix);
-    return digest(text);
+    // mkdir is atomic across cooperating clients on a shared filesystem.
+    // Protect the comparison AND rename, including the first write with no sidecar.
+    const lock = join(folder, "." + basename(asset) + ".hoard-lock");
+    try {
+      await mkdir(lock);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "EEXIST")
+        throw new SidecarConflict();
+      throw error;
+    }
+    try {
+      const existing = await readSidecar(asset);
+      if (existing && existing.digest !== previous) throw new SidecarConflict();
+      await rename(temp, asset + metadataSuffix);
+      return digest(text);
+    } finally {
+      await rmdir(lock).catch(() =>
+        console.warn("Could not release metadata lock", lock),
+      );
+    }
   } catch (error) {
     await unlink(temp).catch(() => {});
     throw error;

@@ -195,3 +195,55 @@ test("writing metadata requires authentication, library ownership and a current 
   ])
     assert.equal(sourceLink(text), undefined);
 });
+
+test("independent catalogs cannot both report success for competing creates or edits", async (t) => {
+  for (const create of [true, false]) {
+    const { catalog, library, path, sidecar, credits, folder } =
+      await fixture(t);
+    const other = new Catalog();
+    t.after(() => other.close());
+    if (!create) {
+      await catalog.metadata.save(library, path, credits);
+      await other.scan(library);
+    }
+    const clients = [catalog, other];
+    const results = await Promise.all(
+      clients.map((client, i) =>
+        client.metadata.save(library, path, {
+          ...credits,
+          creator: "Editor " + i,
+          revision: create ? 0 : 1,
+        }),
+      ),
+    );
+    const winner = results.findIndex((result) => result.storage === "synced");
+    assert.ok(winner >= 0);
+    assert.equal(results[1 - winner].storage, "conflict");
+    assert.equal(
+      JSON.parse(await readFile(sidecar, "utf8")).creator,
+      results[winner].creator,
+    );
+    for (const [i, client] of clients.entries()) {
+      await client.scan(library, true);
+      assert.deepEqual(client.metadata.get(library.id, path), results[i]);
+    }
+    assert.deepEqual((await readdir(folder)).sort(), [
+      "Knight.fbx",
+      "Knight.fbx.dragon-hoard.json",
+      "Knight.obj",
+    ]);
+  }
+});
+
+test("tag saves respect a lock owned by another writer and keep local changes", async (t) => {
+  const { catalog, library, credits, folder, sidecar, path, tag } =
+    await fixture(t);
+  await catalog.metadata.save(library, path, credits);
+  await mkdir(join(folder, ".Knight.fbx.hoard-lock"));
+  await tag("new");
+  assert.equal(catalog.metadata.get(library.id, path).storage, "conflict");
+  assert.deepEqual(JSON.parse(await readFile(sidecar, "utf8")).tags, []);
+  const page = await catalog.gallery(library, new URLSearchParams("refresh=1"));
+  assert.deepEqual(page.assets[0].tags, ["new"]);
+  assert.deepEqual(await readdir(join(folder, ".Knight.fbx.hoard-lock")), []);
+});

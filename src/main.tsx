@@ -3,7 +3,7 @@ import { pageSize } from "./limits";
 import { PackDialog } from "./PackDialog";
 import { PreviewDialog, type PreviewSelection } from "./PreviewDialog";
 import { packArt } from "./artwork";
-import { useState } from "react";
+import { type CSSProperties, useState } from "react";
 import { LibrarySidebar } from "./LibrarySidebar";
 import { initial, useGallery } from "./useGallery";
 import { MetadataDrafts } from "./MetadataEditor";
@@ -27,8 +27,12 @@ import { Inspector } from "./Inspector";
 import { AssetCard } from "./AssetCard";
 import "./style.css";
 import "./packs.css";
+import { Settings, ViewSwitch, useLayout } from "./Settings";
+import "./settings.css";
 
 function App() {
+  const preferences = useLayout();
+  const { layout } = preferences;
   const {
     data,
     filters,
@@ -73,15 +77,17 @@ function App() {
   const pages = data ? Math.ceil(data.matched / pageSize) : 0;
   return (
     <>
-      <LibrarySidebar
-        data={data}
-        filters={filters}
-        filter={filter}
-        previewOnly={previewOnly}
-        add={add}
-        openPack={openPack}
-        addPack={() => setEditing("new")}
-      />
+      {layout.sidebar && (
+        <LibrarySidebar
+          data={data}
+          filters={filters}
+          filter={filter}
+          previewOnly={previewOnly}
+          add={add}
+          openPack={openPack}
+          addPack={() => setEditing("new")}
+        />
+      )}
       <main>
         <header>
           <label>
@@ -96,14 +102,20 @@ function App() {
           </label>
           {data && <ImportAsset library={data} imported={imported} />}
           {data && (
-            <button className="new-pack" onClick={() => setEditing("new")}>
+            <button
+              title="Add pack"
+              aria-label="Add pack"
+              className="new-pack"
+              onClick={() => setEditing("new")}
+            >
               <Plus />
-              Add pack
+              <span>Add pack</span>
             </button>
           )}
           <button title="Refresh library" disabled={busy} onClick={refresh}>
             <RefreshCw />
           </button>
+          <Settings preferences={preferences} />
         </header>
         {error ? (
           <p role="alert">{error}</p>
@@ -189,6 +201,7 @@ function App() {
                   <em>{data.matched}</em>
                 </h2>
               </div>
+              <ViewSwitch {...preferences} />
               {tag && (
                 <button className="active" onClick={() => filter({ tag: "" })}>
                   #{tag}
@@ -272,7 +285,14 @@ function App() {
                           : "Your library is empty."}
                 </p>
               )}
-              <div className="grid">
+              <div
+                className={[
+                  "grid",
+                  layout.view,
+                  layout.details ? "" : "simple",
+                ].join(" ")}
+                style={{ "--size": layout.size } as CSSProperties}
+              >
                 {data.assets.map((asset) => (
                   <AssetCard
                     key={asset.path}

@@ -1,8 +1,11 @@
+import type { Layout } from "./layout";
 import type { PreviewTarget } from "./artwork";
 
 declare global {
   interface Window {
     desktop?: {
+      layout: () => Promise<Layout>;
+      saveLayout: (value: Layout) => Promise<void>;
       choose: () => Promise<boolean>;
       openSource: (url: string) => Promise<void>;
     };

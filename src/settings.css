@@ -1,0 +1,201 @@
+.view-switch {
+  display: inline-flex;
+  flex: none;
+  padding: 3px;
+  gap: 2px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: #17191c;
+}
+.view-switch button {
+  padding: 6px 9px;
+}
+.view-switch [aria-pressed="true"],
+main:has(#settings:popover-open) .settings-button {
+  color: var(--accent);
+  background: #f8bd721a;
+}
+#settings {
+  inset: 54px 16px auto auto;
+  width: min(316px, 94vw);
+  max-height: calc(100dvh - 70px);
+  background: #1c1f24;
+  color: #e7e9ed;
+  border: 1px solid #3c4047;
+  border-radius: 14px;
+  box-shadow: 0 16px 50px #0008;
+  padding: 16px 18px;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 450;
+}
+@media (min-width: 951px) {
+  #root:has(aside) #settings {
+    right: calc(clamp(275px, 26vw, 420px) + 16px);
+  }
+}
+.settings-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.settings-heading h2 {
+  margin: 0;
+  font-size: 17px;
+}
+.settings-heading button {
+  color: #bcc3ce;
+  font-size: 12px;
+  padding: 6px;
+}
+.settings-heading svg {
+  width: 14px;
+}
+#settings fieldset {
+  margin: 16px 0 0;
+  padding: 6px 0 0;
+  border: none;
+  min-width: 0;
+}
+#settings legend {
+  text-transform: uppercase;
+  font-weight: 650;
+  font-size: 10px;
+  letter-spacing: 1.3px;
+  color: #adb4c1;
+  padding: 0;
+}
+#settings label {
+  height: 36px;
+  border: none;
+  padding: 0;
+  justify-content: space-between;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+#settings input {
+  flex: none;
+  cursor: pointer;
+  accent-color: var(--accent);
+  margin: 0;
+}
+#settings input[type="range"] {
+  width: 45%;
+}
+#settings input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+}
+#settings input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+main {
+  container-type: inline-size;
+}
+main > .title {
+  gap: 10px;
+}
+.title > div:first-child {
+  min-width: 0;
+}
+.title small {
+  display: block;
+}
+.grid {
+  --thumb: calc(124px + var(--size, 2) * 32px);
+  grid-template-columns: repeat(
+    auto-fill,
+    minmax(min(var(--thumb), 100%), 1fr)
+  );
+}
+.grid.list {
+  --thumb: calc(40px + var(--size, 2) * 12px);
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+.list article {
+  display: flex;
+  align-items: center;
+  border-radius: 8px;
+}
+.list .card {
+  display: grid;
+  flex: 1;
+  grid-template-columns: var(--thumb) minmax(0, 1fr);
+  column-gap: 14px;
+  align-content: center;
+  padding: 6px;
+  row-gap: 4px;
+}
+.list .art {
+  grid-row: span 2;
+  width: var(--thumb);
+  height: var(--thumb);
+  border-radius: 6px;
+}
+.list .art > svg {
+  width: 50%;
+  height: 50%;
+}
+.list .art small {
+  display: none;
+}
+.list .card strong,
+.list .card span {
+  grid-column: 2;
+  margin: 0;
+}
+.list .card strong {
+  align-self: end;
+}
+.list .card span {
+  align-self: start;
+}
+.list article audio {
+  width: min(40%, 320px);
+  margin-right: 10px;
+}
+.grid.simple .card span {
+  display: none;
+}
+.list.simple .card strong {
+  grid-row: span 2;
+  align-self: center;
+}
+@container (max-width: 600px) {
+  main > header {
+    gap: 4px;
+    padding-inline: 8px;
+  }
+  main > header .new-pack span {
+    display: none;
+  }
+  .list article:has(audio) {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .list article audio {
+    width: 100%;
+    margin: 0;
+  }
+  main > .title {
+    padding: 16px 12px;
+  }
+  .title h2 {
+    font-size: 20px;
+  }
+  .grid:not(.list) {
+    gap: 10px;
+    grid-template-columns: repeat(
+      auto-fill,
+      minmax(min(calc(var(--thumb) * 0.84), 100%), 1fr)
+    );
+  }
+}
+@media (max-width: 600px) {
+  #settings .sidebar-setting {
+    display: none;
+  }
+}

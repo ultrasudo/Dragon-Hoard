@@ -1,3 +1,4 @@
+import { parseLayout } from "./layout";
 import { sourceLink } from "./assetDetails";
 import { readFile, writeFile } from "node:fs/promises";
 import { Catalog } from "./catalog";
@@ -49,6 +50,23 @@ async function start() {
   );
   win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   win.webContents.on("will-navigate", (event) => event.preventDefault());
+  // The loopback server uses a random port, so browser storage changes on restart.
+  const preferences = join(app.getPath("userData"), "layout.json");
+  let pending: Promise<void> = Promise.resolve();
+  ipcMain.handle("layout", async (event) => {
+    if (event.senderFrame !== win.webContents.mainFrame)
+      throw new Error("Invalid request");
+    const data = await readFile(preferences, "utf8").catch(() => "null");
+    return parseLayout(JSON.parse(data));
+  });
+  ipcMain.handle("save-layout", (event, value: unknown) => {
+    if (event.senderFrame !== win.webContents.mainFrame)
+      throw new Error("Invalid request");
+    const text = JSON.stringify(parseLayout(value));
+    const save = pending.then(() => writeFile(preferences, text));
+    pending = save.catch(() => {});
+    return save;
+  });
   ipcMain.handle("open-source", async (event, value: unknown) => {
     if (
       event.senderFrame !== win.webContents.mainFrame ||

@@ -13,6 +13,10 @@ npm start
 
 Choose **Open library** once. Dragon Hoard remembers the last directory you picked. Set `HOARD_ROOT` to override it at launch. Use **Refresh library** to rescan after adding or changing files.
 
+## Change the layout
+
+Use **Grid view** or **List view** beside the asset count. Open **Settings** in the top bar to resize thumbnails, hide secondary details or collapse the desktop sidebar. **Reset layout** restores the defaults. These preferences stay on this device and survive restarts. The browser keeps a separate layout for each site.
+
 ## Import a single asset
 
 Choose **Import asset** in an open library. Select a file, adjust the destination name if needed, then click **Import**. The app copies the file to the top level of the library and opens it in the inspector. It never overwrites an existing file or moves the original. Imports need a writable library. On Synology, see the mount setting below.

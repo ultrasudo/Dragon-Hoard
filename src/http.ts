@@ -1,3 +1,4 @@
+import { PackError } from "./packs";
 import { Catalog } from "./catalog";
 import { thumbnail } from "./thumbnails";
 import { createServer, type ServerResponse } from "node:http";
@@ -87,7 +88,7 @@ export function createApp(
       if (req.method === "POST") {
         if (
           !library ||
-          pathname !== "/api/tags" ||
+          !["/api/tags", "/api/packs"].includes(pathname) ||
           req.headers["content-type"] !== "application/json"
         ) {
           res.writeHead(405).end();
@@ -98,13 +99,41 @@ export function createApp(
           req.setEncoding("utf8");
           for await (const chunk of req) {
             body += chunk;
-            if (body.length > 1024) throw new Error();
+            if (
+              body.length > (pathname === "/api/tags" ? 1024 : 4 * 1024 * 1024)
+            )
+              throw new Error();
           }
-          await catalog.change(library, path, JSON.parse(body));
+          const value = JSON.parse(body);
+          if (pathname === "/api/packs") {
+            if (value?.id !== library.id)
+              throw new PackError("Library changed. Refresh and try again.");
+            const { entries } = await catalog.scan(library);
+            const pack = catalog.packs.change(library.id, entries, value);
+            res
+              .writeHead(200, { "Content-Type": "application/json" })
+              .end(JSON.stringify({ pack }));
+            return;
+          }
+          await catalog.change(library, path, value);
           res.writeHead(204).end();
-        } catch {
-          res.writeHead(400).end();
+        } catch (error) {
+          res
+            .writeHead(400)
+            .end(
+              error instanceof PackError ? error.message : "Invalid request.",
+            );
         }
+      } else if (pathname === "/api/pack-options" && library) {
+        const { entries } = await catalog.scan(library);
+        const options = catalog.packs.options(
+          library.id,
+          entries,
+          searchParams.get("pack") ?? "",
+        );
+        res
+          .writeHead(200, { "Content-Type": "application/json" })
+          .end(JSON.stringify(options));
       } else if (pathname === "/api/gallery") {
         const data = library
           ? await catalog.gallery(library, searchParams)

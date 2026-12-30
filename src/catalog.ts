@@ -1,12 +1,14 @@
+import { PackStore, type Pack } from "./packs";
 import { DatabaseSync } from "node:sqlite";
 import { assetKind, type Kind } from "./formats";
 import type { Library, Entry } from "./library";
 
-export type Asset = Entry & { kind: Kind; tags: string[] };
+export type Asset = Entry & { kind: Kind; tags: string[]; packId?: string };
 export interface Gallery {
   root: string;
   id: string;
   assets: Asset[];
+  packs: Pack[];
   total: number;
   matched: number;
   skipped: number;
@@ -16,9 +18,11 @@ export interface Gallery {
 
 export class Catalog {
   private db: DatabaseSync;
+  readonly packs: PackStore;
   private snapshot?: { library: Library; scan: ReturnType<Library["scan"]> };
   constructor(filename = ":memory:") {
     this.db = new DatabaseSync(filename);
+    this.packs = new PackStore(this.db);
     this.db.exec(
       "CREATE TABLE IF NOT EXISTS tags (library TEXT, path TEXT, tag TEXT, PRIMARY KEY(library,path,tag))",
     );
@@ -54,11 +58,20 @@ export class Catalog {
     this.db.prepare(sql).run(library.id, path, tag);
   }
 
-  async gallery(library: Library, params: URLSearchParams): Promise<Gallery> {
-    if (this.snapshot?.library !== library || params.has("refresh")) {
+  scan(library: Library, refresh = false) {
+    if (this.snapshot?.library !== library || refresh) {
       this.snapshot = { library, scan: library.scan() };
     }
-    const { root, entries, skipped } = await this.snapshot.scan;
+    return this.snapshot.scan;
+  }
+  async gallery(library: Library, params: URLSearchParams): Promise<Gallery> {
+    const { root, entries, skipped } = await this.scan(
+      library,
+      params.has("refresh"),
+    );
+    const index = this.packs.index(library.id);
+    const requested = params.get("pack");
+    let total = 0;
     const tagsByPath = new Map<string, string[]>();
     for (const row of this.db
       .prepare("SELECT path,tag FROM tags WHERE library=? ORDER BY tag")
@@ -77,6 +90,9 @@ export class Catalog {
     const assets: Asset[] = [];
     let matched = 0;
     for (const entry of entries) {
+      const pack = index.include(entry);
+      if (requested && requested !== pack?.id) continue;
+      total++;
       const tags = tagsByPath.get(entry.path) ?? [];
       const type = assetKind(entry.name);
       kinds.set(type, (kinds.get(type) ?? 0) + 1);
@@ -86,18 +102,20 @@ export class Catalog {
       if (
         search &&
         !entry.path.toLowerCase().includes(search) &&
+        !pack?.name.toLowerCase().includes(search) &&
         !tags.some((t) => t.includes(search))
       )
         continue;
       if (matched++ >= offset && assets.length < 60)
-        assets.push({ ...entry, kind: type, tags });
+        assets.push({ ...entry, kind: type, tags, packId: pack?.id });
     }
     return {
       root,
       id: library.id,
       assets,
       matched,
-      total: entries.length,
+      total,
+      packs: index.packs,
       skipped,
       kinds: [...kinds].sort(),
       tags: [...counts].sort(),

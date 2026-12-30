@@ -2,9 +2,8 @@ import { randomUUID, createHash } from "node:crypto";
 import { constants } from "node:fs";
 import { lstat, open, rename, unlink } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { creatorLimit, sourceLimit } from "./assetDetails";
+import { creatorLimit, sourceLimit, metadataSuffix } from "./assetDetails";
 
-export const metadataSuffix = ".dragon-hoard.json";
 const maxBytes = 256 * 1024;
 
 export interface PortableMetadata {

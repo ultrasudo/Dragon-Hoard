@@ -1,3 +1,4 @@
+export const metadataSuffix = ".dragon-hoard.json";
 export const sourceLimit = 2048;
 export const creatorLimit = 256;
 

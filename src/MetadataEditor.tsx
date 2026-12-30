@@ -2,6 +2,7 @@ import { useState } from "react";
 import { ExternalLink, Save } from "lucide-react";
 import {
   creatorLimit,
+  metadataSuffix,
   sourceLimit,
   sourceLink,
   type AssetDetails,
@@ -153,6 +154,9 @@ export function MetadataEditor({
         className={storage === "none" || storage === "synced" ? "" : "warning"}
       >
         {messages[storage]}
+        {storage !== "none" && storage !== "catalog" && (
+          <code>{entry.name + metadataSuffix}</code>
+        )}
       </p>
     </form>
   );

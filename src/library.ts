@@ -1,4 +1,4 @@
-import { metadataSuffix } from "./sidecar";
+import { metadataSuffix } from "./assetDetails";
 import { createHash } from "node:crypto";
 import { lstat, readdir, realpath } from "node:fs/promises";
 import { basename, join } from "node:path";

@@ -421,3 +421,11 @@ dd {
 .metadata [role="alert"] {
   color: #fcc286;
 }
+
+.metadata code {
+  display: block;
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+  user-select: all;
+  color: #d0d4db;
+}

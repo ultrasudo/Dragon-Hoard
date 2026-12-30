@@ -1,17 +1,15 @@
 import { createContext, useContext, useState, type ReactNode } from "react";
-import { ExternalLink, Save } from "lucide-react";
+import { CreditFields } from "./CreditFields";
+import { Save } from "lucide-react";
 import {
-  creatorLimit,
   metadataSuffix,
-  sourceLimit,
-  sourceLink,
   type AssetDetails,
   type MetadataStorage,
 } from "./assetDetails";
 import type { Asset } from "./catalog";
 
 const messages: Record<MetadataStorage, string> = {
-  none: "Save the source, creator and tags in a JSON file beside this asset.",
+  none: "Save credits, license and tags in a JSON file beside this asset.",
   synced: "Saved in the catalog and beside this asset.",
   missing:
     "The metadata file is missing. Save again to recreate it from the catalog.",
@@ -59,7 +57,8 @@ export function MetadataEditor({
       if (
         next &&
         (next.source !== entry.details.source ||
-          next.creator !== entry.details.creator)
+          next.creator !== entry.details.creator ||
+          next.license !== entry.details.license)
       )
         updated.set(key, next);
       else updated.delete(key);
@@ -70,7 +69,6 @@ export function MetadataEditor({
   const [busy, setBusy] = useState(false);
   const { details } = entry;
   const fields = draft ?? details;
-  const link = sourceLink(fields.source);
   const dirty = !!draft;
   const { storage } = details;
   const canSave =
@@ -90,6 +88,7 @@ export function MetadataEditor({
             id: library,
             source: fields.source,
             creator: fields.creator,
+            license: fields.license,
             revision: fields.revision,
           }),
         },
@@ -116,52 +115,12 @@ export function MetadataEditor({
       }}
     >
       <h4>Metadata</h4>
-      <label className="field">
-        Publisher / creator
-        <input
-          value={fields.creator}
-          maxLength={creatorLimit}
-          disabled={busy}
-          placeholder="Studio or artist"
-          onChange={(event) =>
-            setDraft({ ...fields, creator: event.target.value })
-          }
-        />
-      </label>
-      <div className="source-field">
-        <label className="field">
-          Source
-          <input
-            value={fields.source}
-            maxLength={sourceLimit}
-            disabled={busy}
-            placeholder="URL or store name"
-            onChange={(event) =>
-              setDraft({ ...fields, source: event.target.value })
-            }
-          />
-        </label>
-        {link && (
-          <a
-            href={link}
-            aria-label="Open source in browser"
-            title={link}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={(e) => {
-              if (!window.desktop) return;
-              e.preventDefault();
-              window.desktop
-                .openSource(link)
-                .catch(() =>
-                  setError("Could not open the source in your browser."),
-                );
-            }}
-          >
-            <ExternalLink />
-          </a>
-        )}
-      </div>
+      <CreditFields
+        fields={fields}
+        disabled={busy}
+        change={(next) => setDraft({ ...fields, ...next })}
+        onError={setError}
+      />
       <div className="metadata-actions">
         <button type="submit" disabled={!canSave || busy}>
           <Save />

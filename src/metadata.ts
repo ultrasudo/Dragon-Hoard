@@ -3,6 +3,7 @@ import type { DatabaseSync } from "node:sqlite";
 import type { Library, Listing } from "./library";
 import {
   creatorLimit,
+  licenseLimit,
   sourceLimit,
   type AssetDetails,
   type MetadataStorage,
@@ -33,9 +34,19 @@ export class MetadataStore {
         PRIMARY KEY(library,path)
       );
     `);
+    if (
+      !db
+        .prepare(
+          "SELECT 1 FROM pragma_table_info('asset_metadata') WHERE name='license'",
+        )
+        .get()
+    )
+      db.exec(
+        "ALTER TABLE asset_metadata ADD COLUMN license TEXT NOT NULL DEFAULT ''",
+      );
     this.readDetails = db.prepare(
       `
-      SELECT source,creator,revision,storage FROM asset_metadata
+      SELECT source,creator,license,revision,storage FROM asset_metadata
       LEFT JOIN metadata_files USING (library,path)
       WHERE library=? AND path=?`,
     );
@@ -56,6 +67,7 @@ export class MetadataStore {
     return {
       source: String(row?.source ?? ""),
       creator: String(row?.creator ?? ""),
+      license: String(row?.license ?? ""),
       revision: Number(row?.revision ?? 0),
       storage: (row?.storage ?? (row ? "catalog" : "none")) as MetadataStorage,
     };
@@ -95,24 +107,30 @@ export class MetadataStore {
     path: string,
     source: string,
     creator: string,
+    license = "",
   ) {
     this.db
       .prepare(
         `
-      INSERT INTO asset_metadata(library,path,source,creator,revision) VALUES(?,?,?,?,1)
+      INSERT INTO asset_metadata(library,path,source,creator,license,revision) VALUES(?,?,?,?,?,1)
       ON CONFLICT(library,path) DO UPDATE SET
-        source=excluded.source, creator=excluded.creator, revision=revision+1
+        source=excluded.source, creator=excluded.creator, license=excluded.license, revision=revision+1
     `,
       )
-      .run(library, path, source, creator);
+      .run(library, path, source, creator, license);
   }
 
   searchFields(library: string) {
     const fields = new Map<string, string>();
     for (const row of this.db
-      .prepare("SELECT path,source,creator FROM asset_metadata WHERE library=?")
+      .prepare(
+        "SELECT path,source,creator,license FROM asset_metadata WHERE library=?",
+      )
       .iterate(library)) {
-      fields.set(String(row.path), row.source + "\0" + row.creator);
+      fields.set(
+        String(row.path),
+        [row.source, row.creator, row.license].join("\0"),
+      );
     }
     return fields;
   }
@@ -122,14 +140,25 @@ export class MetadataStore {
       throw new MetadataError("Library changed. Refresh to continue.");
     const source = field(value.source, sourceLimit);
     const creator = field(value.creator, creatorLimit);
+    const license =
+      value.license === undefined
+        ? undefined
+        : field(value.license, licenseLimit);
     return this.serial(async () => {
       const file = await library.assertFile(path);
       await this.persist(library.id, path, file, () => {
-        if (this.get(library.id, path).revision !== value.revision)
+        const current = this.get(library.id, path);
+        if (current.revision !== value.revision)
           throw new MetadataError(
             "These details changed. Refresh before saving.",
           );
-        this.credits(library.id, path, source, creator);
+        this.credits(
+          library.id,
+          path,
+          source,
+          creator,
+          license ?? current.license,
+        );
       });
       return this.get(library.id, path);
     });
@@ -156,11 +185,12 @@ export class MetadataStore {
       edit();
       this.status(library, path, "catalog", previous);
     });
-    const { source, creator } = this.get(library, path);
+    const { source, creator, license } = this.get(library, path);
     const data: PortableMetadata = {
       version: 1,
       source,
       creator,
+      license: license || undefined,
       tags: this.tags(library, path),
     };
     let digest: string;
@@ -213,13 +243,13 @@ export class MetadataStore {
           this.status(id, path, "conflict", previous);
           continue;
         }
-        const { source, creator, tags } = file.metadata;
+        const { source, creator, license, tags } = file.metadata;
         const existing =
           !current.revision || (!previous && current.storage === "unreadable")
             ? this.tags(id, path)
             : [];
         transaction(this.db, () => {
-          this.credits(id, path, source, creator);
+          this.credits(id, path, source, creator, license);
           this.db
             .prepare("DELETE FROM tags WHERE library=? AND path=?")
             .run(id, path);

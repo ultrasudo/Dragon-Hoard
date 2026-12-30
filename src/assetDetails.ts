@@ -1,14 +1,18 @@
 export const metadataSuffix = ".dragon-hoard.json";
 export const sourceLimit = 2048;
+export const licenseLimit = 2048;
 export const creatorLimit = 256;
 
 export type MetadataStorage =
   "none" | "synced" | "catalog" | "missing" | "unreadable" | "conflict";
 
-export interface AssetDetails {
-  storage: MetadataStorage;
+export interface Credits {
   source: string;
   creator: string;
+  license: string;
+}
+export interface AssetDetails extends Credits {
+  storage: MetadataStorage;
   revision: number;
 }
 

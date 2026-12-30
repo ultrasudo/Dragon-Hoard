@@ -247,3 +247,40 @@ test("tag saves respect a lock owned by another writer and keep local changes", 
   assert.deepEqual(page.assets[0].tags, ["new"]);
   assert.deepEqual(await readdir(join(folder, ".Knight.fbx.hoard-lock")), []);
 });
+
+test("licenses are searchable, portable and preserved by tag edits and older clients", async (t) => {
+  const { library, catalog, credits, path, tag, sidecar } = await fixture(t);
+  const license = "CC BY 4.0";
+  const saved = await catalog.metadata.save(library, path, {
+    ...credits,
+    license,
+  });
+  await tag("rock");
+  assert.equal(JSON.parse(await readFile(sidecar, "utf8")).license, license);
+  const legacy = await catalog.metadata.save(library, path, {
+    ...credits,
+    revision: saved.revision,
+  });
+  assert.equal(legacy.license, license);
+  const fresh = new Catalog();
+  t.after(() => fresh.close());
+  const results = await fresh.gallery(
+    library,
+    new URLSearchParams({ q: "cc by" }),
+  );
+  assert.equal(results.matched, 1);
+  assert.equal(results.assets[0].details.license, license);
+  await assert.rejects(
+    catalog.metadata.save(library, path, {
+      ...credits,
+      license: "x\ny",
+      revision: legacy.revision,
+    }),
+  );
+  await catalog.metadata.save(library, path, {
+    ...credits,
+    license: "",
+    revision: legacy.revision,
+  });
+  assert.equal(JSON.parse(await readFile(sidecar, "utf8")).license, undefined);
+});

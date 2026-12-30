@@ -4,6 +4,7 @@ import { lstat, mkdir, open, rename, rmdir, unlink } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import {
   creatorLimit,
+  licenseLimit,
   sourceLimit,
   metadataSuffix,
   normalizeTag,
@@ -16,6 +17,7 @@ export interface PortableMetadata {
   source: string;
   creator: string;
   tags: string[];
+  license?: string;
 }
 
 export class MetadataError extends Error {}
@@ -27,7 +29,7 @@ export function field(value: unknown, limit: number) {
     value.length > limit ||
     /[\x00-\x1f]/.test(value)
   )
-    throw new MetadataError("Invalid source or creator.");
+    throw new MetadataError("Invalid source, creator or license.");
   return value.trim();
 }
 
@@ -37,7 +39,8 @@ function parse(text: string): PortableMetadata {
     value?.version !== 1 ||
     !Array.isArray(value.tags) ||
     Object.keys(value).some(
-      (key) => !["source", "creator", "version", "tags"].includes(key),
+      (key) =>
+        !["source", "creator", "version", "tags", "license"].includes(key),
     )
   )
     throw new SidecarConflict();
@@ -45,6 +48,8 @@ function parse(text: string): PortableMetadata {
     version: 1,
     source: field(value.source, sourceLimit),
     creator: field(value.creator, creatorLimit),
+    license:
+      value.license === undefined ? "" : field(value.license, licenseLimit),
     tags: [...new Set<string>(value.tags.map(normalizeTag))].sort(),
   };
 }

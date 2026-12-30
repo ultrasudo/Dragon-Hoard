@@ -1,3 +1,4 @@
+import { importAsset } from "./importHttp";
 import { mediaRange } from "./byteRange";
 import { MetadataError } from "./sidecar";
 import { servePreview } from "./previewHttp";
@@ -74,6 +75,18 @@ export function createApp(
           library,
           catalog,
           controller.signal,
+        );
+      } else if (
+        pathname === "/api/import" &&
+        library &&
+        req.method === "POST"
+      ) {
+        await importAsset(
+          req,
+          res,
+          library,
+          catalog,
+          searchParams.get("name") ?? "",
         );
       } else if (req.method === "POST") {
         if (

@@ -72,6 +72,10 @@ export class Catalog {
     });
   }
 
+  invalidate(library: Library) {
+    if (this.snapshot?.library === library) this.snapshot = undefined;
+  }
+
   scan(library: Library, refresh = false) {
     if (this.snapshot?.library !== library || refresh) {
       const scan = library.scan().then(async (listing) => {

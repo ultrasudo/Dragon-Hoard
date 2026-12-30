@@ -265,3 +265,72 @@ test("asset credits are searchable, scoped to the library and protected against 
   );
   assert.equal(await readFile(join(root, path), "utf8"), "credit");
 });
+
+test("single-file imports stream into the root without overwrites or pack setup", async (t) => {
+  const { library, root } = await fixture(t);
+  const catalog = new Catalog();
+  const server = createApp(() => library, "Bearer test", catalog).listen(
+    0,
+    "127.0.0.1",
+  );
+  await once(server, "listening");
+  t.after(() => {
+    server.close();
+    catalog.close();
+  });
+  const address = server.address();
+  assert.ok(address && typeof address !== "string");
+  const url = "http://127.0.0.1:" + address.port + "/api/import?";
+  const send = (
+    name: string,
+    body: string | Buffer<ArrayBuffer> = "file",
+    id = library.id,
+    authorization = "Bearer test",
+  ) =>
+    fetch(url + new URLSearchParams({ name }), {
+      method: "POST",
+      body,
+      headers: {
+        authorization,
+        "X-Hoard-Library": id,
+        "content-type": "application/octet-stream",
+      },
+    });
+  await catalog.scan(library);
+  assert.equal(
+    (await send("one.fbx", "data", library.id, "wrong")).status,
+    401,
+  );
+  assert.equal((await send("one.fbx", "data", "other")).status, 409);
+  for (const name of [
+    "../file",
+    "nested/one",
+    "nested\\one",
+    ".git",
+    "Notes.md.dragon-hoard.json",
+    "x.preview.png",
+    "CON.txt",
+    "",
+  ]) {
+    assert.equal((await send(name)).status, 400, name);
+  }
+  assert.equal((await send("Notes.md")).status, 409);
+  assert.equal(await readFile(join(root, "Notes.md"), "utf8"), "notes");
+  const name = "Château #1.fbx";
+  const data = Buffer.alloc(13 * 1024 * 1024, 42);
+  assert.equal((await send(name, data)).status, 201);
+  assert.deepEqual(await readFile(join(root, name)), data);
+  const page = await catalog.gallery(library, new URLSearchParams({ q: name }));
+  assert.equal(page.matched, 1);
+  assert.equal(page.assets[0].packId, undefined);
+  const competing = await Promise.all([
+    send("same.glb", "first"),
+    send("same.glb", "second"),
+  ]);
+  assert.deepEqual(competing.map((res) => res.status).sort(), [201, 409]);
+  assert.equal(
+    await readFile(join(root, "same.glb"), "utf8"),
+    competing[0].status === 201 ? "first" : "second",
+  );
+  assert.ok(!(await readdir(root)).some((file) => file.endsWith(".tmp")));
+});

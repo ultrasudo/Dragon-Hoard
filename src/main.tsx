@@ -1,3 +1,4 @@
+import { ImportAsset } from "./ImportAsset";
 import { pageSize } from "./limits";
 import { PackDialog } from "./PackDialog";
 import { PreviewDialog, type PreviewSelection } from "./PreviewDialog";
@@ -43,6 +44,7 @@ function App() {
     images,
     refresh,
     choose,
+    imported,
     edit,
     reload,
   } = useGallery();
@@ -92,6 +94,7 @@ function App() {
               onChange={(e) => filter({ q: e.target.value })}
             />
           </label>
+          {data && <ImportAsset library={data} imported={imported} />}
           {data && (
             <button className="new-pack" onClick={() => setEditing("new")}>
               <Plus />

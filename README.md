@@ -13,6 +13,12 @@ npm start
 
 Choose **Open library** once. Dragon Hoard remembers the last directory you picked. Set `HOARD_ROOT` to override it at launch. Use **Refresh library** to rescan after adding or changing files.
 
+## Import a single asset
+
+Choose **Import asset** in an open library. Select a file, adjust the destination name if needed, then click **Import**. The app copies the file to the top level of the library and opens it in the inspector. It never overwrites an existing file or moves the original. Imports need a writable library. On Synology, see the mount setting below.
+
+No pack is required. A folder pack linked to the entire library automatically includes imported files. For an asset already in the library use **Refresh library**. Single-file imports copy just the selected file. For related textures, sidecars or other dependencies, copy the whole group into the library and refresh.
+
 ## Find, preview and tag assets
 
 - Browse **All assets**, filter by type, or search across names, relative paths, tags, publishers, creators and sources. Combine a type and a tag to narrow the gallery. Results are paginated in groups of 60.
@@ -25,7 +31,7 @@ Preview support includes browser-compatible images, audio and video, small plain
 ## Save credits and tags with an asset
 
 1. Open the asset and find **Metadata** in the inspector. Fill in **Publisher / creator**, **Source** or both. A source can be a URL, a store name or plain text. HTTP and HTTPS addresses have a button to open the source in your browser.
-2. Click **Save metadata**. The app saves your credits and current tags in the catalog and tries to write a small JSON file beside the asset. Check the status below the button to confirm both copies were saved. You can also save an asset that has only tags. Once saved, future tag edits update the JSON file automatically.
+2. Unsaved drafts stay in this app session when you switch assets. Click **Save metadata** before closing or reloading the app. The app saves your credits and current tags in the catalog and tries to write a small JSON file beside the asset. Check the status below the button to confirm both copies were saved. You can also save an asset that has only tags. Once saved, future tag edits update the JSON file automatically.
 3. When moving or backing up a file, keep the pair together. For `Knight.fbx`, include `Knight.fbx.dragon-hoard.json`. If you rename the asset, rename the JSON file to match. Each format has its own metadata. Opening the folder in a fresh catalog or clicking **Refresh library** reads those files automatically.
 
 Dragon Hoard reserves the `.dragon-hoard.json` suffix for metadata and omits those files from the gallery. Each file contains a format version, source, creator and tags. Only include source links you are comfortable sharing with anyone who has access to the library.
@@ -41,7 +47,7 @@ Dragon Hoard reserves the `.dragon-hoard.json` suffix for metadata and omits tho
 Choose **Add pack** in an open library and give the pack a name.
 
 - **Link folder** includes all assets in that library folder and its descendants. Use **Refresh library** to pick up new files. A more specific folder pack takes precedence over a parent pack.
-- **Pick assets** lets you search and select files from different folders. These selections override folder membership. Each file can be in one custom pack at a time.
+- **Pick assets** lets you search and select files from different folders. These selections override folder membership. Each file can be in one custom pack at a time. Missing paths stay selected during edits. Uncheck them under **Missing assets** if the files have moved or are gone permanently.
 
 Click **Create pack** to open it. Choose a pack in the sidebar to filter its contents by type, tag or search. **Edit pack** lets you rename it, change its members or remove it. Removing a pack clears its uploaded previews and releases its members, preserving the original files, their tags and individual previews.
 
@@ -100,7 +106,7 @@ LIBRARY_PATH=/volume1/Assets
 HOARD_PASSWORD=
 ```
 
-Create a Container Manager project from the Compose file or use `docker compose up -d --build`. The library defaults to a read-only mount. It can import existing JSON files and keep edits in the catalog. To save metadata beside assets on the NAS, set `HOARD_READ_ONLY=false` in `.env`, give UID 1000 write access to the desired asset directories and recreate the container. This grants the service write access to the mounted library subject to filesystem permissions. The app writes metadata files and leaves original assets unchanged.
+Create a Container Manager project from the Compose file or use `docker compose up -d --build`. The library defaults to a read-only mount. It can import existing JSON files and keep edits in the catalog. To save metadata beside assets on the NAS, set `HOARD_READ_ONLY=false` in `.env`, give UID 1000 write access to the desired asset directories and recreate the container. This grants the service write access to the mounted library subject to filesystem permissions. The app can create new files through **Import asset** and write metadata files. Existing asset contents stay unchanged.
 
 The service listens on port 3210. Use the browser with username `hoard` and the password you set. HTTP Basic authentication requires TLS to protect credentials in transit. Use DSM's HTTPS reverse proxy and restrict direct access to the port. Anyone with the password can download any visible file. Only serve trusted asset folders.
 

@@ -31,6 +31,19 @@ export class Library {
   private constructor(private directory: string) {
     this.id = createHash("sha256").update(directory).digest("hex");
   }
+  importTarget(name: string) {
+    if (
+      !allowed(name) ||
+      name.trim() !== name ||
+      /[\/<>"|?*\x00-\x1f]|\.$/.test(name) ||
+      /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(name) ||
+      name.toLowerCase().endsWith(metadataSuffix) ||
+      /\.preview\.(png|webp|jpe?g)$/i.test(name)
+    )
+      return;
+    return join(this.directory, name);
+  }
+
   async assertFile(path: string) {
     const file = await this.resolve(path);
     if (!(await lstat(file)).isFile()) throw new Error();

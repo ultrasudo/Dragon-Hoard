@@ -489,3 +489,12 @@ aside .visibility {
 .missing-members .choices {
   max-height: 16dvh;
 }
+@media (max-width: 700px) {
+  .import-button span {
+    display: none;
+  }
+  main > header {
+    padding-inline: 10px;
+    gap: 5px;
+  }
+}

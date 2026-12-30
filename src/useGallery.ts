@@ -38,7 +38,14 @@ export function useGallery() {
     reload();
   }
 
+  const pendingImport = useRef<string | undefined>(undefined);
+  function imported(path: string) {
+    filter({ ...initial, q: path });
+    pendingImport.current = path;
+  }
+
   function filter(change: Partial<typeof initial>) {
+    pendingImport.current = undefined;
     mark(undefined);
     setFilters({ ...filters, offset: 0, ...change });
     select(undefined);
@@ -71,9 +78,12 @@ export function useGallery() {
           if (controller.signal.aborted) return;
           setData(next);
           mark(undefined);
-          select(
-            (asset) =>
-              asset && next?.assets.find((item) => item.path === asset.path),
+          const importedPath = pendingImport.current;
+          pendingImport.current = undefined;
+          select((asset) =>
+            next?.assets.find(
+              (item) => item.path === (importedPath ?? asset?.path),
+            ),
           );
           setError("");
           if (next && pack && !next.packs.some((p) => p.id === pack))
@@ -153,6 +163,7 @@ export function useGallery() {
     images,
     refresh,
     choose,
+    imported,
     edit,
     reload,
   };

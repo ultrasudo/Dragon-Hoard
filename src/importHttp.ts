@@ -1,0 +1,102 @@
+import { constants } from "node:fs";
+import { copyFile, link, lstat, open, unlink } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { join } from "node:path";
+import type { IncomingMessage, ServerResponse } from "node:http";
+import type { Library } from "./library";
+import type { Catalog } from "./catalog";
+import { metadataSuffix } from "./assetDetails";
+
+async function occupied(path: string) {
+  try {
+    await lstat(path);
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
+    throw error;
+  }
+}
+
+// Stage in the destination directory so a failed transfer never appears in
+// a scan. Both publication methods refuse an existing file or link.
+async function receive(
+  req: IncomingMessage,
+  root: string,
+  target: string,
+  size: number,
+) {
+  const temp = join(root, ".hoard-" + randomUUID() + ".tmp");
+  const handle = await open(temp, "wx");
+  try {
+    try {
+      await handle.writeFile(req);
+      if (!req.complete || (await handle.stat()).size !== size)
+        throw new Error("Incomplete transfer");
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
+    try {
+      await link(temp, target);
+    } catch (error) {
+      // Some SMB shares do not support hard links.
+      if (
+        !["ENOTSUP", "EOPNOTSUPP", "EPERM", "ENOSYS"].includes(
+          (error as NodeJS.ErrnoException).code ?? "",
+        )
+      )
+        throw error;
+      await copyFile(temp, target, constants.COPYFILE_EXCL);
+    }
+  } finally {
+    await unlink(temp).catch(() =>
+      console.warn("Could not remove temporary import", temp),
+    );
+  }
+}
+
+export async function importAsset(
+  req: IncomingMessage,
+  res: ServerResponse,
+  library: Library,
+  catalog: Catalog,
+  name: string,
+) {
+  if (req.headers["x-hoard-library"] !== library.id) {
+    res.writeHead(409).end("Library changed. Refresh before importing.");
+    return;
+  }
+  const size = Number(req.headers["content-length"]);
+  const target = library.importTarget(name);
+  if (!target || !Number.isSafeInteger(size) || size < 0) {
+    res
+      .writeHead(400)
+      .end("Choose a valid file name without folders or reserved suffixes.");
+    return;
+  }
+  try {
+    if ((await occupied(target)) || (await occupied(target + metadataSuffix))) {
+      res
+        .writeHead(409)
+        .end("A file or its metadata already exists. Choose a different name.");
+      return;
+    }
+    await receive(req, await library.resolve(""), target, size);
+    catalog.invalidate(library);
+    res
+      .writeHead(201, { "Content-Type": "application/json" })
+      .end(JSON.stringify({ path: name }));
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === "EEXIST")
+      res.writeHead(409).end("File already exists. Choose a different name.");
+    else if (code === "EROFS" || code === "EACCES" || code === "EPERM")
+      res
+        .writeHead(403)
+        .end("This library is read-only. Enable write access to import files.");
+    else
+      res
+        .writeHead(500)
+        .end("Import failed. Check available space and folder permissions.");
+  }
+}

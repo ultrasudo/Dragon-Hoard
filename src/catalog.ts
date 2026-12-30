@@ -10,6 +10,8 @@ export type Asset = Entry & {
   tags: string[];
   packId?: string;
   previews: string[];
+  previewOnly: boolean;
+  alreadyAdded?: boolean;
 };
 export interface Gallery {
   root: string;
@@ -17,6 +19,7 @@ export interface Gallery {
   assets: Asset[];
   packs: Pack[];
   total: number;
+  previewOnlyCount: number;
   matched: number;
   skipped: number;
   kinds: [Kind, number][];
@@ -82,6 +85,9 @@ export class Catalog {
     for (const pack of index.packs)
       pack.previews = this.previews.ids(library.id, { pack: pack.id });
     const requested = params.get("pack");
+    const previewOnlyView = params.get("view") === "preview-only";
+    const hidden = this.previews.hiddenPaths(library.id);
+    let previewOnlyCount = 0;
     let total = 0;
     const tagsByPath = new Map<string, string[]>();
     for (const row of this.db
@@ -96,21 +102,34 @@ export class Catalog {
     const kind = params.get("kind");
     const filter = params.get("tag");
     const artworkOnly = params.has("artwork");
+    const ownerPack = params.get("ownerPack");
+    const ownerFile = params.get("ownerFile");
+    const used =
+      artworkOnly && (ownerPack || ownerFile)
+        ? this.previews.sources(
+            library.id,
+            ownerPack ? { pack: ownerPack } : { path: ownerFile! },
+          )
+        : undefined;
     const offset = Math.max(0, Number(params.get("offset")) || 0);
     const kinds = new Map<Kind, number>();
     const counts = new Map<string, number>();
     const assets: Asset[] = [];
     let matched = 0;
     for (const entry of entries) {
-      const pack = index.include(entry);
+      const previewOnly = hidden.has(entry.path);
+      const pack = index.include(entry, previewOnly);
+      if (previewOnly) previewOnlyCount++;
       if (requested && requested !== pack?.id) continue;
+      if (artworkOnly) {
+        if (!previewTypes.includes(mediaType(entry.name))) continue;
+      } else if (previewOnly !== previewOnlyView) continue;
       total++;
       const tags = tagsByPath.get(entry.path) ?? [];
       const type = assetKind(entry.name);
       kinds.set(type, (kinds.get(type) ?? 0) + 1);
       for (const tag of tags) counts.set(tag, (counts.get(tag) ?? 0) + 1);
-      if (artworkOnly && !previewTypes.includes(mediaType(entry.name)))
-        continue;
+
       if ((kind && type !== kind) || (filter && !tags.includes(filter)))
         continue;
       if (
@@ -123,6 +142,8 @@ export class Catalog {
       if (matched++ >= offset && assets.length < 60)
         assets.push({
           ...entry,
+          previewOnly,
+          alreadyAdded: used?.has(entry.path),
           kind: type,
           tags,
           packId: pack?.id,
@@ -135,6 +156,7 @@ export class Catalog {
       assets,
       matched,
       total,
+      previewOnlyCount,
       packs: index.packs,
       skipped,
       kinds: [...kinds].sort(),

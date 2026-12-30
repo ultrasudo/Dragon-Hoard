@@ -241,3 +241,120 @@ test("pack and preview routes enforce authentication, library scope and image co
   );
   assert.deepEqual(catalog.previews.ids(library.id, { pack }), []);
 });
+
+test("preview-only images remain available for artwork and automatic covers, outside gallery counts", async (t) => {
+  const { root, db, library, catalog, change, gallery } = await fixture(t);
+  const pack = change({
+    action: "save",
+    name: "Forest",
+    folder: "Forest",
+    paths: [],
+  })!;
+  const path = "Forest/COVER.JPG";
+  const original = await readdir(root, { recursive: true });
+  await catalog.change(library, path, {
+    id: library.id,
+    tag: "art",
+    action: "add",
+  });
+  catalog.previews.visibility(library.id, [path], true);
+  const all = await gallery();
+  assert.equal(all.total, 5);
+  assert.equal(all.previewOnlyCount, 1);
+  assert.deepEqual(all.tags, []);
+  assert.equal(new Map(all.kinds).get("Images"), 1);
+  assert.equal((await gallery({ q: "cover" })).matched, 0);
+  assert.equal((await gallery({ pack })).total, 4);
+  assert.equal(all.packs[0].count, 4);
+  assert.equal(all.packs[0].cover, path);
+  const picker = await gallery({ artwork: "1" });
+  assert.equal(picker.matched, 2);
+  assert.ok(picker.assets.find((a) => a.path === path)?.previewOnly);
+  const reopened = new Catalog(db);
+  try {
+    const hidden = await reopened.gallery(
+      library,
+      new URLSearchParams({ view: "preview-only" }),
+    );
+    assert.deepEqual(
+      hidden.assets.map((a) => a.path),
+      [path],
+    );
+    reopened.previews.visibility(library.id, [path], false);
+  } finally {
+    reopened.close();
+  }
+  assert.deepEqual((await gallery()).tags, [["art", 1]]);
+  assert.equal((await gallery()).total, 6);
+  assert.deepEqual(await readdir(root, { recursive: true }), original);
+});
+
+test("adding multiple sources preserves order, prevents duplicates and rolls back on failure", async (t) => {
+  const { catalog, library, change, gallery } = await fixture(t);
+  const target = {
+    pack: change({
+      action: "save",
+      name: "Forest",
+      folder: "Forest",
+      paths: [],
+    })!,
+  };
+  const store = catalog.previews;
+  const [a, b] = ["Forest/folder.png", "Forest/COVER.JPG"];
+  const bytes = { thumb: Buffer.from("thumb"), image: Buffer.from("preview") };
+  const images = new Map([
+    [a, bytes],
+    [b, bytes],
+  ]);
+  store.addFromLibrary(library.id, target, images, true);
+  const ids = store.ids(library.id, target);
+  assert.equal(ids.length, 2);
+  assert.equal((await gallery()).previewOnlyCount, 2);
+  const picker = await gallery({ artwork: "1", ownerPack: target.pack });
+  assert.ok(picker.assets.every((asset) => asset.alreadyAdded));
+  assert.equal((await gallery({ view: "preview-only" })).matched, 2);
+  store.change(library.id, target, ids[0], "remove");
+  store.visibility(library.id, [a], false);
+  assert.deepEqual([...store.sources(library.id, target)], [b]);
+  assert.throws(() => store.addFromLibrary(library.id, target, images, true));
+  assert.deepEqual(store.ids(library.id, target), [ids[1]]);
+  assert.deepEqual([...store.hiddenPaths(library.id)], [b]);
+  change({ pack: target.pack, action: "delete" });
+  assert.equal(store.sources(library.id, target).size, 0);
+  assert.deepEqual([...store.hiddenPaths(library.id)], [b]);
+});
+
+test("visibility requires the correct library and validates every source before writing", async (t) => {
+  const { catalog, library, gallery } = await fixture(t);
+  const { createApp } = await import("../src/http");
+  const server = createApp(() => library, "Bearer test", catalog);
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => {
+    server.close();
+  });
+  const address = server.address();
+  assert.ok(address && typeof address !== "string");
+  const url =
+    "http://127.0.0.1:" + address.port + "/api/previews?action=visibility";
+  const call = async (paths: string[], hide = true, id = library.id) =>
+    (
+      await fetch(url, {
+        method: "POST",
+        headers: {
+          authorization: "Bearer test",
+          "x-hoard-library": id,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ paths, hide }),
+      })
+    ).status;
+  const path = "Forest/folder.png";
+  assert.equal(await call([path], true, "other"), 409);
+  assert.equal(await call([path, "Loose.wav"]), 400);
+  assert.equal(await call([path, "../other.png"]), 400);
+  assert.equal((await gallery()).previewOnlyCount, 0);
+  assert.equal(await call([path]), 204);
+  assert.equal((await gallery()).previewOnlyCount, 1);
+  assert.equal(await call([path], false), 204);
+  assert.equal((await gallery()).previewOnlyCount, 0);
+});

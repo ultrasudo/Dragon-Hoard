@@ -56,7 +56,7 @@ export class PackIndex {
     }
   }
 
-  include(entry: Entry) {
+  include(entry: Entry, previewOnly = false) {
     let pack = this.byPath.get(entry.path);
     let dir = parent(entry.path);
     while (!pack) {
@@ -65,7 +65,8 @@ export class PackIndex {
       dir = parent(dir);
     }
     if (pack) {
-      pack.count++;
+      // A hidden cover still supplies artwork to the pack.
+      if (!previewOnly) pack.count++;
       this.findCover(pack, entry);
     }
     return pack;

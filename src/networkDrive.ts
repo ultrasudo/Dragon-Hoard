@@ -1,6 +1,6 @@
 import { OfflineFiles } from "./offlineFiles";
 import { DatabaseSync } from "node:sqlite";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, realpathSync } from "node:fs";
 import { opendir, realpath } from "node:fs/promises";
 import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { Library, Listing } from "./library";
@@ -41,14 +41,35 @@ export class NetworkDrive {
     )
       throw new Error("Choose a drive outside the local cache.");
     mkdirSync(cacheFolder, { recursive: true });
-    this.db = new DatabaseSync(join(cacheFolder, "network.sqlite"));
-    this.copies = new OfflineFiles(this.db, join(cacheFolder, "files"));
+    const local = realpathSync(cacheFolder);
+    if (contains(directory, local) || contains(local, directory))
+      throw new Error("The cache must be separate from the network drive.");
+    this.db = new DatabaseSync(join(local, "network.sqlite"));
+    this.copies = new OfflineFiles(this.db, join(local, "files"));
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS snapshot (
         id INTEGER PRIMARY KEY CHECK(id=1), saved INTEGER NOT NULL,
         entries TEXT NOT NULL, skipped INTEGER NOT NULL
       );
-      CREATE TABLE IF NOT EXISTS thumbnails(path TEXT UNIQUE, data BLOB NOT NULL);
+      CREATE TABLE IF NOT EXISTS thumbnails(path TEXT UNIQUE, data BLOB NOT NULL, scanned INTEGER NOT NULL);
+    `);
+    if (
+      !this.db
+        .prepare(
+          "SELECT 1 FROM pragma_table_info('thumbnails') WHERE name='scanned'",
+        )
+        .get()
+    )
+      this.db.exec(
+        "ALTER TABLE thumbnails ADD COLUMN scanned INTEGER NOT NULL DEFAULT 0",
+      );
+    this.db.exec(`
+      CREATE TRIGGER IF NOT EXISTS refresh_local_image AFTER INSERT ON copies BEGIN
+        UPDATE thumbnails SET scanned=0 WHERE path=NEW.path;
+      END;
+      CREATE TRIGGER IF NOT EXISTS refresh_remote_image AFTER DELETE ON copies BEGIN
+        UPDATE thumbnails SET scanned=0 WHERE path=OLD.path;
+      END;
     `);
   }
 
@@ -103,6 +124,7 @@ export class NetworkDrive {
       .get();
     this.scannedAt = Number(saved?.saved ?? 0);
     this.hadFiles = !!saved && saved.entries !== "[]";
+    let skipped = Number(saved?.skipped ?? 0);
     if ((await this.check()) && (refresh || this.dirty || !saved)) {
       let listing: Listing | undefined;
       try {
@@ -125,19 +147,20 @@ export class NetworkDrive {
               JSON.stringify(listing.entries),
               listing.skipped,
             );
-          this.db.exec("DELETE FROM thumbnails");
           this.dirty = false;
           return listing;
         } else {
-          // Keep the last complete catalog if the connection broke mid-scan.
-          this.online = false;
+          // A partial scan must not replace the complete index or mark
+          // sidecars as missing. Access to the root may still be fine.
+          skipped = listing.skipped;
+          await this.check();
         }
       }
     }
     return {
       root: basename(this.directory) || this.directory,
       entries: saved ? JSON.parse(String(saved.entries)) : [],
-      skipped: Number(saved?.skipped ?? 0),
+      skipped,
       sidecars: new Set(),
       cached: true,
     };
@@ -145,15 +168,30 @@ export class NetworkDrive {
 
   async thumbnail(library: Library, path: string, signal: AbortSignal) {
     const saved = this.db
-      .prepare("SELECT data FROM thumbnails WHERE path=?")
+      .prepare("SELECT data,scanned FROM thumbnails WHERE path=?")
       .get(path);
-    if (saved?.data instanceof Uint8Array) return saved.data;
     const stamp = this.scannedAt;
-    const image = await thumbnail(await library.mediaFile(path), signal);
+    // Refresh stale thumbnails lazily. A rescan must not evict thumbnails
+    // for folders the artist has not revisited before disconnecting.
+    const cached = saved?.data;
+    if (
+      cached instanceof Uint8Array &&
+      (saved?.scanned === stamp || !this.online)
+    )
+      return cached;
+    let image: Uint8Array;
+    try {
+      image = await thumbnail(await library.mediaFile(path), signal);
+    } catch (error) {
+      if (cached instanceof Uint8Array && !signal.aborted) return cached;
+      throw error;
+    }
     if (!signal.aborted && stamp === this.scannedAt) {
       this.db
-        .prepare("INSERT OR REPLACE INTO thumbnails(path,data) VALUES(?,?)")
-        .run(path, image);
+        .prepare(
+          "INSERT OR REPLACE INTO thumbnails(path,data,scanned) VALUES(?,?,?)",
+        )
+        .run(path, image, stamp);
       this.db.exec(
         "DELETE FROM thumbnails WHERE rowid <= (SELECT rowid FROM thumbnails ORDER BY rowid DESC LIMIT 1 OFFSET 2048)",
       );

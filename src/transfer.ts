@@ -55,9 +55,9 @@ export async function transfer(
   }
   let failed = 0;
   let error = "";
+  let last = 0;
   for (const [index, path] of paths.entries()) {
     signal.throwIfAborted();
-    let last = 0;
     function report(done: number, total: number) {
       if (Date.now() - last < 120) return;
       last = Date.now();

@@ -75,6 +75,9 @@ function App() {
       });
   }
   const offline = data?.drive?.online === false;
+  const mediaKey = data?.drive
+    ? [data.drive.scannedAt, data.drive.revision, offline].join("/")
+    : "";
   const add = (
     <button className="primary" onClick={() => choose()}>
       <Plus />
@@ -134,7 +137,18 @@ function App() {
             {window.desktop && (
               <fieldset className="library-settings">
                 <legend>Library</legend>
-                {data && <p>{data.drive?.directory ?? data.root}</p>}
+                {data && (
+                  <p>
+                    {data.drive?.directory ?? data.root}
+                    {!!data.drive?.scannedAt && (
+                      <>
+                        <br />
+                        Last scan{" "}
+                        {new Date(data.drive.scannedAt).toLocaleString()}
+                      </>
+                    )}
+                  </p>
+                )}
                 <button onClick={() => choose()}>
                   <HardDrive />
                   Open local folder
@@ -337,7 +351,12 @@ function App() {
                 <button onClick={() => mark(undefined)}>Cancel</button>
               </div>
             )}
-            {!!data.skipped && <p>{data.skipped} locations unavailable</p>}
+            {!!data.skipped && (
+              <p>
+                {data.skipped} locations unavailable.{" "}
+                {data.drive && "Some entries may be out of date."}
+              </p>
+            )}
             <section
               className="results"
               key={JSON.stringify(filters) + data.id}
@@ -369,7 +388,7 @@ function App() {
               >
                 {data.assets.map((asset) => (
                   <AssetCard
-                    key={asset.path + data.drive?.revision + offline}
+                    key={mediaKey + asset.path}
                     asset={asset}
                     pack={packs.get(asset.packId ?? "")}
                     selecting={!!marked}
@@ -389,13 +408,7 @@ function App() {
       {dialog}
       {data && selected && (
         <Inspector
-          key={
-            data.id +
-            selected.path +
-            offline +
-            selected.local +
-            data.drive?.revision
-          }
+          key={data.id + mediaKey + selected.path}
           request={data.drive ? request : undefined}
           offline={offline}
           entry={selected}

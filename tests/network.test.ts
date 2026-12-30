@@ -1,3 +1,4 @@
+import { DatabaseSync } from "node:sqlite";
 import { transfer, type Transfer } from "../src/transfer";
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
@@ -234,4 +235,47 @@ test("copying refuses unindexed paths, local symlinks and unrelated files, and c
   );
   assert.deepEqual(await readdir(files.root), ["Scene"]);
   assert.equal(files.summary().count, 0);
+});
+
+test("an interrupted scan keeps the last complete index and leaves a reachable share usable", async (t) => {
+  const { library, gallery } = await fixture(t);
+  assert.equal((await gallery()).total, 2);
+  const scan = library.scan.bind(library);
+  t.mock.method(library, "scan", async () => {
+    const partial = await scan();
+    partial.entries = partial.entries.slice(0, 1);
+    partial.skipped = 1;
+    return partial;
+  });
+  const result = await gallery("refresh=1");
+  assert.equal(result.total, 2);
+  assert.equal(result.skipped, 1);
+  assert.equal(result.drive?.online, true);
+});
+
+test("a rescan preserves previously cached thumbnails for offline access", async (t) => {
+  const { library, gallery, cache, root, away } = await fixture(t);
+  await writeFile(join(root, "Poster.png"), "");
+  await gallery();
+  const db = new DatabaseSync(join(cache, library.id, "network.sqlite"));
+  const bytes = Buffer.from("cached");
+  try {
+    db.prepare("INSERT INTO thumbnails(path,data,scanned) VALUES(?,?,?)").run(
+      "Poster.png",
+      bytes,
+      1,
+    );
+  } finally {
+    db.close();
+  }
+  await gallery("refresh");
+  await rename(root, away);
+  const offline = await gallery("refresh");
+  assert.equal(offline.drive?.online, false);
+  const thumbnail = await library.drive!.thumbnail(
+    library,
+    "Poster.png",
+    new AbortController().signal,
+  );
+  assert.deepEqual(Buffer.from(thumbnail), bytes);
 });

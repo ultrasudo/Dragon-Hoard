@@ -1,3 +1,4 @@
+import { lstat } from "node:fs/promises";
 import { ipcMain, shell, type BrowserWindow } from "electron";
 import type { Catalog } from "./catalog";
 import type { Library } from "./library";
@@ -51,7 +52,10 @@ export function desktopTransfers(
     )
       return false;
     const copies = library.drive.copies;
-    if (!path) return (await shell.openPath(copies.root)) === "";
+    if (!path) {
+      if (!(await lstat(copies.root)).isDirectory()) return false;
+      return (await shell.openPath(copies.root)) === "";
+    }
     const file = await copies.find(path);
     if (!file) return false;
     shell.showItemInFolder(file);

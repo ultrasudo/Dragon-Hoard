@@ -144,6 +144,7 @@ export function useGallery() {
   }, [drive]);
 
   async function choose(network = false) {
+    document.getElementById("settings")?.hidePopover();
     try {
       if (await window.desktop?.choose(network)) {
         setError("");

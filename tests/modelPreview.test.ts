@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Box3, Vector3 } from "three";
-import { parseModel, resourcePath } from "../src/modelPreview";
+import { Box3, PerspectiveCamera, Vector3 } from "three";
+import { parseModel, resourcePath, resizeCamera } from "../src/modelPreview";
 
 const samples = {
   obj: "v 0 0 0\nv 2 0 0\nv 0 1 0\nf 1 2 3\n",
@@ -134,4 +134,18 @@ test("model references stay inside the asset folder and malformed files fail cle
     parseModel(encode(samples.obj), "mesh.obj", [], AbortSignal.abort()),
     { name: "AbortError" },
   );
+});
+
+test("resizing the model view preserves the user's orbit and pan and restores zoom", () => {
+  const camera = new PerspectiveCamera(45, 1.5);
+  const target = new Vector3(1, 2, 3);
+  camera.position.set(5, 4, -1);
+  camera.lookAt(target);
+  const orientation = camera.quaternion.clone();
+  resizeCamera(camera, target, 0.5);
+  assert.deepEqual(camera.position.toArray(), [9, 6, -5]);
+  assert.deepEqual(target.toArray(), [1, 2, 3]);
+  assert.ok(camera.quaternion.equals(orientation));
+  resizeCamera(camera, target, 1.5);
+  assert.deepEqual(camera.position.toArray(), [5, 4, -1]);
 });

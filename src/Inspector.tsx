@@ -3,6 +3,7 @@ import { ArchiveDetails } from "./archives/ArchiveDetails";
 import { UnrealDetails } from "./UnrealDetails";
 import { UnityPreview } from "./unity/UnityPreview";
 import { OfflineAsset, type RequestTransfer } from "./OfflineControls";
+import { selectVersion } from "./assetFiles";
 import { inlineLimit } from "./limits";
 import type { LinkedFile } from "./modelPreview";
 import {
@@ -38,8 +39,13 @@ function Preview({
   const url = fileUrl(entry.path);
   const model = /\.(glb|gltf|vrm|obj|stl|ply|fbx)$/i.test(entry.name);
   const family = mediaType(entry.name).split("/")[0];
-  const [failed, setFailed] = useState(false);
-  const onError = () => setFailed(true);
+  const [failed, setFailed] = useState("");
+  const onError = () =>
+    setFailed(
+      family === "audio" || family === "video"
+        ? "This device could not play the file."
+        : "This device could not display the image.",
+    );
   const [coverFailed, setCoverFailed] = useState(false);
   const artwork = !coverFailed && assetArt(entry, pack);
   const cover = artwork ? (
@@ -52,17 +58,13 @@ function Preview({
   ) : null;
   if (!size) return <p>Empty file</p>;
   if (failed) {
-    const note =
-      family === "audio" || family === "video"
-        ? "This device could not play the file."
-        : "This device could not display the image.";
     return cover ? (
       <>
         {cover}
-        <p>{note}</p>
+        <p>{failed}</p>
       </>
     ) : (
-      <FilePreview url={url} size={size} note={note} />
+      <FilePreview url={url} size={size} note={failed} />
     );
   }
   if (family === "audio")
@@ -109,7 +111,7 @@ function Preview({
           path={entry.path}
           size={size}
           materials={materials}
-          cover={cover}
+          onError={setFailed}
         />
       </Suspense>
     );
@@ -145,12 +147,15 @@ export function Inspector({
   openPack: (id: string) => void;
 }) {
   const cover = coverId(entry.previews);
-  const [choice, choose] = useState(() =>
-    offline && entry.localFiles?.length ? entry.localFiles[0] : entry.path,
-  );
+  const [choice, choose] = useState(entry.path);
   const formats = entry.files?.formats ?? [];
   const licenseFile = entry.files?.licenseFile;
-  const path = formats.includes(choice) ? choice : entry.path;
+  const { path, versions } = selectVersion(
+    entry.path,
+    formats,
+    choice,
+    offline ? (entry.localFiles ?? []) : undefined,
+  );
   const name = path.split("/").pop()!;
   const materials = useMaterialSelection(entry, path, offline);
   // Preview and download the chosen format. All edits and transfers still
@@ -161,13 +166,17 @@ export function Inspector({
       : { ...entry, path, name, kind: assetKind(name), unity: undefined };
   const [measurement, setMeasurement] = useState<{
     path: string;
+    mediaKey: string;
     size: number;
   }>();
-  const size = measurement?.path === path ? measurement.size : undefined;
+  const size =
+    measurement?.path === path && measurement.mediaKey === mediaKey
+      ? measurement.size
+      : undefined;
   useEffect(() => {
     const controller = new AbortController();
     function measured(size: number) {
-      if (!controller.signal.aborted) setMeasurement({ path, size });
+      if (!controller.signal.aborted) setMeasurement({ path, mediaKey, size });
     }
     fetch(fileUrl(path), { method: "HEAD", signal: controller.signal })
       .then((res) =>
@@ -203,7 +212,7 @@ export function Inspector({
           )
         ) : (
           <Preview
-            key={materials.level}
+            key={extension(name) === "gltf" ? materials.level : undefined}
             entry={active}
             size={size}
             pack={pack}
@@ -240,7 +249,14 @@ export function Inspector({
         formats.length > 0 ||
         entry.files.model.materials.length > 0) ? (
         <>
-          <ModelChoices entry={entry} path={path} choose={choose} />
+          {versions.length > 0 && (
+            <ModelChoices
+              entry={entry}
+              versions={versions}
+              path={path}
+              choose={choose}
+            />
+          )}
           <ModelMaterials
             selection={materials}
             library={library}
@@ -251,7 +267,7 @@ export function Inspector({
           />
         </>
       ) : (
-        formats.length > 0 && (
+        versions.length > 1 && (
           <label className="field asset-formats">
             File format
             <select
@@ -259,7 +275,7 @@ export function Inspector({
               value={path}
               onChange={(e) => choose(e.target.value)}
             >
-              {[entry.path, ...formats].map((option) => (
+              {versions.map((option) => (
                 <option key={option} value={option}>
                   {option.split("/").pop()}
                   {option === entry.path ? " (main)" : ""}

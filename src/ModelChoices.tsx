@@ -7,15 +7,17 @@ import { materialsFor, modelQualities, variantFor } from "./modelFiles";
 
 export function ModelChoices({
   entry,
+  versions,
   path,
   choose,
 }: {
   entry: Asset;
+  versions: string[];
   path: string;
   choose: (path: string) => void;
 }) {
   const model = entry.files?.model;
-  const choices = [entry.path, ...(entry.files?.formats ?? [])].map((file) => {
+  const choices = versions.map((file) => {
     const variant = variantFor(model, entry.path, file);
     return { ...variant, path: file };
   });

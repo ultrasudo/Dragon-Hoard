@@ -18,7 +18,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import type { InboxFile } from "../src/inboxFiles";
-import { importBody, manifestHeader } from "../src/assetFiles";
+import { importBody, manifestHeader, selectVersion } from "../src/assetFiles";
 import { previewUrl, isVideoPreview } from "../src/artwork";
 import {
   materialQuality,
@@ -1070,4 +1070,21 @@ test("a resumed NAS download cannot be imported using a previously reviewed toke
     "resumed",
   );
   assert.equal((await inbox.list()).files.length, 0);
+});
+
+test("a network disconnect selects a downloaded version and never uses an attachment as the model", () => {
+  const primary = "Oak/Oak_high.gltf";
+  const low = "Oak/Formats/Oak_low.gltf";
+  const formats = [low, "Oak/Formats/Oak.fbx"];
+  const extras = ["Oak/License/Terms.txt", "Oak/Materials/Low/Oak.bin"];
+  assert.deepEqual(selectVersion(primary, formats, primary, [...extras, low]), {
+    path: low,
+    versions: [low],
+  });
+  assert.deepEqual(selectVersion(primary, formats, primary, extras), {
+    path: primary,
+    versions: [],
+  });
+  assert.equal(selectVersion(primary, formats, low, [primary, low]).path, low);
+  assert.equal(selectVersion(primary, formats, primary).path, primary);
 });

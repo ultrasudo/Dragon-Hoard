@@ -7,6 +7,8 @@ import {
   PointsMaterial,
   type BufferGeometry,
   type Object3D,
+  type PerspectiveCamera,
+  type Vector3,
 } from "three";
 import { fileUrl } from "./api";
 import { readPrefix } from "./fileContents";
@@ -14,6 +16,18 @@ import { extension, mediaType } from "./formats";
 import { inlineLimit } from "./limits";
 
 export type LinkedFile = { name: string; path: string };
+
+// Fit the narrower dimension without resetting orbit, pan or zoom.
+export function resizeCamera(
+  camera: PerspectiveCamera,
+  target: Vector3,
+  aspect: number,
+) {
+  const scale = Math.min(1, camera.aspect) / Math.min(1, aspect);
+  camera.position.sub(target).multiplyScalar(scale).add(target);
+  camera.aspect = aspect;
+  camera.updateProjectionMatrix();
+}
 
 export function resourcePath(
   asset: string,

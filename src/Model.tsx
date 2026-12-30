@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { memo, useEffect, useRef } from "react";
 import {
   Box3,
   HemisphereLight,
@@ -13,9 +13,8 @@ import {
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { fileUrl } from "./api";
 import { readPrefix } from "./fileContents";
-import { FilePreview } from "./FilePreview";
 import { inlineLimit } from "./limits";
-import { parseModel, type LinkedFile } from "./modelPreview";
+import { parseModel, resizeCamera, type LinkedFile } from "./modelPreview";
 
 function dispose(model: Object3D) {
   model.traverse((node) => {
@@ -48,6 +47,9 @@ function view(
   model.position.sub(box.getCenter(new Vector3()));
   scene.add(model, new HemisphereLight(0xffffff, 0x888899, 2.8));
   container.append(renderer.domElement);
+  camera.position.set(1, 0.7, 2.7).multiplyScalar(radius);
+  camera.near = radius / 100;
+  camera.far = radius * 100;
   const controls = new OrbitControls(camera, renderer.domElement);
   const draw = () => renderer.render(scene, camera);
   controls.addEventListener("change", draw);
@@ -55,13 +57,7 @@ function view(
     const { clientWidth: w, clientHeight: h } = container;
     if (!w || !h) return;
     renderer.setSize(w, h);
-    camera.aspect = w / h;
-    camera.position
-      .set(1, 0.7, 2.7)
-      .multiplyScalar(radius / Math.min(1, camera.aspect));
-    camera.near = radius / 100;
-    camera.far = radius * 100;
-    camera.updateProjectionMatrix();
+    resizeCamera(camera, controls.target, w / h);
     controls.update();
     draw();
   });
@@ -72,19 +68,18 @@ function view(
   };
 }
 
-export default function Model({
+function Model({
   path,
   size,
   materials,
-  cover,
+  onError,
 }: {
   path: string;
   size: number;
   materials: LinkedFile[];
-  cover: ReactNode;
+  onError: (message: string) => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
-  const [error, setError] = useState("");
   useEffect(() => {
     const container = host.current!;
     const controller = new AbortController();
@@ -118,28 +113,32 @@ export default function Model({
     }
     load().catch(() => {
       if (controller.signal.aborted) return;
-      setError(
+      onError(
         renderer
           ? "Could not display this model. Check the format and linked files."
           : "3D preview needs WebGL.",
       );
-      cleanup();
-      model = undefined;
-      renderer = undefined;
     });
     return () => {
       controller.abort();
       cleanup();
     };
-  }, [path, size, materials]);
-  if (error)
-    return cover ? (
-      <>
-        {cover}
-        <p>{error}</p>
-      </>
-    ) : (
-      <FilePreview url={fileUrl(path)} size={size} note={error} />
-    );
+  }, [path, size, materials, onError]);
   return <div className="model" ref={host} aria-label="3D model preview" />;
 }
+
+// A gallery refresh returns new arrays even for a tag-only edit. Keep the
+// current WebGL context when the mesh and its linked resources are unchanged.
+export default memo(
+  Model,
+  (before, after) =>
+    before.path === after.path &&
+    before.size === after.size &&
+    before.onError === after.onError &&
+    before.materials.length === after.materials.length &&
+    before.materials.every(
+      (file, index) =>
+        file.path === after.materials[index].path &&
+        file.name === after.materials[index].name,
+    ),
+);

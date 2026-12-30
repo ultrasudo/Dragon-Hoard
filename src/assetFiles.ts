@@ -13,6 +13,24 @@ export interface AssetFiles {
   licenseFile?: string;
   model?: ModelFiles;
 }
+// A license, preview or material can be cached without its mesh. Only a
+// downloaded version should take over when the preferred file goes offline.
+export function selectVersion(
+  primary: string,
+  formats: string[],
+  preferred: string,
+  localFiles?: string[],
+) {
+  const local = localFiles && new Set(localFiles);
+  const versions = [primary, ...formats].filter(
+    (path) => !local || local.has(path),
+  );
+  const path = versions.includes(preferred)
+    ? preferred
+    : (versions[0] ?? primary);
+  return { path, versions };
+}
+
 export function checkFiles(
   value: AssetFiles,
   valid: (name: string) => boolean,

@@ -100,7 +100,7 @@ In the inspector, **Model quality** switches the mesh used for previews and down
 
 **Model + materials (ZIP)** contains the chosen model, that material set and shared files. A quality-specific file takes precedence over a shared file with the same relative path. The export restores the original folder structure beside the model. The ordinary download button saves just the chosen model. On a network drive, **Keep selection offline** copies the chosen model, its selected and shared materials and the license document. **Keep all versions offline** copies the entire asset. Both leave the originals on the NAS.
 
-Source archives stay intact. To unpack a model, select its format and choose **Extract archive** in the inspector. Attach separate downloads under **Materials & textures**. Dragon Hoard does not rewrite references or apply external materials to the 3D viewer.
+Source archives stay intact. To unpack a model, select its format and choose **Extract archive** in the inspector. Attach separate downloads under **Materials & textures**. For glTF, keep the buffer and texture names and subfolders used in the model. The viewer looks in the selected material set first, then beside the model. Add these resources as materials if you want them copied with the model for offline use. Dragon Hoard leaves the original references untouched.
 
 ## Find, preview and tag assets
 
@@ -111,7 +111,8 @@ Source archives stay intact. To unpack a model, select its format and choose **E
 
 **Import asset** and the library scan preserve ordinary files regardless of extension. Unknown types appear under **Other**. Search by filename or extension, attach credits and previews, and use **Save a copy** or **Download** for the original. The same file can be kept offline.
 
-- Browser-compatible images, audio and video use the device’s decoders. Self-contained GLB models support orbit controls when WebGL is available. Inline image and model previews have a 64 MiB limit.
+- Browser-compatible images, audio and video use the device’s decoders. Inline image and model previews have a 64 MiB limit.
+- With WebGL, orbit self-contained GLB and VRM meshes, OBJ geometry, STL, PLY, compatible FBX and glTF. A glTF can reference up to 64 relative buffers or images within the same 64 MiB total. External URLs and parent directory references are disabled. Some compression schemes, shaders and external FBX or OBJ materials require the original editor.
 - TTF, OTF, WOFF and WOFF2 files up to 16 MiB can show a type specimen.
 - The inspector reads up to 64 KiB for a text preview, including source code, markup, UTF-8 and UTF-16 with a byte order mark. It displays the text without running it. For other binary files it shows the first 128 bytes in hex and ASCII. This helps identify proprietary formats while keeping the original available to its own editor.
 

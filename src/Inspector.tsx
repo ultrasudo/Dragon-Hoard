@@ -3,7 +3,13 @@ import { ArchiveDetails } from "./archives/ArchiveDetails";
 import { UnrealDetails } from "./UnrealDetails";
 import { UnityPreview } from "./unity/UnityPreview";
 import { OfflineAsset, type RequestTransfer } from "./OfflineControls";
-import { ModelChoices, ModelMaterials } from "./ModelChoices";
+import { inlineLimit } from "./limits";
+import type { LinkedFile } from "./modelPreview";
+import {
+  ModelChoices,
+  ModelMaterials,
+  useMaterialSelection,
+} from "./ModelChoices";
 import { MetadataEditor } from "./MetadataEditor";
 import type { AssetDetails } from "./assetDetails";
 import { assetArt, coverId, previewUrl } from "./artwork";
@@ -20,14 +26,17 @@ import { Tags, type EditTag } from "./Tags";
 const Model = lazy(() => import("./Model"));
 function Preview({
   entry,
+  materials,
   size,
   pack,
 }: {
   entry: Entry;
+  materials: LinkedFile[];
   size: number;
   pack?: Pack;
 }) {
   const url = fileUrl(entry.path);
+  const model = /\.(glb|gltf|vrm|obj|stl|ply|fbx)$/i.test(entry.name);
   const family = mediaType(entry.name).split("/")[0];
   const [failed, setFailed] = useState(false);
   const onError = () => setFailed(true);
@@ -63,7 +72,7 @@ function Preview({
         <audio controls src={url} onError={onError} />
       </>
     );
-  if (cover && family === "application" && extension(entry.name) !== "glb")
+  if (cover && family === "application" && (!model || size > inlineLimit))
     return cover;
   if (isArchive(entry.name))
     return (
@@ -79,13 +88,13 @@ function Preview({
     size <= 16 * 1024 * 1024
   )
     return <FontPreview url={url} size={size} />;
-  if (size > 64 * 1024 * 1024)
+  if (size > inlineLimit)
     return (
       <FilePreview
         url={url}
         size={size}
         note={
-          family === "image" || extension(entry.name) === "glb"
+          family === "image" || model
             ? "Inline viewer limit is 64 MiB."
             : undefined
         }
@@ -93,10 +102,15 @@ function Preview({
     );
   if (family === "image")
     return <img src={url} alt={entry.name} onError={onError} />;
-  if (extension(entry.name) === "glb")
+  if (model)
     return (
       <Suspense fallback="Loading viewer…">
-        <Model url={url} />
+        <Model
+          path={entry.path}
+          size={size}
+          materials={materials}
+          cover={cover}
+        />
       </Suspense>
     );
   return <FilePreview url={url} size={size} />;
@@ -138,6 +152,7 @@ export function Inspector({
   const licenseFile = entry.files?.licenseFile;
   const path = formats.includes(choice) ? choice : entry.path;
   const name = path.split("/").pop()!;
+  const materials = useMaterialSelection(entry, path, offline);
   // Preview and download the chosen format. All edits and transfers still
   // belong to the primary asset.
   const active: Entry =
@@ -187,7 +202,13 @@ export function Inspector({
             "File unavailable"
           )
         ) : (
-          <Preview entry={active} size={size} pack={pack} />
+          <Preview
+            key={materials.level}
+            entry={active}
+            size={size}
+            pack={pack}
+            materials={materials.files}
+          />
         )}
       </div>
       <h3>{entry.name}</h3>
@@ -216,11 +237,10 @@ export function Inspector({
         <>
           <ModelChoices entry={entry} path={path} choose={choose} />
           <ModelMaterials
-            model={entry.files.model}
+            selection={materials}
             library={library}
             asset={entry.path}
             path={path}
-            localFiles={entry.localFiles}
             offline={offline}
             request={request}
           />

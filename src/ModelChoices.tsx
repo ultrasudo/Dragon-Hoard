@@ -1,14 +1,9 @@
 import { Download } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { fileUrl } from "./api";
 import type { RequestTransfer } from "./OfflineControls";
 import type { Asset } from "./catalog";
-import {
-  materialsFor,
-  modelQualities,
-  variantFor,
-  type ModelFiles,
-} from "./modelFiles";
+import { materialsFor, modelQualities, variantFor } from "./modelFiles";
 
 export function ModelChoices({
   entry,
@@ -82,38 +77,50 @@ export function ModelChoices({
   );
 }
 
-export function ModelMaterials({
-  model,
-  asset,
-  library,
-  path,
-  localFiles,
-  offline,
-  request,
-}: {
-  model: ModelFiles;
-  asset: string;
-  library: string;
-  path: string;
-  localFiles?: string[];
-  offline: boolean;
-  request?: RequestTransfer;
-}) {
+export function useMaterialSelection(
+  entry: Asset,
+  path: string,
+  offline: boolean,
+) {
+  const asset = entry.path;
+  const model = entry.files?.model;
   const { quality } = variantFor(model, asset, path);
-  const sets = new Set(model.materials.map((m) => m.quality));
+  const sets = new Set(model?.materials.map((m) => m.quality));
   if (sets.size > 1) sets.delete("Shared");
   const levels = [...sets];
   const [selected, select] = useState("");
-  const local = new Set(localFiles);
+  const local = new Set(entry.localFiles);
   const ready = (level: string) =>
-    materialsFor(asset, model, level).every((m) => local.has(m.path));
+    !model || materialsFor(asset, model, level).every((m) => local.has(m.path));
   const options = offline ? levels.filter(ready) : levels;
   const level =
     options.find((q) => q === selected) ??
     options.find((q) => q === quality) ??
     options[0];
-  const files = materialsFor(asset, model, level);
+  const files = useMemo(
+    () => (model && level ? materialsFor(asset, model, level) : []),
+    [asset, model, level],
+  );
   const cached = local.has(path) && ready(level);
+  return { options, levels, selected, select, level, files, cached };
+}
+
+export function ModelMaterials({
+  selection,
+  asset,
+  library,
+  path,
+  offline,
+  request,
+}: {
+  selection: ReturnType<typeof useMaterialSelection>;
+  asset: string;
+  library: string;
+  path: string;
+  offline: boolean;
+  request?: RequestTransfer;
+}) {
+  const { options, levels, selected, select, level, files, cached } = selection;
   const keep = request && (
     <section className="offline-actions">
       <button

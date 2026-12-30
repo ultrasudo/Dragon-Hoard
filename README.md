@@ -35,7 +35,13 @@ Packs group files in the open library without moving them. To add a downloaded Z
 
 ## Add preview images
 
-Open a pack or select an asset in the gallery. Click **Add preview images** to upload images from your device or **Choose from library** to reuse an existing image. Select a preview and choose **Set as cover** to change the thumbnail. Click **Preview images** to review or remove saved images. Changes save immediately.
+Open a pack or select an asset in the gallery. Click **Add preview images**, or **Preview images** if you already have some. Use **Add images** to upload files from your device. To reuse images in your library, follow these steps.
+
+1. Click **Choose from library**. For a pack, the picker starts with **This pack**. Switch to **All images** to include images from elsewhere in the library.
+2. Click several thumbnails in the order you want them. The numbers show the order. Search, switch scopes or change pages without losing your selection. If the pack or file has no saved previews, the first selection becomes the cover.
+3. Optionally check **Mark selected images as preview-only** to hide the originals from the gallery. Click **Add previews** with the selected count to save the batch. If any image fails, the whole selection stays unsaved.
+
+Choose **Set as cover** on a saved image to change the thumbnail. Removing a saved preview leaves the original file and its visibility setting intact.
 
 Each pack or file can have up to 12 PNG, JPEG or WebP previews. Each image can be up to 12 MiB and 40 megapixels. The catalog keeps a scaled WebP copy and a thumbnail. The source image stays untouched.
 
@@ -48,11 +54,19 @@ Audio cards and their players automatically use the first available image in thi
 
 Removing the last individual preview restores the next available cover. Changing the pack cover updates all tracks that inherit it.
 
+## Keep artwork out of the asset gallery
+
+- For one image, open its inspector and click **Mark preview-only**.
+- For several images on the same gallery page, click **Hide images**, select the images, then click **Mark preview-only**. This also works for artwork added before the multi-select picker was available.
+- Open **Preview only** in the sidebar or mobile pack menu to find hidden originals. Click **Restore as asset** in the inspector or use **Restore images** to restore several together.
+
+Preview-only images stay in their original folders and keep their tags, pack membership and cover assignments. They remain available in the preview picker. The setting applies across the library and excludes these files from normal asset searches and counts. Restoring a file keeps its saved previews.
+
 ## Catalog storage
 
 Desktop catalog data lives in `catalog.sqlite` in Electron's user data directory. Compose uses the persistent `catalog` volume mounted at `/data`. Back it up separately from the original files. Everyone signed in to the same server can edit the shared packs, previews and tags. Desktop and server catalogs are independent.
 
-Individual previews, explicit pack selections and tags are keyed by library root and relative file path. Moving a file breaks that association and replacing a file at the same path retains its tags. Use a separate Compose project and volume for each NAS library because every container sees its library at `/library`.
+Individual previews, preview-only settings, explicit pack selections and tags are keyed by library root and relative file path. Moving a file breaks that association and replacing a file at the same path retains its tags. Use a separate Compose project and volume for each NAS library because every container sees its library at `/library`.
 
 ## Synology Container Manager
 

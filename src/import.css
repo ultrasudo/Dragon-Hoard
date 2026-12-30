@@ -409,6 +409,18 @@ dialog[open]:has(> .import-content) {
 .direct-downloads p {
   margin: 10px 0;
 }
+.brave-setup ol {
+  margin: 12px 0 0;
+  padding-left: 20px;
+  line-height: 1.5;
+}
+.brave-setup li + li {
+  margin-top: 8px;
+}
+.brave-setup .import-pick {
+  display: flex;
+  margin: 8px 0 0;
+}
 .direct-downloads textarea {
   font: inherit;
   color: inherit;

@@ -18,6 +18,7 @@ declare global {
       downloadModel: (id: string, url: string) => Promise<string>;
       stopDownload: () => void;
       openSource: (url: string) => Promise<void>;
+      copyBraveFolder: () => Promise<void>;
     };
   }
 }

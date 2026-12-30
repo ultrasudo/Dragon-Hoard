@@ -14,6 +14,52 @@ interface Listing {
   pending: number;
 }
 
+function BraveSetup() {
+  const [copied, setCopied] = useState(false);
+  const [error, setError] = useState(false);
+  async function copyExtension() {
+    if (!window.desktop) return;
+    try {
+      await window.desktop.copyBraveFolder();
+      setCopied(true);
+      setError(false);
+    } catch {
+      setError(true);
+    }
+  }
+  return (
+    <details className="direct-downloads brave-setup">
+      <summary>Set up Download all in Brave</summary>
+      <ol>
+        <li>
+          Open <code>brave://extensions</code>, enable <b>Developer mode</b>,
+          then choose <b>Load unpacked</b> and paste the extension folder path.
+          <button className="import-pick" onClick={copyExtension}>
+            <Copy />{" "}
+            {copied ? "Extension path copied" : "Copy extension folder"}
+          </button>
+          {error && (
+            <p role="alert">
+              Choose the dist/brave-fab folder in Dragon Hoard.
+            </p>
+          )}
+        </li>
+        <li>
+          In <code>brave://settings/downloads</code>, set <b>Location</b> to the
+          network folder above. Turn off <b>Ask where to save each file</b>.
+          This affects every download in this profile. Restore your settings
+          after the batch.
+        </li>
+        <li>
+          Reload Fab, open the file list and choose <b>Download all</b>. Allow
+          multiple downloads for Fab if Brave asks. Keep the list open until the
+          batch finishes.
+        </li>
+      </ol>
+    </details>
+  );
+}
+
 export function NetworkImport({
   library,
   close,
@@ -82,6 +128,7 @@ export function NetworkImport({
   const [main, setMain] = useState("");
   const [roles, setRoles] = useState<Record<string, Role>>({});
   const link = sourceLink(url.trim());
+  const fab = !!link && /^https:\/\/(www\.)?fab\.com\//i.test(link);
   useEffect(() => {
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
@@ -117,7 +164,9 @@ export function NetworkImport({
     try {
       await window.desktop.openSource(link);
       setMessage(
-        "Finish any store sign-in or download choices in your browser.",
+        fab
+          ? "Sign in if needed, then open Fab’s download list in Brave."
+          : "Finish any store sign-in or download choices in your browser.",
       );
     } catch {
       setMessage("Could not open your default browser.");
@@ -167,8 +216,9 @@ export function NetworkImport({
           />
         </label>
         <p>
-          Set your browser to ask where to save downloads. Save all files for
-          one model in this network folder.
+          {fab
+            ? "Use Dragon Hoard’s Download all button on Fab in Brave, or save files manually to this network folder."
+            : "Save files for one model in this network folder. Paste a Fab link to set up batch downloads in Brave."}
         </p>
         {listing && (
           <div className="import-destination">
@@ -190,6 +240,7 @@ export function NetworkImport({
             </button>
           </div>
         )}
+        {fab && <BraveSetup />}
         <button
           className="import-pick"
           disabled={!listing || !!failed || !link}

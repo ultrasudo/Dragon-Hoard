@@ -26,12 +26,22 @@ Choose **Open library** once. Dragon Hoard remembers the last directory you pick
 
 Open a network drive in the desktop app and choose **From link**. The app creates a folder named `.dragon-hoard-downloads` on that drive and watches it while the dialog is open. Use one of these paths.
 
-- **Store listing** — Paste the listing URL, copy the network folder path and click **Open in default browser**. Sign in, accept the store terms if required and choose the files you want. Set your browser to ask where to save downloads and paste the folder path, or set that folder as its download location. Verify the browser actually saves to the share. Dragon Hoard cannot override the browser's settings or select protected downloads on a listing.
+- **Fab in Brave** — Paste a listing URL, expand **Set up Download all in Brave** and follow the steps below. Open Fab's file list and click **Download all** in the Dragon Hoard panel to queue the visible files.
+- **Manual downloads** — Click **Open in default browser**. Sign in, accept the store terms if required and choose the files you want. Set the browser to ask where to save each download and paste the network folder path.
 - **Direct file URLs** — Expand **Download direct file links to the NAS**, paste one URL per line and click the download button. Dragon Hoard streams each file to the network drive without using a local downloads folder. This works for links that return model files, ZIPs or materials without browser sign-in. Use the browser for links requiring your session. Failed links stay in the box for retry. Store the listing URL in **Source** instead of temporary signed download URLs.
 
 Wait for your downloads to finish. All supported files in this folder are candidates, including files left from an earlier import. Choose the main model, check **Model** and **Materials** assignments and select **Skip** for unrelated files. **Review import** opens the ordinary import dialog with the chosen files. Confirm the formats and qualities, add a license or previews, then select **Move to library**. Original downloads are removed from the inbox only after the new asset folder has been published. Skipped files stay in the inbox. Allow space on the share for temporary copies while importing.
 
 The asset files stay on the NAS until you request offline copies. The desktop still maintains its local catalog and thumbnail cache. Choose **File format**, **Model quality** and **Material quality** in the inspector, then use **Keep selection offline** for that combination, or **Keep all versions offline** for the entire asset.
+
+#### Set up Brave for Fab
+
+1. Click **Copy extension folder** in Dragon Hoard. In `brave://extensions`, turn on **Developer mode**, choose **Load unpacked** and select the copied folder. You can also use the repository's `public/brave-fab` folder. Keep the folder in place. After updating the extension, click **Reload** on its card and refresh any open Fab tabs.
+2. Copy the NAS inbox path from **From link**. In `brave://settings/downloads`, change **Location** to that exact folder and turn off **Ask where to save each file before downloading**. This changes all downloads in that Brave profile. Consider using a separate profile or restoring your settings afterward.
+3. Open your listing in Brave, sign in and complete any purchase or license steps yourself. Open the download list, expand the formats you want and check the count on **Download all**. If the icons have no labels, the helper may ask you to demonstrate the first download. Allow multiple downloads for Fab when prompted. You can also manage the site permission at `brave://settings/content/automaticDownloads`.
+4. Leave the list open. The helper waits for each download to finish. **Stop after this file** and **Continue** preserve progress on the current page. Wait until the batch finishes before choosing **Review import** in Dragon Hoard.
+
+The extension runs on Fab and uses Brave's downloads permission to check transfer status. It creates and removes a small test file before requesting assets. It checks that the destination folder is named `.dragon-hoard-downloads`. Check the full path yourself if you have more than one drive. It only acts on recognized, visible file controls. If Fab hides files, changes its layout or requires extra confirmation, use the manual download option for those files.
 
 ### Keep network assets on this computer
 

@@ -3,7 +3,7 @@ import { parseLayout } from "./layout";
 import { sourceLink } from "./assetDetails";
 import { readFile, writeFile } from "node:fs/promises";
 import { Catalog } from "./catalog";
-import { app, BrowserWindow, dialog, ipcMain, shell } from "electron";
+import { app, BrowserWindow, clipboard, dialog, ipcMain, shell } from "electron";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { once } from "node:events";
@@ -86,6 +86,11 @@ async function start() {
     const link = sourceLink(value);
     if (!link) throw new Error("Expected an HTTP or HTTPS source");
     await shell.openExternal(link);
+  });
+  ipcMain.handle("copy-brave-folder", (event) => {
+    if (event.senderFrame !== win.webContents.mainFrame)
+      throw new Error("Invalid request");
+    clipboard.writeText(join(import.meta.dirname, "brave-fab"));
   });
   ipcMain.handle("choose", async (event, network: unknown) => {
     if (event.senderFrame !== win.webContents.mainFrame) return false;

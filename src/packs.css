@@ -427,8 +427,41 @@ dialog:has(.art-grid) {
     border-radius: 6px;
   }
 }
-.visibility {
+.select-images,
+.image-actions {
+  font-size: 13px;
+}
+.select-images {
+  border: 1px solid var(--line);
+}
+.image-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: -10px 20px 12px;
+}
+.image-actions .visibility {
+  margin-left: auto;
+  background: #f9b76416;
+}
+.image-mark {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  line-height: 0;
+  background: #141518;
+  border-radius: 5px;
+}
+.image-mark svg {
+  width: 24px;
+  height: 24px;
+  color: var(--accent);
+}
+aside .visibility {
   margin: -10px 0 14px;
+}
+.visibility {
   justify-content: center;
   font-size: 13px;
   color: var(--accent);

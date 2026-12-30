@@ -10,6 +10,8 @@ import {
   Archive,
   File,
   Code,
+  Square,
+  SquareCheck,
 } from "lucide-react";
 import { extension, mediaType } from "./formats";
 import { fileUrl } from "./api";
@@ -29,11 +31,13 @@ export const icons = {
 export function AssetCard({
   asset,
   selected,
+  selecting,
   pack,
   open,
 }: {
   asset: Asset;
   selected: boolean;
+  selecting: boolean;
   pack?: Pack;
   open: () => void;
 }) {
@@ -45,6 +49,7 @@ export function AssetCard({
       <button
         className="card"
         title={asset.path}
+        disabled={selecting && asset.kind !== "Images"}
         onClick={open}
         aria-pressed={selected}
       >
@@ -58,6 +63,11 @@ export function AssetCard({
             />
           ) : (
             <Icon />
+          )}
+          {selecting && asset.kind === "Images" && (
+            <div className="image-mark">
+              {selected ? <SquareCheck /> : <Square />}
+            </div>
           )}
           <small>{extension(asset.name) || asset.kind}</small>
         </div>

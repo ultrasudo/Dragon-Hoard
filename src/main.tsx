@@ -10,6 +10,7 @@ import {
   Layers,
   LayoutGrid,
   EyeOff,
+  Eye,
   LibraryBig,
   Search,
   RefreshCw,
@@ -20,6 +21,7 @@ import {
   X,
 } from "lucide-react";
 import type { Gallery, Asset } from "./catalog";
+import { ImageVisibility } from "./ImageVisibility";
 import { Inspector } from "./Inspector";
 import { AssetCard, icons } from "./AssetCard";
 import "./style.css";
@@ -32,6 +34,18 @@ function App() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(true);
   const [selected, select] = useState<Asset>();
+  const [marked, mark] = useState<Set<string>>();
+  const images = data?.assets.filter((asset) => asset.kind === "Images") ?? [];
+  function openAsset(asset: Asset) {
+    if (!marked) {
+      select(asset);
+      return;
+    }
+    const next = new Set(marked);
+    if (next.has(asset.path)) next.delete(asset.path);
+    else next.add(asset.path);
+    mark(next);
+  }
   const [revision, reload] = useState(0);
   const { q, kind, tag, offset, pack, view } = filters;
   const previewOnly = view === "preview-only";
@@ -52,6 +66,7 @@ function App() {
   }
   const [refresh, setRefresh] = useState(false);
   function filter(change: Partial<typeof initial>) {
+    mark(undefined);
     setFilters({ ...filters, offset: 0, ...change });
     select(undefined);
   }
@@ -78,6 +93,7 @@ function App() {
           const next: Gallery | null = await res.json();
           if (controller.signal.aborted) return;
           setData(next);
+          mark(undefined);
           select(
             (asset) =>
               asset && next?.assets.find((item) => item.path === asset.path),
@@ -365,12 +381,25 @@ function App() {
                   <X />
                 </button>
               )}
+              {!marked && images.length > 1 && (
+                <button
+                  className="select-images"
+                  disabled={busy}
+                  onClick={() => {
+                    select(undefined);
+                    mark(new Set());
+                  }}
+                >
+                  {previewOnly ? <Eye /> : <EyeOff />}
+                  {previewOnly ? "Restore images" : "Hide images"}
+                </button>
+              )}
               {busy && <small>Updating…</small>}
               {pages > 1 && (
                 <div className="pages">
                   <button
                     aria-label="Previous page"
-                    disabled={!offset}
+                    disabled={!!marked || !offset}
                     onClick={() => filter({ offset: offset - 60 })}
                   >
                     <ChevronLeft />
@@ -378,7 +407,7 @@ function App() {
                   {offset / 60 + 1} / {pages}
                   <button
                     aria-label="Next page"
-                    disabled={offset + 60 >= data.matched}
+                    disabled={!!marked || offset + 60 >= data.matched}
                     onClick={() => filter({ offset: offset + 60 })}
                   >
                     <ChevronRight />
@@ -386,6 +415,31 @@ function App() {
                 </div>
               )}
             </div>
+            {marked && (
+              <div className="image-actions">
+                <small aria-live="polite">{marked.size} selected</small>
+                <button
+                  onClick={() =>
+                    mark(
+                      marked.size === images.length
+                        ? new Set()
+                        : new Set(images.map((asset) => asset.path)),
+                    )
+                  }
+                >
+                  {marked.size === images.length
+                    ? "Clear page"
+                    : "Select images on page"}
+                </button>
+                <ImageVisibility
+                  library={data.id}
+                  paths={marked}
+                  hide={!previewOnly}
+                  changed={() => reload((v) => v + 1)}
+                />
+                <button onClick={() => mark(undefined)}>Cancel</button>
+              </div>
+            )}
             {!!data.skipped && <p>{data.skipped} locations unavailable</p>}
             <section
               className="results"
@@ -410,8 +464,13 @@ function App() {
                     key={asset.path}
                     asset={asset}
                     pack={packs.get(asset.packId ?? "")}
-                    selected={selected?.path === asset.path}
-                    open={() => select(asset)}
+                    selecting={!!marked}
+                    selected={
+                      marked
+                        ? marked.has(asset.path)
+                        : selected?.path === asset.path
+                    }
+                    open={() => openAsset(asset)}
                   />
                 ))}
               </div>

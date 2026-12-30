@@ -1,6 +1,6 @@
 # Dragon Hoard
 
-Explore a searchable gallery of game assets on your desktop or NAS. The library combines files from nested directories, preserving their original names and locations. It stores tags separately from the assets.
+Explore a searchable gallery of game assets on your desktop or NAS. The library combines files from nested directories, preserving their original names and locations. It stores packs, preview images and tags separately from the assets.
 
 ## Desktop
 
@@ -22,11 +22,37 @@ Choose **Open library** once. Dragon Hoard remembers the last directory you pick
 
 Preview support includes browser-compatible images, audio and video, small plain text files and self-contained GLB models with orbit controls. Codec and WebGL support depend on your device. Image and model previews have a 64 MiB limit. Files without a viewer are still downloadable.
 
-## Tag storage
+## Create and manage packs
 
-Desktop tags live in `catalog.sqlite` in Electron's user data directory. Compose uses the persistent `catalog` volume mounted at `/data`. Back it up separately from the original files. Everyone signed in to the same server shares its tags. Desktop and server catalogs are independent.
+Choose **Add pack** in an open library and give the pack a name.
 
-Tags are keyed by library root and relative file path. Moving a file breaks that association and replacing a file at the same path retains its tags. Use a separate Compose project and volume for each NAS library because every container sees its library at `/library`.
+- **Link folder** includes all assets in that library folder and its descendants. Use **Refresh library** to pick up new files. A more specific folder pack takes precedence over a parent pack.
+- **Pick assets** lets you search and select files from different folders. These selections override folder membership. Each file can be in one custom pack at a time.
+
+Click **Create pack** to open it. Choose a pack in the sidebar to filter its contents by type, tag or search. **Edit pack** lets you rename it, change its members or remove it. Removing a pack clears its uploaded previews and releases its members, preserving the original files, their tags and individual previews.
+
+Packs group files in the open library without moving them. To add a downloaded ZIP, extract it into the library first, refresh and link the extracted folder. Compressed files appear under **Archives**.
+
+## Add preview images
+
+Open a pack or select an asset in the gallery. Click **Add preview images** to upload images from your device or **Choose from library** to reuse an existing image. Select a preview and choose **Set as cover** to change the thumbnail. Click **Preview images** to review or remove saved images. Changes save immediately.
+
+Each pack or file can have up to 12 PNG, JPEG or WebP previews. Each image can be up to 12 MiB and 40 megapixels. The catalog keeps a scaled WebP copy and a thumbnail. The source image stays untouched.
+
+Audio cards and their players automatically use the first available image in this order.
+
+1. The individual file's chosen cover.
+2. Its sibling preview file, such as `Bell.preview.png` for `Bell.wav`.
+3. The pack's chosen cover.
+4. An existing PNG, JPEG or WebP named `cover`, `folder`, `front`, `thumbnail`, `preview`, `artwork` or the pack name. Dragon Hoard looks in the linked folder itself or among the selected assets of a custom pack.
+
+Removing the last individual preview restores the next available cover. Changing the pack cover updates all tracks that inherit it.
+
+## Catalog storage
+
+Desktop catalog data lives in `catalog.sqlite` in Electron's user data directory. Compose uses the persistent `catalog` volume mounted at `/data`. Back it up separately from the original files. Everyone signed in to the same server can edit the shared packs, previews and tags. Desktop and server catalogs are independent.
+
+Individual previews, explicit pack selections and tags are keyed by library root and relative file path. Moving a file breaks that association and replacing a file at the same path retains its tags. Use a separate Compose project and volume for each NAS library because every container sees its library at `/library`.
 
 ## Synology Container Manager
 

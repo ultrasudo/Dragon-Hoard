@@ -6,6 +6,7 @@
 dialog footer,
 .switch,
 .strip,
+.preview-navigation,
 .upload {
   display: flex;
   align-items: center;
@@ -275,7 +276,12 @@ dialog fieldset {
   width: 100%;
   object-fit: contain;
 }
+.preview-navigation > button {
+  flex: none;
+  padding: 10px 5px;
+}
 .strip {
+  flex: 1;
   overflow: auto;
   padding: 10px 0;
 }
@@ -301,6 +307,7 @@ dialog fieldset {
   border-radius: 4px;
 }
 .preview-actions {
+  flex-wrap: wrap;
   justify-content: space-between;
   font-size: 13px;
 }

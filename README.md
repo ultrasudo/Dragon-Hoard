@@ -41,7 +41,7 @@ Open a pack or select an asset in the gallery. Click **Add preview images**, or 
 2. Click several thumbnails in the order you want them. The numbers show the order. Search, switch scopes or change pages without losing your selection. If the pack or file has no saved previews, the first selection becomes the cover.
 3. Optionally check **Mark selected images as preview-only** to hide the originals from the gallery. Click **Add previews** with the selected count to save the batch. If any image fails, the whole selection stays unsaved.
 
-Choose **Set as cover** on a saved image to change the thumbnail. Removing a saved preview leaves the original file and its visibility setting intact.
+Use the arrows beside the thumbnails to move through previews. With a thumbnail focused, press the left or right arrow key to browse, or Home and End to jump to the first or last preview. Choose **Set as cover** on a saved image to change the thumbnail. Removing a saved preview leaves the original file and its visibility setting intact.
 
 Each pack or file can have up to 100 PNG, JPEG or WebP previews. Each image can be up to 12 MiB and 40 megapixels. The catalog keeps a scaled WebP copy and a thumbnail. The source image stays untouched.
 

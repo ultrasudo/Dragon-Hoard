@@ -1,4 +1,5 @@
 import { saveImageSelection } from "./api";
+import { PreviewGallery } from "./PreviewGallery";
 import { AssetPicker } from "./AssetPicker";
 import { useRef, useState } from "react";
 import { ImagePlus, Star, Trash2, LibraryBig } from "lucide-react";
@@ -7,7 +8,6 @@ import {
   maxPreviews,
   previewTypes,
   maxUploadBytes,
-  previewUrl,
   type PreviewTarget,
 } from "./artwork";
 
@@ -54,18 +54,20 @@ export function PreviewDialog({
     files?: File[],
   ) {
     if (files && files.length + ids.length > maxPreviews) {
-      setMessage("You can add up to " + maxPreviews + " preview images.");
+      setMessage(
+        `Choose up to ${maxPreviews - ids.length} more images (${maxPreviews} total).`,
+      );
       return;
     }
+    let saved: string[] | undefined;
     setBusy(true);
     setMessage("");
     try {
       if (action === "library") {
         const res = await saveImageSelection(library, paths, hide, target);
-        const next: string[] = await res.json();
-        setIds(next);
-        choose(next[next.length - paths.size]);
-        update(next);
+        saved = (await res.json()) as string[];
+        setIds(saved);
+        choose(saved[saved.length - paths.size]);
         stopPicking();
         return;
       }
@@ -81,16 +83,20 @@ export function PreviewDialog({
         });
         if (!res.ok)
           throw new Error((await res.text()) || "Could not update previews.");
-        const next: string[] = await res.json();
-        setIds(next);
-        choose(file ? next[next.length - 1] : next[0]);
-        update(next);
+        saved = (await res.json()) as string[];
+        setIds(saved);
+        if (file) choose(saved[saved.length - 1]);
+        else if (action === "remove")
+          choose(saved[ids.indexOf(current)] ?? saved[saved.length - 1]);
+        else choose(saved[0]);
       }
     } catch (error) {
       setMessage(
         error instanceof Error ? error.message : "Could not update previews.",
       );
     } finally {
+      // Refresh the gallery once, including successful uploads before an error.
+      if (saved) update(saved);
       setBusy(false);
     }
   }
@@ -129,23 +135,12 @@ export function PreviewDialog({
           <>
             {current && (
               <>
-                <div className="featured">
-                  <img alt="Selected preview" src={previewUrl(current)} />
-                </div>
-                <div className="strip">
-                  {ids.map((id, i) => (
-                    <button
-                      key={id}
-                      aria-label={"Preview " + (i + 1)}
-                      aria-pressed={id === current}
-                      disabled={busy}
-                      onClick={() => choose(id)}
-                    >
-                      <img alt="" src={previewUrl(id, true)} />
-                      {!i && <Star />}
-                    </button>
-                  ))}
-                </div>
+                <PreviewGallery
+                  ids={ids}
+                  current={current}
+                  busy={busy}
+                  choose={choose}
+                />
                 <div className="preview-actions">
                   <button
                     disabled={busy || current === ids[0]}
@@ -154,6 +149,11 @@ export function PreviewDialog({
                     <Star />
                     {current === ids[0] ? "Cover image" : "Set as cover"}
                   </button>
+                  {ids.length > 1 && (
+                    <small aria-live="polite">
+                      {ids.indexOf(current) + 1} / {ids.length}
+                    </small>
+                  )}
                   <button
                     className="danger"
                     disabled={busy}

@@ -93,3 +93,79 @@ test("server requires credentials and streams only requested bytes", async (t) =
   );
   assert.equal((await fetch(file, { method: "DELETE", headers })).status, 405);
 });
+
+import { Catalog } from "../src/catalog";
+
+test("gallery includes nested assets, pages beyond 500 and persists tags outside the library", async (t) => {
+  const { root, library } = await fixture(t);
+  const data = await mkdtemp(join(tmpdir(), "catalog-"));
+  t.after(() => rm(data, { recursive: true, force: true }));
+  const db = join(data, "tags.db");
+  const first = new Catalog(db);
+  await Promise.all(
+    Array.from({ length: 512 }, (_, i) =>
+      writeFile(join(root, "Stone", i + ".obj"), ""),
+    ),
+  );
+  const path = "Stone/License.txt";
+  const tag = { id: library.id, tag: " Stone Work ", action: "add" };
+  await first.change(library, path, tag);
+  await first.change(library, path, tag);
+  await assert.rejects(first.change(library, "Stone", tag));
+  await assert.rejects(first.change(library, path, { ...tag, id: "other" }));
+  first.close();
+  const catalog = new Catalog(db);
+  t.after(() => catalog.close());
+  const get = (params: string) =>
+    catalog.gallery(library, new URLSearchParams(params));
+  const all = await get("offset=480");
+  assert.equal(all.total, 514);
+  assert.equal(all.assets.length, 34);
+  assert.equal((await get("kind=3D+models")).matched, 512);
+  const result = await get("tag=stone+work");
+  assert.deepEqual(
+    result.assets.map((a) => a.path),
+    [path],
+  );
+  assert.deepEqual(result.tags, [["stone work", 1]]);
+  assert.equal((await get("q=WORK")).matched, 1);
+  await catalog.change(library, path, { ...tag, action: "remove" });
+  assert.equal((await get("tag=stone+work")).matched, 0);
+  assert.equal(await readFile(join(root, path), "utf8"), "credit");
+});
+
+test("tag writes require authentication and JSON", async (t) => {
+  const { library } = await fixture(t);
+  const server = createApp(() => library, "Bearer test").listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => {
+    server.close();
+  });
+  const address = server.address();
+  assert.ok(address && typeof address !== "string");
+  const base = "http://127.0.0.1:" + address.port;
+  const headers = {
+    authorization: "Bearer test",
+    "content-type": "application/json",
+  };
+  const url = base + "/api/tags?path=Notes.md";
+  const post = {
+    method: "POST",
+    body: JSON.stringify({ action: "add", tag: "ref", id: library.id }),
+  };
+  assert.equal((await fetch(url, post)).status, 401);
+  assert.equal(
+    (
+      await fetch(url, {
+        ...post,
+        headers: { authorization: headers.authorization },
+      })
+    ).status,
+    405,
+  );
+  assert.equal((await fetch(url, { ...post, headers })).status, 204);
+  const gallery = await (
+    await fetch(base + "/api/gallery?tag=ref", { headers })
+  ).json();
+  assert.deepEqual(gallery.assets[0].tags, ["ref"]);
+});

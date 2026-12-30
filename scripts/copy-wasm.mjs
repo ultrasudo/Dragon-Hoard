@@ -1,0 +1,13 @@
+import { copyFile } from "node:fs/promises";
+import { createRequire } from "node:module";
+const resolve = createRequire(import.meta.url).resolve;
+await copyFile(
+  resolve("@imagemagick/magick-wasm/magick.wasm"),
+  "dist/magick.wasm",
+);
+for (const name of ["NOTICE", "LICENSE"]) {
+  await copyFile(
+    "node_modules/@imagemagick/magick-wasm/" + name,
+    "dist/Magick-" + name,
+  );
+}

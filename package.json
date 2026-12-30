@@ -5,7 +5,7 @@
   "type": "module",
   "main": "dist/desktop.mjs",
   "scripts": {
-    "build": "tsc --noEmit && vite build && esbuild src/desktop.ts src/server.ts --bundle --platform=node --external:electron --format=esm --outdir=dist --out-extension:.js=.mjs",
+    "build": "tsc --noEmit && vite build && esbuild src/desktop.ts src/server.ts src/thumbnail-worker.ts --bundle --platform=node --external:electron --format=esm --outdir=dist --out-extension:.js=.mjs && node scripts/copy-wasm.mjs",
     "start": "npm run build && electron .",
     "serve": "node dist/server.mjs",
     "test": "node --import tsx --test tests/*.test.ts"
@@ -25,5 +25,8 @@
     "tsx": "^4.23.18",
     "typescript": "^7.1.2",
     "vite": "^8.4.6"
+  },
+  "dependencies": {
+    "@imagemagick/magick-wasm": "^0.0.47"
   }
 }

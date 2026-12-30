@@ -1,3 +1,5 @@
+import { Catalog } from "./catalog";
+import { thumbnail } from "./thumbnails";
 import { createServer, type ServerResponse } from "node:http";
 import { open, readFile, lstat } from "node:fs/promises";
 import { join } from "node:path";
@@ -56,6 +58,7 @@ async function sendFile(
 export function createApp(
   current: () => Library | undefined,
   authorization: string,
+  catalog = new Catalog(),
 ) {
   return createServer(async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
@@ -71,7 +74,7 @@ export function createApp(
         .end();
       return;
     }
-    if (!["GET", "HEAD"].includes(req.method!)) {
+    if (!["GET", "HEAD", "POST"].includes(req.method!)) {
       res.writeHead(405).end();
       return;
     }
@@ -81,15 +84,43 @@ export function createApp(
       const { pathname, searchParams } = new URL(req.url!, "http://localhost");
       const path = searchParams.get("path") ?? "";
       const library = current();
-      if (pathname === "/api/list") {
-        const data = await library?.list(
-          path,
-          searchParams.get("q") ?? "",
-          controller.signal,
-        );
+      if (req.method === "POST") {
+        if (
+          !library ||
+          pathname !== "/api/tags" ||
+          req.headers["content-type"] !== "application/json"
+        ) {
+          res.writeHead(405).end();
+          return;
+        }
+        try {
+          let body = "";
+          req.setEncoding("utf8");
+          for await (const chunk of req) {
+            body += chunk;
+            if (body.length > 1024) throw new Error();
+          }
+          await catalog.change(library, path, JSON.parse(body));
+          res.writeHead(204).end();
+        } catch {
+          res.writeHead(400).end();
+        }
+      } else if (pathname === "/api/list") {
+        const data = await library?.list(path, searchParams.get("q") ?? "", controller.signal);
+        res.writeHead(200, {"Content-Type":"application/json"}).end(JSON.stringify(data ?? null));
+      } else if (pathname === "/api/gallery") {
+        const data = library
+          ? await catalog.gallery(library, searchParams)
+          : null;
         res
           .writeHead(200, { "Content-Type": "application/json" })
-          .end(JSON.stringify(data ?? null));
+          .end(JSON.stringify(data));
+      } else if (pathname === "/api/thumbnail" && library) {
+        const image = await thumbnail(
+          await library.assertFile(path),
+          controller.signal,
+        );
+        res.writeHead(200, { "Content-Type": "image/webp" }).end(image);
       } else if (pathname === "/api/file" && library) {
         await sendFile(
           res,

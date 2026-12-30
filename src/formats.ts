@@ -24,3 +24,55 @@ export function mediaType(name: string) {
     ? formats[ext]
     : "application/octet-stream";
 }
+
+export function assetKind(name: string) {
+  const ext = extension(name);
+  if (
+    [
+      "glb",
+      "gltf",
+      "obj",
+      "fbx",
+      "blend",
+      "stl",
+      "dae",
+      "usd",
+      "usdz",
+      "3ds",
+    ].includes(ext)
+  )
+    return "3D models";
+  if (
+    [
+      "ase",
+      "aseprite",
+      "psd",
+      "exr",
+      "tga",
+      "dds",
+      "hdr",
+      "tif",
+      "tiff",
+      "svg",
+    ].includes(ext)
+  )
+    return "Images";
+  if (["mid", "midi", "aiff", "aif"].includes(ext)) return "Audio";
+  if (["zip", "7z", "rar", "tar", "gz", "unitypackage"].includes(ext))
+    return "Packs";
+  if (["gd", "cs", "py", "shader", "glsl", "js", "ts"].includes(ext))
+    return "Tools";
+  switch (mediaType(name).split("/")[0]) {
+    case "audio":
+      return "Audio";
+    case "video":
+      return "Video";
+    case "image":
+      return "Images";
+    case "text":
+      return "Documents";
+    default:
+      return "Other";
+  }
+}
+export type Kind = ReturnType<typeof assetKind>;

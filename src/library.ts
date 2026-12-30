@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { lstat, readdir, realpath } from "node:fs/promises";
 import { basename, join } from "node:path";
 
@@ -24,7 +25,18 @@ function allowed(name: string) {
 }
 
 export class Library {
-  private constructor(private directory: string) {}
+  readonly id: string;
+  private constructor(private directory: string) {
+    this.id = createHash("sha256").update(directory).digest("hex");
+  }
+  async assertFile(path: string) {
+    const file = await this.resolve(path);
+    if (!(await lstat(file)).isFile()) throw new Error();
+    return file;
+  }
+  scan() {
+    return this.list("", "", undefined, true);
+  }
 
   static async open(path: string) {
     const root = await realpath(path);
@@ -45,7 +57,12 @@ export class Library {
     return file;
   }
 
-  async list(path: string, query = "", signal?: AbortSignal): Promise<Listing> {
+  async list(
+    path: string,
+    query = "",
+    signal?: AbortSignal,
+    recursive = false,
+  ): Promise<Listing> {
     const search = query.trim().toLowerCase();
     const entries: Entry[] = [];
     const pending = [path];
@@ -62,7 +79,9 @@ export class Library {
           if (!allowed(child.name) || !(child.isFile() || child.isDirectory()))
             continue;
           const relative = parent ? parent + "/" + child.name : child.name;
-          if (search && child.isDirectory()) pending.push(relative);
+          if ((recursive || search) && child.isDirectory())
+            pending.push(relative);
+          if (recursive && child.isDirectory()) continue;
           if (!child.name.toLowerCase().includes(search)) continue;
           if (search && entries.length >= 500) {
             truncated = true;

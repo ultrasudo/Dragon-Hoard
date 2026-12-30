@@ -1,3 +1,4 @@
+import { Catalog } from "./catalog";
 import { app, BrowserWindow, dialog, ipcMain } from "electron";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
@@ -10,7 +11,11 @@ async function start() {
     ? await Library.open(process.env.HOARD_ROOT)
     : undefined;
   const authorization = "Bearer " + randomUUID();
-  const server = createApp(() => library, authorization).listen(0, "127.0.0.1");
+  const catalog = new Catalog(join(app.getPath("userData"), "catalog.sqlite"));
+  const server = createApp(() => library, authorization, catalog).listen(
+    0,
+    "127.0.0.1",
+  );
   await once(server, "listening");
   const address = server.address();
   if (!address || typeof address === "string")

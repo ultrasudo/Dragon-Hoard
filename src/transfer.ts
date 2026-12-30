@@ -118,6 +118,8 @@ export async function transfer(
     default:
       throw new CopyError("Unknown transfer.");
   }
+  // A failed check on a late companion must leave the earlier files intact.
+  const removals: { path: string; remove: () => Promise<void> }[] = [];
   let failed = 0;
   let error = "";
   let last = 0;
@@ -132,8 +134,10 @@ export async function transfer(
     try {
       // Even releasing a copy requires the original to still exist.
       const file = await library.assertFile(path);
-      if (action.kind === "free") await drive.copies.free(path, signal);
-      else await drive.copies.keep(path, file, signal, report);
+      if (action.kind === "free") {
+        const remove = await drive.copies.prepareRemoval(path, signal);
+        if (remove) removals.push({ path, remove });
+      } else await drive.copies.keep(path, file, signal, report);
     } catch (cause) {
       signal.throwIfAborted();
       if ((cause as NodeJS.ErrnoException).code === "ENOSPC")
@@ -153,5 +157,22 @@ export async function transfer(
     throw new CopyError(
       (failed > 1 ? failed + " files skipped. " : "") + error,
     );
+  // Keep the main asset available until its companions have been released.
+  for (const { path, remove } of removals.reverse()) {
+    signal.throwIfAborted();
+    try {
+      await library.assertFile(path);
+      await remove();
+    } catch (cause) {
+      signal.throwIfAborted();
+      throw new CopyError(
+        path +
+          " — " +
+          (cause instanceof CopyError
+            ? cause.message
+            : "Could not remove this copy. Check the original and local folder permissions."),
+      );
+    }
+  }
   return paths.length;
 }

@@ -109,15 +109,34 @@ export class OfflineFiles {
       );
   }
 
-  async free(path: string, signal: AbortSignal) {
+  async prepareRemoval(path: string, signal: AbortSignal) {
     const row = this.record.get(path);
     if (!row) throw new CopyError("No local copy.");
     const file = await this.find(path);
     if (!file) return;
+    const before = await lstat(file);
     await this.verify(file, String(row.digest), signal);
-    signal.throwIfAborted();
-    await unlink(file);
-    this.forget(path);
+
+    // Another file in the group might take minutes to verify. Re-resolve
+    // the path and reject edits or replacements made during that time.
+    return async () => {
+      const current = await this.find(path);
+      if (!current) return;
+      const after = await lstat(current);
+      if (
+        before.dev !== after.dev ||
+        before.ino !== after.ino ||
+        before.size !== after.size ||
+        before.ctimeMs !== after.ctimeMs ||
+        before.mtimeMs !== after.mtimeMs
+      )
+        throw new CopyError(
+          "Local file changed during verification. Retry after checking your edits.",
+        );
+      signal.throwIfAborted();
+      await unlink(current);
+      this.forget(path);
+    };
   }
 
   async keep(

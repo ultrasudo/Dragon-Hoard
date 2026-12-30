@@ -327,11 +327,68 @@ test("interrupted Unreal copies report missing members and remain repairable", a
   });
   await transfer(catalog, library, { kind: "asset", path }, signal, () => {});
   assert.equal((await local()).partialCopy, undefined);
-  await copies.free(path, signal);
+  await unlink(join(copies.root, path));
+  assert.equal(await copies.find(path), undefined);
   assert.equal((await local()).partialCopy?.first, payload);
   assert.equal(
     await transfer(catalog, library, { kind: "free", path }, signal, () => {}),
     1,
   );
   assert.equal((await gallery("view=local")).total, 0);
+});
+
+test("freeing an asset checks every original and edited companion before removing any local file", async (t) => {
+  const { root, library, catalog, gallery } = await fixture(t);
+  const path = "Scene/Table.uasset",
+    payload = "Scene/Table.uexp";
+  await writeFile(join(root, path), "table");
+  await writeFile(join(root, payload), "details");
+  await gallery();
+  const run = (kind: "asset" | "free") =>
+    transfer(
+      catalog,
+      library,
+      { kind, path },
+      new AbortController().signal,
+      () => {},
+    );
+  await run("asset");
+  const copies = library.drive!.copies;
+  const primary = join(copies.root, path);
+  const companion = join(copies.root, payload);
+
+  await writeFile(companion, "changed");
+  await assert.rejects(run("free"), /Table\.uexp.*local copy has edits/);
+  assert.equal(await readFile(primary, "utf8"), "table");
+  assert.equal(await readFile(companion, "utf8"), "changed");
+  assert.equal(copies.paths().size, 2);
+
+  await writeFile(companion, "details");
+  await unlink(join(root, payload));
+  await assert.rejects(run("free"), /Table\.uexp/);
+  assert.equal(await readFile(primary, "utf8"), "table");
+  assert.equal(await readFile(companion, "utf8"), "details");
+  assert.equal(copies.paths().size, 2);
+
+  await writeFile(join(root, payload), "details");
+  assert.equal(await run("free"), 2);
+  assert.equal(copies.paths().size, 0);
+});
+
+test("an edit made after the offline checksum was checked is never removed", async (t) => {
+  const { root, library, catalog, gallery } = await fixture(t);
+  const path = "Notes.md";
+  const signal = new AbortController().signal;
+  const copies = library.drive!.copies;
+  await gallery();
+  await transfer(catalog, library, { kind: "asset", path }, signal, () => {});
+  const remove = await copies.prepareRemoval(path, signal);
+  assert.ok(remove);
+  const local = join(copies.root, path);
+  await rename(local, local + ".old");
+  await writeFile(local, "edits");
+  await assert.rejects(remove());
+  assert.equal(await readFile(local, "utf8"), "edits");
+  assert.equal(await readFile(join(root, path), "utf8"), "hello");
+  assert.ok(copies.paths().has(path));
 });

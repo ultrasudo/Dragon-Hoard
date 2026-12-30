@@ -79,6 +79,7 @@ class Views {
 
 export class GalleryIndex {
   private all = new Views();
+  private licenses = new Scope();
   private byPack = new Map<string, Views>();
   readonly packs;
   readonly previewOnlyCount: number;
@@ -125,6 +126,12 @@ export class GalleryIndex {
       const artwork =
         canHide(kind) && previewTypes.includes(mediaType(entry.name));
       const local = !!copies?.has(entry.path);
+      const document = entry.files?.licenseFile;
+      if (document)
+        this.licenses.add({
+          ...row,
+          text: text + "\0" + document.toLowerCase(),
+        });
       this.all.add(row, artwork, local);
       if (pack) this.byPack.get(pack.id)!.add(row, artwork, local);
     }
@@ -132,6 +139,7 @@ export class GalleryIndex {
   }
 
   page(params: URLSearchParams) {
+    if (params.get("view") === "licenses") return this.licenses.page(params);
     const pack = params.get("pack");
     const views = pack ? (this.byPack.get(pack) ?? new Views()) : this.all;
     const scope = params.has("artwork")

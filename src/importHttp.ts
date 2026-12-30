@@ -74,6 +74,7 @@ export async function importAsset(
       path = await importBundle(
         req,
         library,
+        catalog,
         name,
         size,
         Number(manifest),

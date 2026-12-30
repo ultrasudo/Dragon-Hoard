@@ -63,6 +63,12 @@ export function assetFolder(name: string) {
   return name.replace(/\.[^./]+$/, "");
 }
 
+export interface SavedLicense {
+  asset: string;
+  name: string;
+  license: string;
+}
+
 export const manifestHeader = "x-hoard-manifest-size";
 export const maxManifestBytes = 128 * 1024;
 
@@ -73,7 +79,7 @@ export function importBody(
   primary: File,
   formats: File[],
   previews: File[],
-  licenseFile?: File,
+  licenseFile?: File | SavedLicense,
 ) {
   const files: AssetFiles = {
     formats: formats.map((file) => file.name),
@@ -81,11 +87,16 @@ export function importBody(
     licenseFile: licenseFile?.name,
   };
   const parts = [primary, ...formats, ...previews];
-  if (licenseFile) parts.push(licenseFile);
+  // A reused license is copied on the server. The source asset is only
+  // part of the request, never part of the portable metadata.
+  const licenseFrom =
+    licenseFile && "asset" in licenseFile ? licenseFile.asset : undefined;
+  if (licenseFile instanceof File) parts.push(licenseFile);
   const manifest = new Blob([
     JSON.stringify({
       ...credits,
       files,
+      licenseFrom,
       sizes: parts.map((file) => file.size),
     }),
   ]);

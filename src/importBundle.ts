@@ -1,6 +1,15 @@
-import { mkdir, mkdtemp, open, readFile, rename, rm } from "node:fs/promises";
+import { constants } from "node:fs";
+import {
+  copyFile,
+  mkdir,
+  mkdtemp,
+  open,
+  readFile,
+  rename,
+  rm,
+} from "node:fs/promises";
 import type { IncomingMessage } from "node:http";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { creatorLimit, licenseLimit, sourceLimit } from "./assetDetails";
 import {
   assetFolder,
@@ -9,6 +18,7 @@ import {
   companions,
   maxManifestBytes,
 } from "./assetFiles";
+import type { Catalog } from "./catalog";
 import { videoTypes } from "./artwork";
 import { mediaType } from "./formats";
 import { occupied, validLibraryName, type Library } from "./library";
@@ -64,6 +74,12 @@ function parseManifest(text: string, name: string, size: number) {
       files: value.files,
     };
     const paths = assetPaths(name, value.files);
+    const licenseFrom: unknown = value.licenseFrom;
+    if (licenseFrom !== undefined) {
+      if (typeof licenseFrom !== "string" || !licenseFrom || !paths.licenseFile)
+        throw new ImportError("Choose an attached license file.");
+      delete paths.licenseFile;
+    }
     const ordered = [name, ...companions(paths)];
     const sizes: number[] = value.sizes;
     if (
@@ -89,7 +105,7 @@ function parseManifest(text: string, name: string, size: number) {
       if (!file.size || file.size > limit)
         throw new ImportError("Invalid preview size for " + file.path + ".");
     }
-    return { metadata, files };
+    return { metadata, files, licenseFrom };
   } catch (error) {
     if (error instanceof ImportError) throw error;
     throw new ImportError(
@@ -109,9 +125,34 @@ async function checkPreview(path: string, file: string, signal: AbortSignal) {
   }
 }
 
+async function copyLicense(
+  library: Library,
+  catalog: Catalog,
+  asset: string,
+  name: string,
+  stage: string,
+) {
+  // Look up the attachment on the indexed asset. Never use a client path
+  // to read an arbitrary file, or copy a potentially edited offline version.
+  const { entries } = await catalog.scan(library);
+  const path = entries.find((entry) => entry.path === asset)?.files
+    ?.licenseFile;
+  const unavailable = new ImportError(
+    "That license is no longer available. Choose another file or refresh the library.",
+    409,
+  );
+  if (!path || basename(path) !== name) throw unavailable;
+  const source = await library.assertFile(path).catch(() => undefined);
+  if (!source) throw unavailable;
+  const directory = join(stage, "License");
+  await mkdir(directory);
+  await copyFile(source, join(directory, name), constants.COPYFILE_EXCL);
+}
+
 export async function importBundle(
   req: IncomingMessage,
   library: Library,
+  catalog: Catalog,
   name: string,
   size: number,
   prefix: number,
@@ -141,7 +182,7 @@ export async function importBundle(
   const input = reader(req);
   const chunks: Buffer[] = [];
   for await (const part of input.take(prefix)) chunks.push(part);
-  const { metadata, files } = parseManifest(
+  const { metadata, files, licenseFrom } = parseManifest(
     Buffer.concat(chunks).toString("utf8"),
     name,
     size - prefix,
@@ -149,6 +190,14 @@ export async function importBundle(
   const stage = await mkdtemp(join(library.directory, ".hoard-import-"));
   let published = false;
   try {
+    if (licenseFrom && metadata.files?.licenseFile)
+      await copyLicense(
+        library,
+        catalog,
+        licenseFrom,
+        metadata.files.licenseFile,
+        stage,
+      );
     for (const file of files) {
       signal.throwIfAborted();
       const dest = join(stage, file.path);

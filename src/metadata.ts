@@ -91,6 +91,8 @@ export class MetadataStore {
       const entry = byPath.get(String(row.path));
       if (!entry) continue;
       const files = assetPaths(entry.path, JSON.parse(String(row.files)));
+      if (files.licenseFile && !byPath.has(files.licenseFile))
+        delete files.licenseFile;
       entry.files = files;
       for (const path of companions(files)) grouped.add(path);
     }

@@ -157,6 +157,113 @@ test("one import groups formats, preserves license and links images and clips ac
   assert.deepEqual(next.assets[0].files?.formats, ["Formats/Oak.obj"]);
 });
 
+test("reuse a specific attached license without uploading it or depending on its source", async (t) => {
+  const { catalog, library, root, tmp, send, gallery } = await setup(t);
+  const otherTerms = new File(["different agreement"], terms.name);
+  assert.equal(
+    (await send(importBody(credits, primary, [], [], terms))).status,
+    201,
+  );
+  assert.equal(
+    (
+      await send(
+        importBody(
+          { ...credits, license: "Custom terms" },
+          primary,
+          [],
+          [],
+          otherTerms,
+        ),
+        "Oak.fbx",
+      )
+    ).status,
+    201,
+  );
+  assert.equal(
+    (await send(importBody(credits, primary, [], []), "Fir.fbx")).status,
+    201,
+  );
+
+  const choices = await gallery("view=licenses&q=terms.txt");
+  assert.equal(choices.total, 2);
+  assert.equal(choices.matched, 2);
+  const [tree] = (await gallery("view=licenses&q=cc+by")).assets;
+  assert.equal(tree.path, "Tree/Tree.fbx");
+  assert.equal(tree.files?.licenseFile, "Tree/License/Terms.txt");
+  const selected = {
+    asset: tree.path,
+    name: terms.name,
+    license: tree.details.license,
+  };
+  const bundle = importBody(credits, primary, [alternate], [], selected);
+  assert.equal(bundle.body.size - bundle.size, primary.size + alternate.size);
+  const response = await send(bundle, "Pine.fbx");
+  assert.equal(response.status, 201, response.ok ? "" : await response.text());
+  const { path } = await response.json();
+
+  await rename(join(root, "Tree"), join(tmp, "removed"));
+  const [pine] = (await gallery("refresh=1&view=licenses&q=pine")).assets;
+  assert.equal(pine.path, path);
+  assert.equal(pine.files?.licenseFile, "Pine/License/Terms.txt");
+  assert.equal(
+    await readFile(join(root, pine.files.licenseFile), "utf8"),
+    await terms.text(),
+  );
+  const sidecar = JSON.parse(
+    await readFile(join(root, path + ".dragon-hoard.json"), "utf8"),
+  );
+  assert.equal(sidecar.files.licenseFile, terms.name);
+  assert.ok(!("licenseFrom" in sidecar));
+  assert.equal(
+    await transfer(
+      catalog,
+      library,
+      { kind: "asset", path },
+      new AbortController().signal,
+      () => {},
+    ),
+    3,
+  );
+  assert.equal(
+    await readFile(
+      join(library.drive!.copies.root, pine.files.licenseFile),
+      "utf8",
+    ),
+    await terms.text(),
+  );
+});
+
+test("license reuse rejects arbitrary files, stale selections and a changed library without publishing", async (t) => {
+  const { root, tmp, send, gallery } = await setup(t);
+  assert.equal(
+    (await send(importBody(credits, primary, [], [], terms))).status,
+    201,
+  );
+  const reuse = (asset = "Tree/Tree.fbx", name = terms.name) =>
+    importBody(credits, primary, [], [], {
+      asset,
+      name,
+      license: credits.license,
+    });
+  assert.equal((await send(reuse(), "Pine.fbx", "other")).status, 409);
+  assert.equal(
+    (await send(reuse("Tree/License/Terms.txt"), "Pine.fbx")).status,
+    409,
+  );
+  assert.equal(
+    (await send(reuse(undefined, "Other.txt"), "Pine.fbx")).status,
+    409,
+  );
+  assert.equal(
+    (await send(reuse(undefined, "../Terms.txt"), "Pine.fbx")).status,
+    400,
+  );
+  await rename(join(root, "Tree/License/Terms.txt"), join(tmp, "missing"));
+  assert.equal((await send(reuse(), "Pine.fbx")).status, 409);
+  assert.deepEqual(await readdir(root), ["Tree"]);
+  assert.equal((await gallery("refresh=1&view=licenses")).total, 0);
+});
+
 test("offline copy and release include all local formats, original previews and license", async (t) => {
   const { catalog, library, root, tmp, send, get, gallery } = await setup(t);
   const big = new File([Buffer.alloc(13 * 1024 * 1024, 42)], "Large.glb");

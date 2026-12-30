@@ -1,0 +1,16 @@
+services:
+  hoard:
+    build: .
+    ports:
+      - "3210:3210"
+    environment:
+      HOARD_PASSWORD: ${HOARD_PASSWORD:?Set a library password}
+    volumes:
+      - type: bind
+        source: ${LIBRARY_PATH:?Set an absolute folder path}
+        target: /library
+        read_only: true
+        bind:
+          create_host_path: false
+    read_only: true
+    restart: unless-stopped

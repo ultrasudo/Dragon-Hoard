@@ -1,0 +1,62 @@
+import { app, BrowserWindow, dialog, ipcMain } from "electron";
+import { randomUUID } from "node:crypto";
+import { join } from "node:path";
+import { once } from "node:events";
+import { Library } from "./library";
+import { createApp } from "./http";
+
+async function start() {
+  let library = process.env.HOARD_ROOT
+    ? await Library.open(process.env.HOARD_ROOT)
+    : undefined;
+  const authorization = "Bearer " + randomUUID();
+  const server = createApp(() => library, authorization).listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const address = server.address();
+  if (!address || typeof address === "string")
+    throw new Error("Local server unavailable");
+  const origin = "http://127.0.0.1:" + address.port;
+  const win = new BrowserWindow({
+    width: 1280,
+    height: 820,
+    minWidth: 860,
+    minHeight: 540,
+    backgroundColor: "#131517",
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: join(import.meta.dirname, "preload.cjs"),
+      sandbox: true,
+      contextIsolation: true,
+    },
+  });
+  win.webContents.session.webRequest.onBeforeSendHeaders(
+    (details, callback) => {
+      if (new URL(details.url).origin === origin)
+        details.requestHeaders.Authorization = authorization;
+      callback({ requestHeaders: details.requestHeaders });
+    },
+  );
+  win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  win.webContents.on("will-navigate", (event) => event.preventDefault());
+  ipcMain.handle("choose", async (event) => {
+    if (event.senderFrame !== win.webContents.mainFrame) return false;
+    const { filePaths } = await dialog.showOpenDialog(win, {
+      properties: ["openDirectory"],
+    });
+    if (!filePaths.length) return false;
+    library = await Library.open(filePaths[0]);
+    return true;
+  });
+  app.on("window-all-closed", () => {
+    server.close();
+    app.quit();
+  });
+  await win.loadURL(origin);
+}
+app
+  .whenReady()
+  .then(start)
+  .catch((error) => {
+    console.error(error);
+    app.exit(1);
+  });

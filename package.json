@@ -1,0 +1,29 @@
+{
+  "name": "dragon-hoard",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "dist/desktop.mjs",
+  "scripts": {
+    "build": "tsc --noEmit && vite build && esbuild src/desktop.ts src/server.ts --bundle --platform=node --external:electron --format=esm --outdir=dist --out-extension:.js=.mjs",
+    "start": "npm run build && electron .",
+    "serve": "node dist/server.mjs",
+    "test": "node --import tsx --test tests/*.test.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@types/three": "^0.188.0",
+    "electron": "^41.10.7",
+    "esbuild": "^0.28.2",
+    "lucide-react": "^1.97.0",
+    "prettier": "^3.10.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "three": "^0.188.0",
+    "tsx": "^4.23.18",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  }
+}

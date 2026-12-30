@@ -102,11 +102,13 @@ export class GalleryIndex {
       const pack = index.include(entry, previewOnly);
       const tags = tagsByPath.get(entry.path) ?? [];
       const model = entry.files?.model;
-      const kind = model ? "3D models" : assetKind(entry.name);
+      const primary = assetKind(entry.name);
+      const kind =
+        model && !primary.startsWith("Unreal") ? "3D models" : primary;
       // A NUL separates fields so a literal search cannot straddle two values.
       const credit = credits.get(entry.path);
       const text =
-        !pack && !credit && !tags.length && !entry.files
+        !pack && !credit && !tags.length && !entry.files && !entry.unrealFiles
           ? entry.path.toLowerCase()
           : [
               entry.path,
@@ -114,6 +116,7 @@ export class GalleryIndex {
               credit,
               ...tags,
               ...(entry.files?.formats ?? []),
+              ...(entry.unrealFiles ?? []),
               ...(model?.variants.map((v) => v.format + " " + v.quality) ?? []),
               ...(model?.materials.map((m) => m.path) ?? []),
             ]

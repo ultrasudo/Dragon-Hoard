@@ -767,3 +767,80 @@ test("disconnecting while another format is still uploading removes the staging 
   for (let i = 0; i < 150 && (await readdir(root)).length; i++) await delay(10);
   assert.deepEqual(await readdir(root), []);
 });
+
+test("Unreal projects keep their tree in the library, searches, offline copies and ZIPs", async (t) => {
+  const { library, root, gallery, catalog, get } = await setup(t);
+  const files = [
+    "Orchard.uproject",
+    "Config/DefaultEngine.ini",
+    "Content/Fruit/Apple.uasset",
+    "Content/Fruit/Apple.uexp",
+    "Content/Maps/Market.umap",
+    "Plugins/Weather/Weather.uplugin",
+    "Source/Orchard/main.cpp",
+  ];
+  for (const file of [
+    ...files,
+    "Saved/Logs/log.txt",
+    "Plugins/Weather/Intermediate/temp.dll",
+    "Unrelated.obj",
+  ]) {
+    const path = join(root, "Orchard", file);
+    await mkdir(join(path, ".."), { recursive: true });
+    await writeFile(path, file);
+  }
+  const result = await gallery("refresh");
+  assert.equal(result.total, 2);
+  const [entry] = (await gallery("q=Apple.uasset")).assets;
+  assert.equal(entry.kind, "Unreal projects");
+  assert.deepEqual(entry.unreal, { files: 7, assets: 1, maps: 1 });
+  assert.equal(entry.unrealFiles, undefined);
+  const move = (kind: "asset" | "free") =>
+    transfer(
+      catalog,
+      library,
+      { kind, path: entry.path },
+      new AbortController().signal,
+      () => {},
+    );
+  assert.equal(await move("asset"), 7);
+  assert.deepEqual(
+    library.drive!.copies.paths(),
+    new Set(files.map((path) => "Orchard/" + path)),
+  );
+  const download = await get(
+    "/api/unreal?" +
+      new URLSearchParams({ library: library.id, asset: entry.path }),
+  );
+  assert.equal(download.headers.get("content-type"), "application/zip");
+  const bytes = Buffer.from(await download.arrayBuffer());
+  for (const name of files) assert.ok(bytes.includes(Buffer.from(name)));
+  assert.ok(!bytes.includes(Buffer.from("Unrelated.obj")));
+  assert.equal(await move("free"), 7);
+  assert.equal(library.drive!.copies.paths().size, 0);
+});
+
+test("loose Unreal assets and maps own only matching payloads", async (t) => {
+  const { root, gallery } = await setup(t);
+  for (const name of [
+    "Fruit.UASSET",
+    "Fruit.uexp",
+    "Fruit.ubulk",
+    "Fruit.m.ubulk",
+    "Street.umap",
+    "Street.uptnl",
+    "Orphan.ubulk",
+    "Fruit.png",
+  ])
+    await writeFile(join(root, name), name);
+  const data = await gallery("refresh");
+  assert.equal(data.total, 4);
+  const { assets } = await gallery("kind=Unreal+assets");
+  assert.deepEqual(
+    assets.map(({ name, unreal }) => [name, unreal?.files]),
+    [
+      ["Fruit.UASSET", 4],
+      ["Street.umap", 2],
+    ],
+  );
+});

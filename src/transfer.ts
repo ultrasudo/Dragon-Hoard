@@ -24,6 +24,7 @@ function withMetadata(entries: Entry[]) {
     paths.add(entry.path);
     if (entry.files)
       for (const file of companions(entry.files)) paths.add(file);
+    for (const path of entry.unrealFiles ?? []) paths.add(path);
     for (const path of entry.unityMetadata ?? []) paths.add(path);
   }
   return [...paths];
@@ -34,6 +35,8 @@ function releasePaths(entry: Entry, copies: Set<string>) {
   if (entry.files)
     for (const file of companions(entry.files))
       if (copies.delete(file)) paths.push(file);
+  for (const path of entry.unrealFiles ?? [])
+    if (copies.delete(path)) paths.push(path);
   // Walk from the file back up the tree. Keep each folder GUID while
   // another downloaded asset still uses the folder.
   for (const meta of (entry.unityMetadata ?? []).toReversed()) {
@@ -66,7 +69,8 @@ export async function transfer(
       const entry = entries.find((entry) => entry.path === action.path);
       if (!entry) throw new CopyError("Unknown asset.");
       paths =
-        action.kind === "free" && (entry.unityMetadata || entry.files)
+        action.kind === "free" &&
+        (entry.unityMetadata || entry.unrealFiles || entry.files)
           ? releasePaths(entry, drive.copies.paths())
           : withMetadata([entry]);
       break;
@@ -89,6 +93,8 @@ export async function transfer(
       if ((action.quality || files.model.materials.length) && !materials.length)
         throw new CopyError("Choose a material quality from this model.");
       paths = [action.variant, ...materials.map((m) => m.path)];
+      if (entry.path === action.variant && entry.unrealFiles)
+        paths.push(...entry.unrealFiles);
       if (files.licenseFile) paths.push(files.licenseFile);
       break;
     }

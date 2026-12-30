@@ -10,6 +10,8 @@ import {
   FileText,
   Archive,
   PackageOpen,
+  Boxes,
+  FolderKanban,
   File,
   Code,
   Square,
@@ -27,6 +29,8 @@ export const icons = {
   Documents: FileText,
   Archives: Archive,
   "Unity packages": PackageOpen,
+  "Unreal assets": Boxes,
+  "Unreal projects": FolderKanban,
   Tools: Code,
   Other: File,
 };
@@ -84,6 +88,7 @@ export function AssetCard({
         </div>
         <strong>{asset.name}</strong>
         <span>
+          {asset.unreal && asset.unreal.files + " files · "}
           {asset.unity &&
             asset.unity.count +
               (asset.unity.count === 1 ? " file · " : " files · ")}

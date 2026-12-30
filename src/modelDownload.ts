@@ -32,6 +32,42 @@ export async function downloadModel(
   if (!materials.length) throw new Error("Unknown material set");
   const name = basename(variant);
   const files = [{ path: variant, name }, ...materials];
+  const download = basename(name, extname(name)) + "-" + quality + ".zip";
+  await downloadZip(res, library, signal, download, files);
+}
+
+export async function downloadUnreal(
+  res: ServerResponse,
+  params: URLSearchParams,
+  library: Library,
+  catalog: Catalog,
+  signal: AbortSignal,
+) {
+  if (params.get("library") !== library.id) throw new Error("Library changed");
+  const { entries } = await catalog.scan(library);
+  const entry = entries.find((e) => e.path === params.get("asset"));
+  if (!entry?.unrealFiles?.length) throw new Error("Unknown Unreal bundle");
+  const folder = entry.path.slice(0, -entry.name.length);
+  const files = [entry.path, ...entry.unrealFiles].map((path) => ({
+    path,
+    name: path.slice(folder.length),
+  }));
+  await downloadZip(
+    res,
+    library,
+    signal,
+    basename(entry.name, extname(entry.name)) + ".zip",
+    files,
+  );
+}
+
+async function downloadZip(
+  res: ServerResponse,
+  library: Library,
+  signal: AbortSignal,
+  download: string,
+  files: { path: string; name: string }[],
+) {
   const sources = [];
   for (const file of files) {
     signal.throwIfAborted();
@@ -50,7 +86,6 @@ export async function downloadModel(
       ready(null, input);
     });
   }
-  const download = basename(name, extname(name)) + "-" + quality + ".zip";
   res.setHeader("Content-Type", "application/zip");
   res.setHeader(
     "Content-Disposition",

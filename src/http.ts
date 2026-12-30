@@ -1,5 +1,5 @@
 import { serveUnity } from "./unity/http";
-import { downloadModel } from "./modelDownload";
+import { downloadModel, downloadUnreal } from "./modelDownload";
 import { importAsset } from "./importHttp";
 import { sendFile } from "./media";
 import { MetadataError } from "./sidecar";
@@ -185,14 +185,14 @@ export function createApp(
           ? await library.drive.thumbnail(library, path, controller.signal)
           : await thumbnail(await library.assertFile(path), controller.signal);
         res.writeHead(200, { "Content-Type": "image/webp" }).end(image);
-      } else if (pathname === "/api/model" && library && req.method === "GET") {
-        await downloadModel(
-          res,
-          searchParams,
-          library,
-          catalog,
-          controller.signal,
-        );
+      } else if (
+        (pathname === "/api/model" || pathname === "/api/unreal") &&
+        library &&
+        req.method === "GET"
+      ) {
+        const download =
+          pathname === "/api/unreal" ? downloadUnreal : downloadModel;
+        await download(res, searchParams, library, catalog, controller.signal);
       } else if (pathname === "/api/file" && library) {
         await sendFile(
           res,

@@ -1,3 +1,4 @@
+import { UnrealDetails } from "./UnrealDetails";
 import { UnityPreview } from "./unity/UnityPreview";
 import { OfflineAsset, type RequestTransfer } from "./OfflineControls";
 import { ModelChoices, ModelMaterials } from "./ModelChoices";
@@ -149,6 +150,11 @@ export function Inspector({
       </div>
       <h3>{entry.name}</h3>
       <p>{path}</p>
+      {path === entry.path &&
+        (entry.kind === "Unreal projects" ||
+          entry.kind === "Unreal assets") && (
+          <UnrealDetails entry={entry} size={size} library={library} />
+        )}
       {entry.files?.model ? (
         <>
           <ModelChoices entry={entry} path={path} choose={choose} />
@@ -252,7 +258,11 @@ export function Inspector({
           href={fileUrl(path) + "&download"}
         >
           <Download />
-          {window.desktop ? "Save a copy" : "Download"}
+          {path === entry.path && entry.unreal
+            ? "Save " + extension(name).toUpperCase() + " only"
+            : window.desktop
+              ? "Save a copy"
+              : "Download"}
         </a>
       )}
     </aside>

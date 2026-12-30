@@ -1,3 +1,4 @@
+import { groupUnreal, unrealSummary } from "./unreal";
 import { UnityStore, type UnitySummary } from "./unity/store";
 import type { DriveStatus } from "./networkDrive";
 import { companions } from "./assetFiles";
@@ -22,6 +23,7 @@ export type Asset = Entry & {
   local?: boolean;
   localFiles?: string[];
   unity?: UnitySummary;
+  unreal?: ReturnType<typeof unrealSummary>;
 };
 export interface Gallery {
   drive?: DriveStatus;
@@ -99,7 +101,9 @@ export class Catalog {
         : library.scan();
       const scan = read.then(async (listing) => {
         if (!listing.cached) await this.metadata.restore(library, listing);
-        const entries = this.metadata.groupFiles(library.id, listing.entries);
+        const entries = groupUnreal(
+          this.metadata.groupFiles(library.id, listing.entries),
+        );
         this.previews.linkImports(library.id, entries);
         return { ...listing, entries };
       });
@@ -167,8 +171,16 @@ export class Catalog {
           )
         : undefined;
     const assets = rows.map<Asset>(
-      ({ entry, kind, previewOnly, tags, packId, local }) => ({
+      ({
+        entry: { unrealFiles, ...entry },
+        kind,
+        previewOnly,
+        tags,
+        packId,
+        local,
+      }) => ({
         ...entry,
+        unreal: unrealFiles && unrealSummary(unrealFiles),
         unity:
           kind === "Unity packages"
             ? this.unity.summary(library.id, entry.path)

@@ -58,6 +58,8 @@ export function assetKind(name: string) {
   )
     return "Images";
   if (["mid", "midi", "aiff", "aif"].includes(ext)) return "Audio";
+  if (ext === "uasset" || ext === "umap") return "Unreal assets";
+  if (ext === "uproject") return "Unreal projects";
   if (ext === "unitypackage") return "Unity packages";
   if (["zip", "7z", "rar", "tar", "gz"].includes(ext)) return "Archives";
   if (["gd", "cs", "py", "shader", "glsl", "js", "ts"].includes(ext))

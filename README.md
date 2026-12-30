@@ -15,12 +15,26 @@ Choose **Open library** once. Dragon Hoard remembers the last directory you pick
 
 ## Find, preview and tag assets
 
-- Browse **All assets**, filter by type, or search across names, relative paths and tags. Combine a type and a tag to narrow the gallery. Results are paginated in groups of 60.
+- Browse **All assets**, filter by type, or search across names, relative paths, tags, publishers, creators and sources. Combine a type and a tag to narrow the gallery. Results are paginated in groups of 60.
 - Open an asset and type a tag in the inspector. Press Enter or + to save. Remove a tag with its × button. Tags are case-insensitive and support spaces.
 - Image cards load reduced WebP previews on demand. Supply an optional cover by placing `Knight.preview.png` next to `Knight.blend` and `Knight.fbx`. Both cards use that cover. JPEG and WebP covers also work. An unmatched cover stays visible as a regular image.
 - Play supported audio from its card. Select a card for the full preview or a download. Unsupported assets show a type icon.
 
 Preview support includes browser-compatible images, audio and video, small plain text files and self-contained GLB models with orbit controls. Codec and WebGL support depend on your device. Image and model previews have a 64 MiB limit. Files without a viewer are still downloadable.
+
+## Save credits and tags with an asset
+
+1. Open the asset and find **Metadata** in the inspector. Fill in **Publisher / creator**, **Source** or both. A source can be a URL, a store name or plain text. HTTP and HTTPS addresses have a button to open the source in your browser.
+2. Click **Save metadata**. The app saves your credits and current tags in the catalog and tries to write a small JSON file beside the asset. Check the status below the button to confirm both copies were saved. You can also save an asset that has only tags. Once saved, future tag edits update the JSON file automatically.
+3. When moving or backing up a file, keep the pair together. For `Knight.fbx`, include `Knight.fbx.dragon-hoard.json`. If you rename the asset, rename the JSON file to match. Each format has its own metadata. Opening the folder in a fresh catalog or clicking **Refresh library** reads those files automatically.
+
+Dragon Hoard reserves the `.dragon-hoard.json` suffix for metadata and omits those files from the gallery. Each file contains a format version, source, creator and tags. Only include source links you are comfortable sharing with anyone who has access to the library.
+
+### Recover missing or conflicting metadata
+
+- **Catalog only** means the current edits are in this catalog. Check that the asset directory is writable and click **Save metadata** again before copying the asset elsewhere.
+- If a metadata file is missing, save again to recreate it from the catalog. A damaged file or a file changed since the last scan is preserved. Keep a copy, compare it with your current edits and move it aside before saving the catalog version.
+- Refresh after making changes in another app. Valid external updates load on refresh when the previous copies were in sync. The app preserves pending local edits if they conflict with a file on disk. Avoid editing the same asset on multiple devices simultaneously.
 
 ## Create and manage packs
 
@@ -64,9 +78,9 @@ Preview-only images stay in their original folders and keep their tags, pack mem
 
 ## Catalog storage
 
-Desktop catalog data lives in `catalog.sqlite` in Electron's user data directory. Compose uses the persistent `catalog` volume mounted at `/data`. Back it up separately from the original files. Everyone signed in to the same server can edit the shared packs, previews and tags. Desktop and server catalogs are independent.
+Desktop catalog data lives in `catalog.sqlite` in Electron's user data directory. Compose uses the persistent `catalog` volume mounted at `/data`. Everyone signed in to the same server can edit its shared metadata, packs, previews and tags. Desktop and server catalogs are independent. Keep a separate backup of the catalog for packs, preview-only settings, saved artwork and any metadata saved only in the catalog.
 
-Individual previews, preview-only settings, explicit pack selections and tags are keyed by library root and relative file path. Moving a file breaks that association and replacing a file at the same path retains its tags. Use a separate Compose project and volume for each NAS library because every container sees its library at `/library`.
+Catalog entries are keyed by library root and relative file path. A replacement at the same path can inherit previous details. Moving a file with its JSON restores the credits and tags at its new location. Other catalog data stays associated with the original path. Use a separate Compose project and volume for each NAS library because every container sees its library at `/library`.
 
 ## Synology Container Manager
 
@@ -86,7 +100,9 @@ LIBRARY_PATH=/volume1/Assets
 HOARD_PASSWORD=
 ```
 
-Create a Container Manager project from the Compose file or use `docker compose up -d --build`. The folder is mounted read-only. The service listens on port 3210. Use the browser with username `hoard` and the password you set. HTTP Basic authentication requires TLS to protect credentials in transit. Use DSM's HTTPS reverse proxy and restrict direct access to the port. Anyone with the password can download any visible file. Only serve trusted asset folders.
+Create a Container Manager project from the Compose file or use `docker compose up -d --build`. The library defaults to a read-only mount. It can import existing JSON files and keep edits in the catalog. To save metadata beside assets on the NAS, set `HOARD_READ_ONLY=false` in `.env`, give UID 1000 write access to the desired asset directories and recreate the container. This grants the service write access to the mounted library subject to filesystem permissions. The app writes metadata files and leaves original assets unchanged.
+
+The service listens on port 3210. Use the browser with username `hoard` and the password you set. HTTP Basic authentication requires TLS to protect credentials in transit. Use DSM's HTTPS reverse proxy and restrict direct access to the port. Anyone with the password can download any visible file. Only serve trusted asset folders.
 
 Confirm that assets from nested folders appear together, tags persist across restarts, an individual file downloads correctly and the source files remain unchanged. Rebuild and redeploy the distribution after updates.
 
@@ -95,6 +111,6 @@ Confirm that assets from nested folders appear together, tags persist across res
 - `npm test` runs filesystem and HTTP tests with temporary folders.
 - `npm run build` type-checks and builds both entry points.
 - `npm run serve` runs the built server on loopback with `HOARD_ROOT` and `HOARD_PASSWORD` set.
-- `src/library.ts` handles filesystem access. `src/http.ts` provides the shared gallery, tag and read-only file endpoints. Desktop and server startup live in separate modules. React uses the same client in both modes.
+- `src/library.ts` handles filesystem access. `src/http.ts` provides the shared gallery, tag, metadata and read-only file endpoints. Desktop and server startup live in separate modules. React uses the same client in both modes.
 
 The browser skips dotfiles, symbolic links, Synology system folders and names containing colons or backslashes. The server scans the entire tree on first access and refresh. It keeps a file list in memory, so a large collection can take time to load. The NAS currently uses a browser and individual downloads. Desktop sync, licenses, version control and editor plugins are [planned](docs/product-plan.md).

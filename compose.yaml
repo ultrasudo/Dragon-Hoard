@@ -10,7 +10,7 @@ services:
       - type: bind
         source: ${LIBRARY_PATH:?Set an absolute folder path}
         target: /library
-        read_only: true
+        read_only: ${HOARD_READ_ONLY:-true}
         bind:
           create_host_path: false
     read_only: true

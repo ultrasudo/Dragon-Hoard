@@ -1,9 +1,15 @@
+import { PreviewStore } from "./previews";
 import { PackStore, type Pack } from "./packs";
 import { DatabaseSync } from "node:sqlite";
 import { assetKind, type Kind } from "./formats";
 import type { Library, Entry } from "./library";
 
-export type Asset = Entry & { kind: Kind; tags: string[]; packId?: string };
+export type Asset = Entry & {
+  kind: Kind;
+  tags: string[];
+  packId?: string;
+  previews: string[];
+};
 export interface Gallery {
   root: string;
   id: string;
@@ -18,11 +24,13 @@ export interface Gallery {
 
 export class Catalog {
   private db: DatabaseSync;
+  readonly previews: PreviewStore;
   readonly packs: PackStore;
   private snapshot?: { library: Library; scan: ReturnType<Library["scan"]> };
   constructor(filename = ":memory:") {
     this.db = new DatabaseSync(filename);
     this.packs = new PackStore(this.db);
+    this.previews = new PreviewStore(this.db);
     this.db.exec(
       "CREATE TABLE IF NOT EXISTS tags (library TEXT, path TEXT, tag TEXT, PRIMARY KEY(library,path,tag))",
     );
@@ -70,6 +78,8 @@ export class Catalog {
       params.has("refresh"),
     );
     const index = this.packs.index(library.id);
+    for (const pack of index.packs)
+      pack.previews = this.previews.ids(library.id, { pack: pack.id });
     const requested = params.get("pack");
     let total = 0;
     const tagsByPath = new Map<string, string[]>();
@@ -107,7 +117,13 @@ export class Catalog {
       )
         continue;
       if (matched++ >= offset && assets.length < 60)
-        assets.push({ ...entry, kind: type, tags, packId: pack?.id });
+        assets.push({
+          ...entry,
+          kind: type,
+          tags,
+          packId: pack?.id,
+          previews: this.previews.ids(library.id, { path: entry.path }),
+        });
     }
     return {
       root,

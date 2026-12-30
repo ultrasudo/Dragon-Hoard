@@ -1,3 +1,4 @@
+import { servePreview } from "./previewHttp";
 import { PackError } from "./packs";
 import { Catalog } from "./catalog";
 import { thumbnail } from "./thumbnails";
@@ -85,7 +86,16 @@ export function createApp(
       const { pathname, searchParams } = new URL(req.url!, "http://localhost");
       const path = searchParams.get("path") ?? "";
       const library = current();
-      if (req.method === "POST") {
+      if (pathname === "/api/previews" && library) {
+        await servePreview(
+          req,
+          res,
+          searchParams,
+          library,
+          catalog,
+          controller.signal,
+        );
+      } else if (req.method === "POST") {
         if (
           !library ||
           !["/api/tags", "/api/packs"].includes(pathname) ||

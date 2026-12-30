@@ -8,6 +8,7 @@ export interface Pack {
   folder: string | null;
   count: number;
   cover?: string;
+  previews: string[];
 }
 
 export interface PackOptions {
@@ -116,6 +117,7 @@ export class PackStore {
     const members = this.db
       .prepare("SELECT path,pack FROM pack_members WHERE library=?")
       .all(library) as { path: string; pack: string }[];
+    for (const pack of packs) pack.previews = [];
     return new PackIndex(packs, members);
   }
 

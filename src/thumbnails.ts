@@ -1,3 +1,4 @@
+import type { PreviewBytes } from "./artwork";
 import { Worker } from "node:worker_threads";
 import { stat } from "node:fs/promises";
 import { mediaType } from "./formats";
@@ -7,11 +8,11 @@ let worker: Worker | undefined;
 let queue: Promise<unknown> = Promise.resolve();
 const cache = new Map<string, Uint8Array>();
 
-function render(file: string) {
+function render(source: string | Uint8Array) {
   const thread = (worker ??= new Worker(
     new URL("./thumbnail-worker.mjs", import.meta.url),
   ));
-  return new Promise<Uint8Array>((resolve, reject) => {
+  return new Promise<PreviewBytes>((resolve, reject) => {
     function failed() {
       clearTimeout(timeout);
       worker = undefined;
@@ -28,12 +29,32 @@ function render(file: string) {
       else reject(new Error("Unsupported format"));
     });
     thread.ref();
-    thread.postMessage(file);
+    thread.postMessage(source);
   });
 }
 
+function enqueue<T>(work: () => Promise<T>) {
+  const task = queue.then(work);
+  queue = task.catch(() => {});
+  return task;
+}
+
+export function preparePreview(data: Buffer, signal: AbortSignal) {
+  const png = data
+    .subarray(0, 8)
+    .equals(Buffer.from("89504e470d0a1a0a", "hex"));
+  const jpeg = data[0] === 255 && data[1] === 216 && data[2] === 255;
+  const webp =
+    data.toString("latin1", 0, 4) === "RIFF" &&
+    data.toString("latin1", 8, 12) === "WEBP";
+  if (!png && !jpeg && !webp) throw new Error("Invalid preview");
+  return enqueue(() => {
+    signal.throwIfAborted();
+    return render(data);
+  });
+}
 export function thumbnail(file: string, signal: AbortSignal) {
-  const task = queue.then(async () => {
+  return enqueue(async () => {
     signal.throwIfAborted();
     const { size, mtimeMs } = await stat(file);
     if (!mediaType(file).startsWith("image/") || size > 64 * 1024 * 1024)
@@ -41,11 +62,9 @@ export function thumbnail(file: string, signal: AbortSignal) {
     const key = JSON.stringify([file, mtimeMs, size]);
     const cached = cache.get(key);
     if (cached) return cached;
-    const bytes = await render(file);
+    const { thumb: bytes } = await render(file);
     if (cache.size >= 128) cache.delete(cache.keys().next().value!);
     cache.set(key, bytes);
     return bytes;
   });
-  queue = task.catch(() => {});
-  return task;
 }

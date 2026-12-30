@@ -122,3 +122,52 @@ test("custom packs are persistent, isolated and leave originals in place on remo
   assert.equal((await gallery()).packs.length, 0);
   assert.deepEqual(await readdir(root, { recursive: true }), before);
 });
+
+import { assetArt, packArt } from "../src/artwork";
+test("audio inherits the pack cover and restores it when its override is removed", async (t) => {
+  const { catalog, library, change, gallery, db } = await fixture(t);
+  const id = library.id;
+  const pack = change({
+    action: "save",
+    name: "Forest",
+    folder: "Forest",
+    paths: [],
+  })!;
+  const song = { path: "Forest/Birds/Song.ogg" };
+  const bytes = { thumb: Buffer.from("thumb"), image: Buffer.from("preview") };
+  const art = async (path = song.path) => {
+    const { assets, packs } = await gallery();
+    return assetArt(
+      assets.find((a) => a.path === path)!,
+      packs[0],
+    );
+  };
+  assert.match((await art())!, /COVER.JPG/);
+  catalog.previews.add(id, { pack }, bytes);
+  catalog.previews.add(id, { pack }, bytes);
+  const [first, second] = catalog.previews.ids(id, { pack });
+  assert.equal(await art(), packArt((await gallery()).packs[0]));
+  assert.ok((await art())!.includes(first));
+  assert.match((await art("Forest/Birds/Note.mp3"))!, /Note.preview.jpg/);
+  catalog.previews.change(id, { pack }, second, "cover");
+  assert.ok((await art())!.includes(second));
+  catalog.previews.add(id, song, bytes);
+  const [override] = catalog.previews.ids(id, song);
+  assert.ok((await art())!.includes(override));
+  assert.equal(catalog.previews.read("other", override, true), undefined);
+  assert.throws(() => catalog.previews.change(id, song, second, "remove"));
+  const other = new Catalog(db);
+  try {
+    assert.deepEqual(other.previews.ids(id, { pack }), [second, first]);
+    assert.deepEqual(other.previews.ids(id, song), [override]);
+  } finally {
+    other.close();
+  }
+  catalog.previews.change(id, song, override, "remove");
+  assert.ok((await art())!.includes(second));
+  catalog.previews.change(id, { pack }, second, "remove");
+  assert.ok((await art())!.includes(first));
+  change({ action: "delete", pack });
+  assert.equal(catalog.previews.read(id, first, true), undefined);
+  assert.equal(await art(), undefined);
+});

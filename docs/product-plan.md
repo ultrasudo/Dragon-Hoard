@@ -4,11 +4,11 @@ A desktop and self-hosted asset library for 3D artists and game developers to fi
 
 ## Desktop first, with Synology in the first release
 
-Launch offline, choose **Open folder** and start browsing while indexing runs. No account, server setup or file conversion is required. Build this workflow first, then validate the same folder browser against Synology before adding editor extensions.
+Launch offline, choose **Open library** and start browsing while indexing runs. No account, server setup or file conversion is required. Build this workflow first, then validate the same asset gallery against Synology before adding editor extensions.
 
-### The folder tree is the library
+### A gallery over ordinary folders
 
-The sidebar mirrors real directories at any depth. Keep existing names and relative paths. Allow loose files, mixed formats and nested packs. One possible layout is
+The gallery brings together assets from all directory levels. Use types and tags for navigation. Keep existing names and relative paths. Allow loose files, mixed formats and nested packs. One possible layout is
 
 ```text
 Assets/
@@ -23,11 +23,11 @@ Assets/
     Footsteps.wav
 ```
 
-- Expand folders on demand. Click a folder to see its immediate contents, use breadcrumbs to navigate and optionally search all descendants. Provide **Show in file manager** for local paths.
-- Group variants in the inspector without moving files or hiding them from the folder view. Tags, packs and collections are optional views over the same files.
+- Show actual previews on asset cards. Use an existing artist cover or a type icon when an inline preview is unavailable.
+- Group variants in the inspector without moving files. Keep the original path visible in the details.
 - Track external additions, moves and renames with filesystem events and reconciliation scans. Preserve metadata on confirmed moves. Offer manual relinking for ambiguous matches.
-- Keep the catalog and preview cache outside the asset tree. A fresh scan can rebuild the folder view. Back up annotations, licenses and variant associations with the catalog.
-- Use the same tree for NAS browsing. Sync a file, a folder including descendants or the whole root. Preserve relative paths under a chosen local directory and show dependencies outside the selection before download.
+- Keep the catalog and preview cache outside the asset tree. A fresh scan can rebuild the gallery. Back up annotations, licenses and variant associations with the catalog.
+- Use the same gallery on the NAS. Sync a file, a folder including descendants or the whole root. Preserve relative paths under a chosen local directory and show dependencies outside the selection before download.
 
 ### Synology workflow
 
@@ -108,7 +108,7 @@ Support ordinary folders, Git including [Git LFS](https://git-lfs.com/), and [Ep
 
 ## Library experience
 
-Lead with the folder tree in the left sidebar. Put collections, projects and saved searches below it. Keep a searchable grid or detailed list in the center. A right inspector holds the preview, related files, notes, source, license and export actions. A persistent player lets people compare sounds without losing their place. Space opens a large preview and arrow keys step through results.
+Lead with All assets, asset types and tags in the left sidebar. Put collections, projects and saved searches below it. Keep a searchable grid or detailed list in the center. A right inspector holds the preview, related files, notes, source, license and export actions. A persistent player lets people compare sounds without losing their place. Space opens a large preview and arrow keys step through results.
 
 - Browse a whole pack or individual assets. Collapse variants such as resolution, file format and LOD under a single item when the link is clear. Allow manual split and merge.
 - Filter by type, tags, dimensions, duration, animation, engine compatibility, source, license and preview status. Combine text with filters such as `skeleton type:model rigged:true`. Save the query as a live collection.

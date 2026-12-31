@@ -9,19 +9,30 @@ export const modelQualities = [
   "Medium",
   "Low",
 ] as const;
-export const materialQualities = [
-  "Shared",
-  "Raw",
-  "High",
-  "Medium",
-  "Low",
+const materialResolutions = [
   "16K",
   "8K",
   "4K",
   "2K",
   "1K",
   "512",
+  "256",
+  "128",
 ] as const;
+export const materialQualities = [
+  "Shared",
+  "Raw",
+  "High",
+  "Medium",
+  "Low",
+  ...materialResolutions,
+] as const;
+export const resolutionLabels = materialResolutions.map((quality) => ({
+  quality,
+  labels: quality.endsWith("K")
+    ? [quality.toLowerCase()]
+    : [quality, `${quality}x${quality}`],
+}));
 export const archiveFormats = [
   "FBX",
   "glTF",
@@ -72,8 +83,11 @@ export function materialQuality(path: string): MaterialQuality {
   const quality = qualityOf(path);
   if (quality !== "Default") return quality;
   const parts = tokens(path);
+  if (parts.includes("shared")) return "Shared";
   return (
-    materialQualities.find((q) => parts.includes(q.toLowerCase())) ?? "Shared"
+    resolutionLabels.find(({ labels }) =>
+      labels.some((label) => parts.includes(label)),
+    )?.quality ?? "Shared"
   );
 }
 

@@ -1,6 +1,6 @@
 import { assetKind, extension, isArchive, isModelFile } from "./formats";
 import type { InboxFile } from "./inboxFiles";
-import { qualityOf } from "./modelFiles";
+import { qualityOf, resolutionLabels } from "./modelFiles";
 import {
   packageMember,
   unrealPackage,
@@ -21,15 +21,17 @@ function material(name: string) {
 
 // A browser may be sending unrelated downloads to the same folder.
 // Infer variants only for a shared basename, e.g. Oak_high.glb + Oak_gltf_mid.zip.
+const resolutions = resolutionLabels.flatMap(({ labels }) => labels).join("|");
+const modelSuffix = new RegExp(
+  `(?:[_ .-]+(?:raw|high|mid|medium|low|ue[45]?|unreal|gltf|glb|fbx|obj|usdz|blend|exr|maps?|textures?|materials?|${resolutions}|diffuse|albedo|normal|roughness|metallic|ao|basecolor))+$`,
+);
+
 function modelKey(name: string) {
   const stem = name
     .replace(/\.[^.]+$/, "")
     .normalize()
     .toLowerCase();
-  return stem.replace(
-    /(?:[_ .-]+(?:raw|high|mid|medium|low|ue[45]?|unreal|gltf|glb|fbx|obj|usdz|blend|exr|maps?|textures?|materials?|[1248]k|16k|512|diffuse|albedo|normal|roughness|metallic|ao|basecolor))+$/,
-    "",
-  );
+  return stem.replace(modelSuffix, "");
 }
 
 export function planInbox(

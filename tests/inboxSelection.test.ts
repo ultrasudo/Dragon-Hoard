@@ -79,6 +79,20 @@ test("matching models and materials stay together without collecting unrelated d
   ]);
 });
 
+test("inbox groups small texture sets with their model", () => {
+  assert.deepEqual(
+    plan([
+      "Oak_high.glb",
+      "Oak_128_albedo.png",
+      "Oak_textures_256.zip",
+      "Oak_normal_256x256.png",
+      "Oak_1280.png",
+      "Birch_128.png",
+    ]),
+    ["Main", "Materials", "Materials", "Materials", "Skip", "Skip"],
+  );
+});
+
 test("loose Unreal import takes only the matching package payloads", () => {
   const names = ["A.uexp", "A.uasset", "B.uasset", "B.ubulk", "A.png"];
   assert.deepEqual(plan(names), ["Companion", "Main", "Skip", "Skip", "Skip"]);

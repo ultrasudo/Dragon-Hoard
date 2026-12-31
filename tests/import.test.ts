@@ -669,6 +669,16 @@ test("recognize model variants and material resolutions without assuming an unma
   assert.equal(materialQuality("normal.exr"), "Shared");
 });
 
+test("small texture resolutions are recognized as whole file or folder labels", () => {
+  assert.equal(materialQuality("Bark_128.png"), "128");
+  assert.equal(materialQuality("Textures/256/Normal.png"), "256");
+  assert.equal(materialQuality("Bark_128x128_ao.png"), "128");
+  assert.equal(materialQuality("Bark_256X256.zip"), "256");
+  assert.equal(materialQuality("Bark_1280.png"), "Shared");
+  assert.equal(materialQuality("Bark_256x128.png"), "Shared");
+  assert.equal(materialQuality("Shared/Bark_512.png"), "Shared");
+});
+
 test("offline copy and release include all local formats, original previews and license", async (t) => {
   const { catalog, library, root, tmp, send, get, gallery } = await setup(t);
   const big = new File([Buffer.alloc(13 * 1024 * 1024, 42)], "Large.glb");

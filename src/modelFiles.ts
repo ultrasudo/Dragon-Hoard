@@ -111,15 +111,15 @@ export function isModel(variant: Variant) {
 
 // Keep original filenames. Only variants with a repeated name need a
 // quality subfolder under Formats. The primary stays at the asset root.
-export function planVariants(
-  rows: { file: ImportFile; variant: Variant }[],
-  primary: ImportFile,
+export function planVariants<T extends { name: string }>(
+  rows: { file: T; variant: Variant }[],
+  primary: T,
   destination: string,
 ) {
   const names = new Set<string>();
   const duplicate = new Set<string>();
   const levels = new Set<string>();
-  const variants = new Map<ImportFile, Variant>();
+  const variants = new Map<T, Variant>();
   let conflict = "";
   for (const { file, variant } of rows) {
     const name = file === primary ? destination : file.name;

@@ -1,4 +1,4 @@
-import type { ImportFile } from "./inboxFiles";
+import type { ReactNode } from "react";
 import { FolderPlus, Plus, X } from "lucide-react";
 import { useState } from "react";
 import { bytes } from "./api";
@@ -13,23 +13,26 @@ import {
   planVariants,
   suggestVariant,
   type MaterialQuality,
-  type ModelUpload,
+  type Material,
   type Variant,
 } from "./modelFiles";
 
-type Materials = ModelUpload["materials"];
+type FileInfo = Pick<File, "name" | "size">;
+type Materials<T> = (Material & { file: T | File })[];
+type Replace<T> = (file: T, label: string) => ReactNode;
 
-export function useModelImport(
-  primary: ImportFile,
-  formats: ImportFile[],
+export function useModelImport<T extends FileInfo>(
+  primary: T,
+  formats: T[],
   destination: string,
-  initial: Materials = [],
+  initial: Materials<T> = [],
+  initialVariants = new Map<T, Variant>(),
 ) {
   const [newQuality, setNewQuality] = useState<Variant["quality"] | "Auto">(
     "Auto",
   );
-  const [materials, setMaterials] = useState<Materials>(initial);
-  const [edits, setEdits] = useState(new Map<ImportFile, Variant>());
+  const [materials, setMaterials] = useState<Materials<T>>(initial);
+  const [edits, setEdits] = useState(initialVariants);
   const variants = [];
   const other = [];
   for (const file of [primary, ...formats]) {
@@ -45,7 +48,7 @@ export function useModelImport(
         materials,
       }
     : undefined;
-  function edit(files: ImportFile[], patch: Partial<Variant>) {
+  function edit(files: T[], patch: Partial<Variant>) {
     const next = new Map(edits);
     for (const file of files)
       next.set(file, {
@@ -77,12 +80,14 @@ export function useModelImport(
   };
 }
 
-export function VariantFields({
+export function VariantFields<T extends FileInfo>({
   model,
   remove,
+  replace,
 }: {
-  model: ReturnType<typeof useModelImport>;
-  remove: (file: ImportFile) => void;
+  model: ReturnType<typeof useModelImport<T>>;
+  remove: (file: T) => void;
+  replace?: Replace<T>;
 }) {
   const { primary, variants, edit } = model;
   const unmarked = variants.filter(
@@ -127,6 +132,7 @@ export function VariantFields({
                 {file === primary && "Main · "}
                 {bytes(file.size)}
               </small>
+              {replace?.(file, file.name)}
             </div>
             {isArchive(file.name) ? (
               <select
@@ -174,17 +180,19 @@ export function VariantFields({
   );
 }
 
-export function MaterialFields({
+export function MaterialFields<T extends FileInfo>({
   files,
   change,
   error,
+  replace,
 }: {
-  files: Materials;
-  change: (next: Materials) => void;
+  files: Materials<T>;
+  change: (next: Materials<T>) => void;
+  replace?: Replace<T | File>;
   error: (message: string) => void;
 }) {
   const [quality, setQuality] = useState<MaterialQuality | "Auto">("Auto");
-  function update(next: Materials) {
+  function update(next: Materials<T>) {
     const paths = next.map(
       (m) => m.quality + "/" + m.path.normalize().toLowerCase(),
     );
@@ -196,7 +204,7 @@ export function MaterialFields({
     error("");
   }
   function add(selected: File[]) {
-    const next: Materials = [];
+    const next: Materials<T> = [];
     for (const file of selected) {
       const path = file.webkitRelativePath || file.name;
       if (path.split("/").some((part) => part.startsWith("."))) continue;
@@ -209,7 +217,7 @@ export function MaterialFields({
     if (!next.length) return error("Choose a folder with material files.");
     update([...files, ...next]);
   }
-  const groups = new Map<MaterialQuality, Materials>();
+  const groups = new Map<MaterialQuality, Materials<T>>();
   for (const item of files) {
     const group = groups.get(item.quality) ?? [];
     group.push(item);
@@ -283,15 +291,17 @@ export function MaterialFields({
           </div>
           <div className="material-list">
             {items.map((m) => (
-              <button
-                key={m.path}
-                title={m.path}
-                aria-label={"Remove " + level + " " + m.path}
-                onClick={() => update(files.filter((other) => other !== m))}
-              >
-                <span>{m.path}</span>
-                <X />
-              </button>
+              <div className="material-item" key={m.path}>
+                <span title={m.path}>{m.path}</span>
+                {replace?.(m.file, level + " " + m.path)}
+                <button
+                  title={"Remove " + m.path}
+                  aria-label={"Remove " + level + " " + m.path}
+                  onClick={() => update(files.filter((other) => other !== m))}
+                >
+                  <X />
+                </button>
+              </div>
             ))}
           </div>
         </div>

@@ -1,5 +1,6 @@
 import { useTransfers, OfflineSettings } from "./OfflineControls";
 import { ImportAsset } from "./ImportAsset";
+import { EditFiles, type FileAction } from "./EditFiles";
 import { pageSize } from "./limits";
 import { PackDialog } from "./PackDialog";
 import { PreviewDialog, type PreviewSelection } from "./PreviewDialog";
@@ -61,6 +62,12 @@ function App() {
   const localView = view === "local";
   const [editing, setEditing] = useState<"new" | "edit">();
   const [preview, setPreview] = useState<PreviewSelection>();
+  const [files, setFiles] = useState<FileAction>();
+  const [fileNotice, setFileNotice] = useState<{
+    library: string;
+    message: string;
+  }>();
+  const [fileRevision, setFileRevision] = useState(0);
   const packs = new Map(data?.packs.map((item) => [item.id, item]));
   const current = packs.get(pack);
   function openPack(id = "") {
@@ -75,9 +82,12 @@ function App() {
       });
   }
   const offline = data?.drive?.online === false;
-  const mediaKey = data?.drive
-    ? [data.drive.scannedAt, data.drive.revision, offline].join("/")
-    : "";
+  const mediaKey = [
+    fileRevision,
+    data?.drive?.scannedAt,
+    data?.drive?.revision,
+    offline,
+  ].join("/");
   const add = (
     <button className="primary" onClick={() => choose()}>
       <Plus />
@@ -326,6 +336,17 @@ function App() {
                 </div>
               )}
             </div>
+            {fileNotice?.library === data.id && (
+              <div className="file-notice" role="status">
+                <span>{fileNotice.message}</span>
+                <button
+                  aria-label="Dismiss file update"
+                  onClick={() => setFileNotice(undefined)}
+                >
+                  <X />
+                </button>
+              </div>
+            )}
             {marked && (
               <div className="image-actions">
                 <small aria-live="polite">{marked.size} selected</small>
@@ -406,6 +427,26 @@ function App() {
         )}
       </main>
       {dialog}
+      {files && files.library === data?.id && (
+        <EditFiles
+          {...files}
+          close={() => setFiles(undefined)}
+          done={(trash) => {
+            setFiles(undefined);
+            if (files.remove) select(undefined);
+            setFileRevision((value) => value + 1);
+            setFileNotice({
+              library: files.library,
+              message:
+                (files.remove ? "Asset moved to trash." : "Asset updated.") +
+                (trash
+                  ? " Previous files are in " + trash + " at the library root."
+                  : ""),
+            });
+            reload();
+          }}
+        />
+      )}
       {data && selected && (
         <Inspector
           key={data.id + selected.path}
@@ -413,6 +454,9 @@ function App() {
           request={data.drive ? request : undefined}
           offline={offline}
           entry={selected}
+          manageFiles={(remove) =>
+            setFiles({ library: data.id, path: selected.path, remove })
+          }
           library={data.id}
           visibilityChanged={reload}
           archiveIndexed={(result) => {

@@ -18,7 +18,16 @@ import type { AssetDetails } from "./assetDetails";
 import { assetArt, coverId, previewUrl } from "./artwork";
 import type { Pack } from "./packs";
 import { lazy, Suspense, useEffect, useState } from "react";
-import { Archive, Download, X, Film, ImagePlus, Package } from "lucide-react";
+import {
+  Archive,
+  Download,
+  X,
+  Film,
+  ImagePlus,
+  Package,
+  FolderPen,
+  Trash2,
+} from "lucide-react";
 import { FilePreview, FontPreview } from "./FilePreview";
 import { MediaVisibility } from "./MediaVisibility";
 import { bytes, fileUrl } from "./api";
@@ -149,6 +158,7 @@ export function Inspector({
   edit,
   pack,
   previews,
+  manageFiles,
   openPack,
 }: {
   entry: Entry;
@@ -163,6 +173,7 @@ export function Inspector({
   edit: EditTag;
   pack?: Pack;
   previews: () => void;
+  manageFiles: (remove: boolean) => void;
   openPack: (id: string) => void;
 }) {
   const cover = coverId(entry.previews);
@@ -312,6 +323,21 @@ export function Inspector({
           </label>
         )
       )}
+      <div className="asset-file-actions">
+        <button disabled={offline} onClick={() => manageFiles(false)}>
+          <FolderPen />
+          Edit files &amp; textures
+        </button>
+        <button
+          disabled={offline}
+          className="danger"
+          title="Delete asset"
+          aria-label="Delete asset"
+          onClick={() => manageFiles(true)}
+        >
+          <Trash2 />
+        </button>
+      </div>
       {licenseFile &&
         (!offline ||
           (entry.localFiles

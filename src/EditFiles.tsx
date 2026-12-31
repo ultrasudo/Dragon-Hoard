@@ -1,0 +1,409 @@
+import { useEffect, useState } from "react";
+import {
+  Layers,
+  Paperclip,
+  RefreshCw,
+  RotateCcw,
+  Trash2,
+  X,
+} from "lucide-react";
+import { bytes } from "./api";
+import { manifestHeader, manifestLimit } from "./assetFiles";
+import { Dialog } from "./Dialog";
+import {
+  type FileChanges,
+  type FileInventory,
+  type StoredFile,
+} from "./fileEdits";
+import { extension } from "./formats";
+import { MaterialFields, useModelImport, VariantFields } from "./ImportModel";
+import { Picker } from "./ImportPicker";
+import { suggestVariant, type Variant } from "./modelFiles";
+
+type Item = StoredFile | File;
+
+export interface FileAction {
+  path: string;
+  library: string;
+  remove: boolean;
+}
+
+interface Props extends FileAction {
+  close: () => void;
+  done: (trash?: string) => void;
+}
+
+function upload(version: string, files?: FileChanges, items: Item[] = []) {
+  const parts: File[] = [];
+  const sources = items.map((item) => {
+    if (!(item instanceof File)) return item.path;
+    parts.push(item);
+    return item.size;
+  });
+  const prefix = new Blob([JSON.stringify({ version, files, sources })]);
+  return { body: new Blob([prefix, ...parts]), size: prefix.size };
+}
+
+export function EditFiles({ path, library, remove, close, done }: Props) {
+  const [current, setCurrent] = useState<FileInventory>();
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const url = "/api/asset-files?" + new URLSearchParams({ path });
+  useEffect(() => {
+    const controller = new AbortController();
+    async function load() {
+      const res = await fetch(url, {
+        headers: { "X-Hoard-Library": library },
+        signal: controller.signal,
+      });
+      if (!res.ok)
+        throw new Error((await res.text()) || "Could not open this asset.");
+      setCurrent(await res.json());
+    }
+    load().catch((error) => {
+      if (!controller.signal.aborted) setError(error.message);
+    });
+    return () => controller.abort();
+  }, [url, library]);
+
+  async function save(files?: FileChanges, items?: Item[]) {
+    if (!current || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const { size, body } = upload(current.version, files, items);
+      if (size > manifestLimit(current.items[0].name))
+        throw new Error("Too many filenames for one edit.");
+      const response = await fetch(
+        url + "&action=" + (remove ? "delete" : "save"),
+        {
+          method: "POST",
+          headers: {
+            "X-Hoard-Library": library,
+            [manifestHeader]: String(size),
+            "Content-Type": "application/octet-stream",
+          },
+          body,
+        },
+      );
+      if (!response.ok)
+        throw new Error((await response.text()) || "Could not save changes.");
+      done((await response.json()).trash);
+    } catch (reason) {
+      setError(
+        reason instanceof Error
+          ? reason.message
+          : "Check the connection and reopen this asset.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog
+      title={remove ? "Delete asset" : "Edit files & textures"}
+      subtitle={path}
+      close={close}
+      busy={busy}
+    >
+      {!current ? (
+        <>
+          <p role={error ? "alert" : "status"}>
+            {error || "Reading asset files…"}
+          </p>
+          <footer>
+            <button className="cancel" onClick={close}>
+              Cancel
+            </button>
+          </footer>
+        </>
+      ) : remove ? (
+        <>
+          <div className="import-content">
+            <p>
+              Remove <strong>{current.items[0].name}</strong> from this library?
+              The files below will move to a hidden trash folder on the same
+              drive.
+            </p>
+            <details className="delete-list">
+              <summary>
+                {current.affected.length}{" "}
+                {current.affected.length === 1 ? "file" : "files"} to move
+              </summary>
+              {current.affected.map((file) => (
+                <small key={file}>{file}</small>
+              ))}
+            </details>
+            <p>
+              Catalog-only previews, tags and pack assignments will be removed.
+              Local offline copies stay on this computer.
+            </p>
+          </div>
+          {error && <p role="alert">{error}</p>}
+          <footer>
+            <button className="cancel" disabled={busy} onClick={close}>
+              Cancel
+            </button>
+            <button
+              className="confirm-delete"
+              disabled={busy}
+              onClick={() => save()}
+            >
+              <Trash2 />
+              {busy ? "Moving…" : "Move to trash"}
+            </button>
+          </footer>
+        </>
+      ) : (
+        <FileForm
+          current={current}
+          busy={busy}
+          error={error}
+          setError={setError}
+          save={save}
+          close={close}
+        />
+      )}
+    </Dialog>
+  );
+}
+
+function initialFiles({ items, files }: FileInventory) {
+  const [primary, ...others] = items;
+  const formats = others.splice(0, files.formats.length);
+  const license = files.licenseFile ? others.shift() : undefined;
+  const materials =
+    files.model?.materials.map((m, i) => ({ ...m, file: others[i] })) ?? [];
+  const variants = new Map<Item, Variant>();
+  for (const row of files.model?.variants ?? []) {
+    const file =
+      row.name === primary.name
+        ? primary
+        : formats[files.formats.indexOf(row.name)];
+    if (file) variants.set(file, { ...row, name: file.name });
+  }
+  return { primary, formats, license, materials, variants };
+}
+
+function FileForm({
+  current,
+  busy,
+  error,
+  setError,
+  save,
+  close,
+}: {
+  current: FileInventory;
+  busy: boolean;
+  error: string;
+  setError: (message: string) => void;
+  save: (files: FileChanges, items: Item[]) => void;
+  close: () => void;
+}) {
+  const [initial] = useState(() => initialFiles(current));
+  const { primary } = initial;
+  const [formats, setFormats] = useState<Item[]>(initial.formats);
+  const [license, setLicense] = useState<Item | undefined>(initial.license);
+  const [replacements, setReplacements] = useState(new Map<StoredFile, File>());
+  const model = useModelImport<Item>(
+    primary,
+    formats,
+    primary.name,
+    initial.materials,
+    initial.variants,
+  );
+  const selected = [
+    primary,
+    ...formats,
+    ...(license ? [license] : []),
+    ...model.materials.map((m) => m.file),
+  ];
+  const items = selected.map((item) =>
+    item instanceof File ? item : (replacements.get(item) ?? item),
+  );
+  const uploads = items.filter((item): item is File => item instanceof File);
+  const removed = current.items.filter((item) => !selected.includes(item));
+  const changed =
+    uploads.length ||
+    removed.length ||
+    model.materials.some(
+      (m, i) => m.quality !== initial.materials[i]?.quality,
+    ) ||
+    model.variants.some(({ file, variant }) => {
+      const original = initial.variants.get(file) ?? suggestVariant(file.name);
+      return (
+        original.format !== variant.format ||
+        original.quality !== variant.quality
+      );
+    });
+  const problem =
+    model.conflict ||
+    (!model.upload && model.materials.length
+      ? "Select a model format or remove its materials."
+      : "");
+
+  function submit() {
+    save(
+      {
+        formats: model.formats.map((f) => f.name),
+        licenseFile: license?.name,
+        model: model.upload && {
+          variants: model.upload.variants,
+          materials: model.materials.map(({ path, quality }) => ({
+            path,
+            quality,
+          })),
+        },
+      },
+      items,
+    );
+  }
+
+  function replace(file: Item, label: string) {
+    if (file instanceof File) return <small className="file-change">New</small>;
+    const next = replacements.get(file);
+    const choose = (replacement?: File) => {
+      if (replacement && extension(file.name) !== extension(replacement.name)) {
+        setError(
+          "Choose the same file type to replace " +
+            file.name +
+            ", or add another format.",
+        );
+        return;
+      }
+      const updated = new Map(replacements);
+      if (replacement) updated.set(file, replacement);
+      else updated.delete(file);
+      setReplacements(updated);
+      setError("");
+    };
+    return (
+      <div className="replace-file">
+        {next ? (
+          <button
+            className="file-change"
+            aria-label={"Undo replacement of " + label}
+            onClick={() => choose()}
+            title={"Undo replacement with " + next.name}
+          >
+            <RotateCcw />
+            <span>{next.name}</span>
+          </button>
+        ) : (
+          <>
+            {file.missing && <small className="danger">Missing</small>}
+            <Picker
+              title="Replace"
+              inputLabel={"Replace " + label}
+              choose={(files) => choose(files[0])}
+            >
+              <RefreshCw />
+            </Picker>
+          </>
+        )}
+      </div>
+    );
+  }
+  function remove(item: Item) {
+    setFormats(formats.filter((f) => f !== item));
+    setError("");
+  }
+  function row(item: Item, discard?: () => void) {
+    return (
+      <div className="edit-file" key={item.name}>
+        <span title={item.name}>
+          {item.name}
+          <small>{bytes(item.size)}</small>
+        </span>
+        {replace(item, item.name)}
+        {discard && (
+          <button aria-label={"Remove " + item.name} onClick={discard}>
+            <X />
+          </button>
+        )}
+      </div>
+    );
+  }
+  return (
+    <>
+      <div className="import-content">
+        <fieldset disabled={busy}>
+          <p>
+            Replacements keep the original filenames so linked files still work.
+          </p>
+          {!model.variants.some((v) => v.file === primary) && (
+            <>
+              <b>Main file</b>
+              {row(primary)}
+            </>
+          )}
+          <div className="import-row">
+            <b>{model.upload ? "Models & formats" : "Other formats"}</b>
+            <Picker
+              title="Add formats"
+              inputLabel="Other formats"
+              multiple
+              choose={(files) => {
+                setFormats([...formats, ...files]);
+                setError("");
+              }}
+            >
+              <Layers />
+            </Picker>
+          </div>
+          {!!model.variants.length && (
+            <VariantFields model={model} remove={remove} replace={replace} />
+          )}
+          {model.other.map((file) => row(file, () => remove(file)))}
+          {(model.upload || model.materials.length > 0) && (
+            <MaterialFields
+              files={model.materials}
+              change={model.setMaterials}
+              error={setError}
+              replace={replace}
+            />
+          )}
+          <div className="import-row">
+            <b>License file</b>
+            {!license && (
+              <Picker
+                title="Attach file"
+                inputLabel="License file"
+                choose={(files) => setLicense(files[0])}
+              >
+                <Paperclip />
+              </Picker>
+            )}
+          </div>
+          {license && row(license, () => setLicense(undefined))}
+        </fieldset>
+        <small>
+          Removed and replaced files move to a hidden trash folder in the
+          library. Your credits, tags and previews stay on this asset.
+        </small>
+      </div>
+      {(error || problem) && <p role="alert">{problem || error}</p>}
+      <footer>
+        <small role="status">
+          {uploads.length
+            ? bytes(uploads.reduce((n, f) => n + f.size, 0)) + " to upload"
+            : ""}
+          {removed.length
+            ? (uploads.length ? " · " : "") + removed.length + " to remove"
+            : ""}
+        </small>
+        <button disabled={busy} className="cancel" onClick={close}>
+          Cancel
+        </button>
+        <button
+          disabled={busy || !changed || !!problem}
+          className="primary"
+          onClick={submit}
+        >
+          {busy ? "Saving…" : "Save changes"}
+        </button>
+      </footer>
+    </>
+  );
+}

@@ -305,9 +305,89 @@ dialog[open]:has(> .import-content) {
   max-height: 120px;
   margin-top: 6px;
 }
-.material-list button {
-  width: 100%;
-  justify-content: space-between;
+.material-item,
+.edit-file,
+.replace-file,
+.asset-file-actions,
+.file-notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.asset-file-actions {
+  margin: 4px 0 12px;
+}
+.asset-file-actions button {
+  border: 1px solid #41444b;
+  font-size: 13px;
+  min-height: 36px;
+}
+.asset-file-actions button:first-child {
+  flex: 1;
+  justify-content: center;
+}
+.material-item > span,
+.edit-file > span,
+.file-notice span {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.edit-file {
+  padding: 6px 0 12px;
+}
+.material-item {
+  font-size: 12px;
+  padding-block: 3px;
+}
+.material-item + .material-item {
+  border-top: 1px solid var(--line);
+}
+.replace-file {
+  min-width: 0;
+  max-width: 60%;
+}
+.replace-file button {
+  font-size: 12px;
+  padding: 4px 6px;
+  gap: 5px;
+  min-width: 0;
+}
+.replace-file svg {
+  width: 13px;
+  height: 13px;
+}
+.variant-row .replace-file {
+  margin-top: 5px;
+  max-width: 100%;
+}
+.file-change {
+  color: var(--accent);
+}
+.file-change span {
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.delete-list {
+  margin-bottom: 16px;
+  border-radius: 8px;
+  background: #14161a;
+  padding: 12px;
+  overflow-wrap: anywhere;
+}
+.delete-list summary {
+  cursor: pointer;
+}
+.confirm-delete {
+  background: #ad4341;
+  color: white;
+}
+.file-notice {
+  padding: 6px 18px;
+  font-size: 13px;
+  background: #23362f;
+  color: #d0efdf;
 }
 .material-list svg {
   width: 13px;

@@ -33,5 +33,8 @@ contextBridge.exposeInMainWorld("desktop", {
   reveal: (id, path) => ipcRenderer.invoke("reveal-copy", id, path),
   layout: () => ipcRenderer.invoke("layout"),
   saveLayout: (value) => ipcRenderer.invoke("save-layout", value),
+  connectSynology: (location, auth) =>
+    ipcRenderer.invoke("connect-synology", location, auth),
+  disconnectSynology: (id) => ipcRenderer.invoke("disconnect-synology", id),
   choose: (network) => ipcRenderer.invoke("choose", network),
 });

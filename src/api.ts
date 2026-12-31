@@ -1,3 +1,4 @@
+import type { SynologyLocation, SynologyAuth } from "./synology";
 import type { Transfer, Progress } from "./transfer";
 import type { Layout } from "./layout";
 import type { PreviewTarget } from "./artwork";
@@ -20,6 +21,11 @@ declare global {
       reveal: (id: string, path: string) => Promise<boolean>;
       layout: () => Promise<Layout>;
       saveLayout: (value: Layout) => Promise<void>;
+      connectSynology: (
+        location: SynologyLocation,
+        auth: SynologyAuth,
+      ) => Promise<string>;
+      disconnectSynology: (id: string) => Promise<void>;
       choose: (network?: boolean) => Promise<boolean>;
       downloadModel: (id: string, url: string) => Promise<string>;
       stopDownload: () => void;

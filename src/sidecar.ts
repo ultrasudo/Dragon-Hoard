@@ -12,7 +12,7 @@ import {
   normalizeTag,
 } from "./assetDetails";
 
-const maxBytes = 256 * 1024;
+export const maxSidecarBytes = 256 * 1024;
 
 export interface PortableMetadata {
   version: 1;
@@ -74,13 +74,20 @@ function digest(text: string) {
   return createHash("sha256").update(text).digest("hex");
 }
 
+export function decodeSidecar(data: Uint8Array, primary: string) {
+  if (data.byteLength > maxSidecarBytes) throw new SidecarConflict();
+  const text = new TextDecoder("utf-8", { fatal: true }).decode(data);
+  return { metadata: parse(text, primary), digest: digest(text) };
+}
+
 // Callers resolve and validate the asset path first. Never follow a
 // metadata symlink or overwrite an unknown file occupying this name.
 export async function readSidecar(asset: string) {
   const file = asset + metadataSuffix;
   try {
     const info = await lstat(file);
-    if (!info.isFile() || info.size > maxBytes) throw new SidecarConflict();
+    if (!info.isFile() || info.size > maxSidecarBytes)
+      throw new SidecarConflict();
     const handle = await open(
       file,
       constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0),
@@ -89,10 +96,7 @@ export async function readSidecar(asset: string) {
       const data = Buffer.alloc(info.size + 1);
       const { bytesRead } = await handle.read(data);
       if (bytesRead !== info.size) throw new SidecarConflict();
-      const text = new TextDecoder("utf-8", { fatal: true }).decode(
-        data.subarray(0, bytesRead),
-      );
-      return { metadata: parse(text, basename(asset)), digest: digest(text) };
+      return decodeSidecar(data.subarray(0, bytesRead), basename(asset));
     } finally {
       await handle.close();
     }
@@ -138,7 +142,8 @@ export async function publishSidecar(
   previous: string | null,
 ) {
   const text = JSON.stringify(metadata, null, 2) + "\n";
-  if (Buffer.byteLength(text) > maxBytes) throw new Error("Metadata too large");
+  if (Buffer.byteLength(text) > maxSidecarBytes)
+    throw new Error("Metadata too large");
   const folder = dirname(asset);
   const temp = join(folder, ".hoard-" + randomUUID() + ".tmp");
   const handle = await open(temp, "wx");

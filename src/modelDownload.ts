@@ -92,17 +92,25 @@ async function downloadZip(
     signal.throwIfAborted();
     sources.push({
       name: file.name,
-      source: await library.mediaFile(file.path),
+      path: file.path,
+      source: await library.mediaSource(file.path),
     });
   }
   const zip = new ZipFile();
   const output = zip.outputStream as Readable;
   zip.on("error", (error) => output.destroy(error));
-  for (const { name, source } of sources) {
+  for (const { name, path, source } of sources) {
     zip.addReadStreamLazy(name, { compress: false }, (ready) => {
-      const input = createReadStream(source, { signal });
-      input.on("error", (error) => output.destroy(error));
-      ready(null, input);
+      const stream =
+        typeof source === "string"
+          ? Promise.resolve(createReadStream(source, { signal }))
+          : source.open(path, signal);
+      void stream
+        .then((input) => {
+          input.on("error", (error: Error) => output.destroy(error));
+          ready(null, input);
+        })
+        .catch((error) => output.destroy(error));
     });
   }
   res.setHeader("Content-Type", "application/zip");

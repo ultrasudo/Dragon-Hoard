@@ -6,7 +6,7 @@ import { mediaType } from "./formats";
 
 // Reject wrong containers before storing anything large. Codec support is
 // determined by the browser when the viewer opens the clip.
-function checkHeader(bytes: Buffer, type: string) {
+export function checkHeader(bytes: Buffer, type: string) {
   if (
     type === "video/mp4" &&
     bytes.length >= 16 &&

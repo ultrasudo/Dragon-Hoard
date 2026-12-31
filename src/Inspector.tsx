@@ -199,6 +199,7 @@ export function Inspector({
   entry,
   mediaKey,
   offline,
+  synology,
   request,
   library,
   visibilityChanged,
@@ -215,6 +216,7 @@ export function Inspector({
   mediaKey: string;
   library: string;
   offline: boolean;
+  synology: boolean;
   request?: RequestTransfer;
   visibilityChanged: () => void;
   archiveIndexed: (summary?: ArchiveSummary) => void;
@@ -243,6 +245,8 @@ export function Inspector({
     offline ? (entry.localFiles ?? []) : undefined,
   );
   const name = path.split("/").pop()!;
+  const needsCopy =
+    synology && !(entry.localFiles?.includes(path) ?? entry.local);
   const materials = useMaterialSelection(entry, path, offline);
   // Preview and download the chosen format. All edits and transfers still
   // belong to the primary asset.
@@ -280,12 +284,16 @@ export function Inspector({
         </button>
       </header>
       <div className="preview" key={mediaKey + path}>
-        {active.kind === "Unity packages" ? (
+        {needsCopy &&
+        (active.kind === "Unity packages" || extension(name) === "blend") ? (
+          "Keep this file offline to preview it on this computer."
+        ) : active.kind === "Unity packages" ? (
           <UnityPreview
             entry={active}
             library={library}
             indexed={visibilityChanged}
-            offline={offline}
+            offline={offline || synology}
+            synology={synology}
             openPack={openPack}
           />
         ) : size === undefined ? (
@@ -320,12 +328,15 @@ export function Inspector({
       </div>
       <h3>{entry.hdri ? name : entry.name}</h3>
       <p>{path}</p>
-      {isArchive(name) ? (
+      {isArchive(name) && needsCopy ? (
+        <p>Keep this archive offline to inspect its contents.</p>
+      ) : isArchive(name) ? (
         <ArchiveDetails
           key={path}
           library={library}
           path={path}
           offline={offline}
+          readOnly={synology}
           cached={path === entry.path ? entry.archive : undefined}
           indexed={path === entry.path ? archiveIndexed : undefined}
           openPack={openPack}
@@ -407,23 +418,30 @@ export function Inspector({
         </>
       )}
       <LearningPanel entry={entry} library={library} offline={offline} />
-      <div className="asset-file-actions">
-        <button disabled={offline} onClick={() => manageFiles(false)}>
-          <FolderPen />
-          {entry.hdri ? "Edit on parent asset" : fileEditorTitle(entry.name)}
-        </button>
-        {!entry.hdri && (
-          <button
-            disabled={offline}
-            className="danger"
-            title="Delete asset"
-            aria-label="Delete asset"
-            onClick={() => manageFiles(true)}
-          >
-            <Trash2 />
+      {synology ? (
+        <p>
+          Open this library as a mounted network drive to edit files, tags and
+          credits or extract packages.
+        </p>
+      ) : (
+        <div className="asset-file-actions">
+          <button disabled={offline} onClick={() => manageFiles(false)}>
+            <FolderPen />
+            {entry.hdri ? "Edit on parent asset" : fileEditorTitle(entry.name)}
           </button>
-        )}
-      </div>
+          {!entry.hdri && (
+            <button
+              disabled={offline}
+              className="danger"
+              title="Delete asset"
+              aria-label="Delete asset"
+              onClick={() => manageFiles(true)}
+            >
+              <Trash2 />
+            </button>
+          )}
+        </div>
+      )}
       {licenseFile &&
         (!offline ||
           (entry.localFiles
@@ -478,7 +496,7 @@ export function Inspector({
           changed={visibilityChanged}
         />
       )}
-      <fieldset className="asset-fields" disabled={offline}>
+      <fieldset className="asset-fields" disabled={offline || synology}>
         <Tags tags={entry.tags} edit={edit} />
         <MetadataEditor entry={entry} library={library} saved={metadataSaved} />
       </fieldset>

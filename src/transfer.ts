@@ -158,11 +158,20 @@ export async function transfer(
     report(0, 0);
     try {
       // Even releasing a copy requires the original to still exist.
-      const file = await library.assertFile(path);
+      const remote = library.synology;
       if (action.kind === "free") {
+        await library.checkOriginal(path, signal);
         const remove = await drive.copies.prepareRemoval(path, signal);
         if (remove) removals.push({ path, remove });
-      } else await drive.copies.keep(path, file, signal, report);
+      } else {
+        const source = remote
+          ? {
+              stat: () => remote.stat(path, signal),
+              open: () => remote.open(path, signal),
+            }
+          : await library.assertFile(path);
+        await drive.copies.keep(path, source, signal, report);
+      }
     } catch (cause) {
       signal.throwIfAborted();
       if ((cause as NodeJS.ErrnoException).code === "ENOSPC")
@@ -186,7 +195,7 @@ export async function transfer(
   for (const { path, remove } of removals.reverse()) {
     signal.throwIfAborted();
     try {
-      await library.assertFile(path);
+      await library.checkOriginal(path, signal);
       await remove();
     } catch (cause) {
       signal.throwIfAborted();

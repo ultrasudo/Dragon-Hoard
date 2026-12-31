@@ -38,11 +38,12 @@ The app restarts automatically when idle. If you have unsaved work or an open di
 
 Set `HOARD_WATCH_SECONDS` to an integer from 2 to 3600 to change the interval. Use `npm start` for a session without automatic updates.
 
-## Use a mounted NAS in the desktop app
+## Connect a NAS in the desktop app
 
 ```mermaid
 flowchart LR
     NAS["Synology shared folder<br/>Assets and metadata files"] <-->|"Mounted drive"| Desktop["Dragon Hoard desktop"]
+    NAS <-->|"File Station HTTPS"| Desktop
     Desktop -->|"Keep selection offline"| Copies["Local copies"]
     Copies -->|"Open offline"| Desktop
     Desktop --> Local["Desktop catalog"]
@@ -52,6 +53,17 @@ flowchart LR
 ```
 
 The desktop app and the optional web server can read the same files. Each keeps its own catalog for packs, saved previews and other library settings.
+
+### Use File Station through Twingate
+
+1. Connect Twingate and check that you can sign in to DSM and open File Station. Twingate must allow the DSM hostname and HTTPS port (often 5001). Use a direct HTTPS address with a trusted certificate that matches the hostname. No SMB mount or extra NAS package is required.
+2. Choose **Settings → Connect to Synology** in the desktop app. Enter the DSM address (for example, `https://nas.example.com:5001`) and the File Station path (for example, `/Assets/Game Art`). Omit the internal `/volume1` prefix.
+3. Enter a DSM account with File Station access, its password and a current two-factor code if enabled. Dragon Hoard remembers the address, folder and account. It keeps your DSM session in memory and discards the password and code after sign-in.
+4. Browse the library, stream files, download a selection or keep assets, packs or the whole library offline. **Settings → Sign out of DSM** leaves the local index and offline copies available. After restarting, choose **Reconnect** to sign in again.
+
+File Station and mounted folders keep separate desktop catalogs and offline copies. Both read metadata saved next to the assets. For Blender previews and archive or Unity inspection over File Station, keep the asset offline first. Use the mounted drive for editing existing files and metadata, deleting originals, extracting packages and **From link** downloads.
+
+### Use a mounted network drive
 
 1. Connect to the Synology shared folder in your operating system. Map a network drive in Windows, connect to an SMB share in Finder or mount the share on Linux.
 2. In Dragon Hoard, choose **Settings → Open network drive** and select the mounted asset folder. The desktop app uses your operating system's permissions. You can skip the Container Manager setup for this workflow.
@@ -358,4 +370,4 @@ Confirm that assets from nested folders appear together, tags persist across res
 - `npm run serve` runs the built server on loopback with `HOARD_ROOT` and `HOARD_PASSWORD` set.
 - `src/library.ts` handles filesystem access. `src/http.ts` provides the shared gallery, tag, metadata and read-only file endpoints. Desktop and server startup live in separate modules. React uses the same client in both modes.
 
-The browser skips dotfiles, symbolic links, Synology system folders and names containing colons or backslashes. The server scans the entire tree on first access and refresh. It keeps a search index and pack counts in memory until the next scan or catalog change. Large collections can take time to load. Mounted network libraries support selective desktop downloads. The Container Manager service supports browser access and individual downloads. Licenses, version control and editor plugins are [planned](docs/product-plan.md).
+The browser skips dotfiles, symbolic links, Synology system folders and names containing colons or backslashes. The server scans the entire tree on first access and refresh. It keeps a search index and pack counts in memory until the next scan or catalog change. Large collections can take time to load. Mounted network libraries and File Station connections support selective desktop downloads. The Container Manager service supports browser access and individual downloads. Licenses, version control and editor plugins are [planned](docs/product-plan.md).

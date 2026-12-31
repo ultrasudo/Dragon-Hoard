@@ -1,0 +1,109 @@
+import { useState, type SubmitEvent } from "react";
+import { Dialog } from "./Dialog";
+import type { SynologyLocation } from "./synology";
+
+export function SynologyDialog({
+  location,
+  close,
+  connected,
+}: {
+  location?: SynologyLocation;
+  close: () => void;
+  connected: () => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function signIn(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const fields = new FormData(event.currentTarget);
+    const value = (name: string) => String(fields.get(name) ?? "");
+    setBusy(true);
+    setError("");
+    try {
+      const message = await window.desktop!.connectSynology(
+        {
+          address: value("address"),
+          folder: value("folder"),
+          account: value("account"),
+        },
+        { password: value("password"), otp: value("otp") },
+      );
+      if (message) setError(message);
+      else connected();
+    } catch {
+      setError("Could not connect to File Station. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Dialog
+      title="Connect to Synology"
+      subtitle="File Station over HTTPS"
+      busy={busy}
+      close={close}
+    >
+      <form onSubmit={signIn} autoComplete="off">
+        <p>
+          If you use Twingate, connect it first. Enter the DSM address and the
+          path shown in File Station, starting with the shared folder.
+        </p>
+        <fieldset disabled={busy}>
+          <label className="field">
+            DSM address
+            <input
+              type="url"
+              name="address"
+              required
+              placeholder="https://nas.example.com:5001"
+              defaultValue={location?.address}
+            />
+          </label>
+          <label className="field">
+            Library folder
+            <input
+              name="folder"
+              required
+              placeholder="/Assets/Game Art"
+              defaultValue={location?.folder}
+            />
+          </label>
+          <label className="field">
+            DSM account
+            <input name="account" required defaultValue={location?.account} />
+          </label>
+          <label className="field">
+            Password
+            <input name="password" type="password" required />
+          </label>
+          <label className="field">
+            Two-factor code (if enabled)
+            <input
+              name="otp"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+            />
+          </label>
+        </fieldset>
+        <small>
+          Dragon Hoard remembers the address, folder and account. Your password
+          and code are used only for sign-in.
+        </small>
+        {error && <p role="alert">{error}</p>}
+        <footer>
+          <button
+            type="button"
+            className="cancel"
+            disabled={busy}
+            onClick={close}
+          >
+            Cancel
+          </button>
+          <button className="primary" disabled={busy}>
+            {busy ? "Connecting…" : "Connect"}
+          </button>
+        </footer>
+      </form>
+    </Dialog>
+  );
+}

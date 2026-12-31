@@ -13,6 +13,8 @@ import {
 import {
   field,
   MetadataError,
+  decodeSidecar,
+  maxSidecarBytes,
   readSidecar,
   withAssetLock,
   publishSidecar,
@@ -318,13 +320,18 @@ export class MetadataStore {
           this.status(id, String(row.path), "missing", String(row.digest));
       }
       if (!listing.sidecars.size) return;
-      for (const { path } of listing.entries) {
+      for (const { path, name } of listing.entries) {
         if (!listing.sidecars.has(path)) continue;
         const current = this.get(id, path);
         const previous = this.digest(id, path);
         let file;
         try {
-          file = await readSidecar(await library.assertFile(path));
+          file = library.synology
+            ? decodeSidecar(
+                await library.synology.sidecar(path, maxSidecarBytes),
+                name,
+              )
+            : await readSidecar(await library.assertFile(path));
         } catch {
           if (!current.revision) this.credits(id, path, "", "");
           const pending =

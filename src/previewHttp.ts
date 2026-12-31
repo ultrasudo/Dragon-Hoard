@@ -9,9 +9,9 @@ import {
 import { buffer } from "node:stream/consumers";
 import { stat, readFile } from "node:fs/promises";
 import { pipeline } from "node:stream/promises";
-import { sendFile } from "./media";
+import { sendMedia } from "./media";
 import { mediaRange } from "./byteRange";
-import { checkVideoFile } from "./video";
+import { checkHeader, checkVideoFile } from "./video";
 import type { SelectedPreview } from "./previews";
 import { assetKind, canHide, mediaType } from "./formats";
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -82,7 +82,23 @@ async function addSelected(
     if (!previewTypes.includes(type))
       throw new PreviewError("Choose PNG, JPEG, WebP, MP4 or WebM files.", 415);
     try {
-      const file = await library.assertFile(path);
+      const file = library.synology ?? (await library.assertFile(path));
+      if (typeof file !== "string") {
+        const { size } = await file.stat(path, signal);
+        const video = videoTypes.includes(type);
+        if (!video) checkSize(size);
+        const data = await buffer(
+          await file.open(path, signal, {
+            start: 0,
+            end: video ? Math.min(4096, size) - 1 : size - 1,
+          }),
+        );
+        if (video) {
+          checkHeader(data, type);
+          selection.set(path, { video: type });
+        } else selection.set(path, await preparePreview(data, signal));
+        continue;
+      }
       if (videoTypes.includes(type)) {
         await checkVideoFile(file, type);
         selection.set(path, { video: type });
@@ -122,7 +138,7 @@ export async function servePreview(
         return;
       }
       if (!params.has("thumb"))
-        return sendFile(res, await library.mediaFile(path), false);
+        return sendMedia(res, library, path, false, signal);
       const bytes = library.drive
         ? await library.drive.thumbnail(library, path, signal)
         : await thumbnail(await library.assertFile(path), signal);
@@ -141,7 +157,7 @@ export async function servePreview(
       }
       const video = store.video(library.id, image);
       if (video.path !== undefined)
-        return sendFile(res, await library.mediaFile(video.path), false);
+        return sendMedia(res, library, video.path, false, signal);
       res.setHeader("Content-Type", mediaType(image));
       const range = mediaRange(res, video.size);
       if (range) await pipeline(video.parts(range.start, range.end), res);
@@ -176,13 +192,13 @@ export async function servePreview(
           throw new PreviewError(
             "Only images and videos can be marked preview-only.",
           );
-        await library.assertFile(path);
+        await library.checkOriginal(path, signal);
       }
       store.visibility(library.id, paths, hide);
       res.writeHead(204).end();
       return;
     }
-    if ("path" in target) await library.assertFile(target.path);
+    if ("path" in target) await library.checkOriginal(target.path, signal);
     else if (!catalog.packs.has(library.id, target.pack)) throw new Error();
     if (action === "library") {
       const { paths, hide } = await readSelection(req, maxPreviews);

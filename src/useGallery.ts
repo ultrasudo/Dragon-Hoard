@@ -145,17 +145,19 @@ export function useGallery() {
     };
   }, [drive]);
 
+  function libraryChanged() {
+    setError("");
+    mark(undefined);
+    select(undefined);
+    setData(undefined);
+    setFilters(initial);
+    reload();
+  }
+
   async function choose(network = false) {
     document.getElementById("settings")?.hidePopover();
     try {
-      if (await window.desktop?.choose(network)) {
-        setError("");
-        mark(undefined);
-        select(undefined);
-        setData(undefined);
-        setFilters(initial);
-        reload();
-      }
+      if (await window.desktop?.choose(network)) libraryChanged();
     } catch {
       setError(
         "Unable to open this library. Check that the folder is mounted and readable.",
@@ -204,6 +206,7 @@ export function useGallery() {
     media,
     refresh,
     choose,
+    libraryChanged,
     imported,
     edit,
     reload,

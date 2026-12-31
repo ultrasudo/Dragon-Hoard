@@ -3,11 +3,13 @@ import { OfflineFiles } from "./offlineFiles";
 import { DatabaseSync } from "node:sqlite";
 import { mkdirSync, realpathSync } from "node:fs";
 import { opendir, realpath } from "node:fs/promises";
-import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { Library, Listing } from "./library";
-import { thumbnail } from "./thumbnails";
+import { preparePreview, thumbnail } from "./thumbnails";
+import type { Synology, SynologyLocation } from "./synology";
 
 export interface DriveStatus {
+  synology?: SynologyLocation;
   directory: string;
   online: boolean;
   scannedAt: number;
@@ -34,6 +36,7 @@ export class NetworkDrive {
   constructor(
     readonly directory: string,
     cacheFolder: string,
+    private synology?: Synology,
   ) {
     if (
       !isAbsolute(directory) ||
@@ -88,7 +91,10 @@ export class NetworkDrive {
     return {
       ...this.copies.summary(),
       revision: this.copies.revision,
-      directory: this.directory,
+      directory: this.synology
+        ? this.synology.location.address + this.synology.location.folder
+        : this.directory,
+      synology: this.synology?.location,
       online: this.online,
       scannedAt: this.scannedAt,
     };
@@ -107,6 +113,7 @@ export class NetworkDrive {
   }
 
   async check() {
+    if (this.synology) return (this.online = await this.synology.available());
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       this.online = await Promise.race([
@@ -161,7 +168,7 @@ export class NetworkDrive {
       }
     }
     return {
-      root: basename(this.directory) || this.directory,
+      root: library.root,
       entries: saved ? JSON.parse(String(saved.entries)) : [],
       skipped,
       sidecars: new Set(),
@@ -184,7 +191,10 @@ export class NetworkDrive {
       return cached;
     let image: Uint8Array;
     try {
-      image = await thumbnail(await library.mediaFile(path), signal);
+      if (this.synology && this.online && !(await this.copies.find(path))) {
+        const bytes = await this.synology.thumbnail(path, signal);
+        image = (await preparePreview(bytes, signal)).thumb;
+      } else image = await thumbnail(await library.mediaFile(path), signal);
     } catch (error) {
       if (cached instanceof Uint8Array && !signal.aborted) return cached;
       throw error;

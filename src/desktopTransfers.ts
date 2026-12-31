@@ -51,6 +51,7 @@ export function desktopTransfers(
       !library?.drive ||
       library.id !== id ||
       typeof url !== "string" ||
+      library.synology ||
       downloading
     )
       return "Download unavailable.";

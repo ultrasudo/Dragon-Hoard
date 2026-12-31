@@ -15,6 +15,12 @@ import {
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { once } from "node:events";
+import {
+  Synology,
+  SynologyError,
+  type SynologyLocation,
+  type SynologyAuth,
+} from "./synology";
 import { Library } from "./library";
 import { createApp } from "./http";
 import {
@@ -35,6 +41,11 @@ async function start() {
   try {
     if (root.startsWith("network:"))
       library = Library.network(root.slice("network:".length), cache);
+    else if (root.startsWith("synology:"))
+      library = Library.synology(
+        new Synology(JSON.parse(root.slice("synology:".length))),
+        cache,
+      );
     else if (root) library = await Library.open(root);
   } catch {
     console.warn("Could not restore the last library.");
@@ -105,6 +116,48 @@ async function start() {
       throw new Error("Invalid request");
     clipboard.writeText(join(import.meta.dirname, "brave-fab"));
   });
+  async function switchLibrary(next: Library, remember: string) {
+    const previous = library;
+    library = next;
+    void previous?.synology?.logout();
+    await writeFile(lastLibrary, remember).catch(() =>
+      console.warn("Could not remember library"),
+    );
+  }
+  ipcMain.handle(
+    "connect-synology",
+    async (event, location: SynologyLocation, auth: SynologyAuth) => {
+      if (event.senderFrame !== win.webContents.mainFrame)
+        throw new Error("Invalid request");
+      let client: Synology | undefined;
+      try {
+        client = new Synology(location);
+        await client.login(auth);
+        const next = Library.synology(client, cache);
+        next.drive!.invalidate();
+        await switchLibrary(
+          next,
+          "synology:" + JSON.stringify(client.location),
+        );
+        return "";
+      } catch (error) {
+        await client?.logout();
+        return error instanceof SynologyError
+          ? error.message
+          : "Could not connect to File Station. Check Twingate and your DSM address.";
+      }
+    },
+  );
+  ipcMain.handle("disconnect-synology", async (event, id: unknown) => {
+    if (
+      event.senderFrame !== win.webContents.mainFrame ||
+      !library?.synology ||
+      id !== library.id
+    )
+      throw new Error("Invalid request");
+    library.drive!.online = false;
+    await library.synology.logout();
+  });
   ipcMain.handle("choose", async (event, network: unknown) => {
     if (event.senderFrame !== win.webContents.mainFrame) return false;
     const { filePaths } = await dialog.showOpenDialog(win, {
@@ -116,16 +169,15 @@ async function start() {
     });
     if (!filePaths.length) return false;
     const folder = await Library.open(filePaths[0]);
-    library =
-      network === true ? Library.network(folder.directory, cache) : folder;
-    await writeFile(
-      lastLibrary,
+    await switchLibrary(
+      network === true ? Library.network(folder.directory, cache) : folder,
       (network === true ? "network:" : "") + folder.directory,
-    ).catch(() => console.warn("Could not remember library"));
+    );
     return true;
   });
-  app.on("window-all-closed", () => {
+  app.on("window-all-closed", async () => {
     server.close();
+    await library?.synology?.logout();
     app.quit();
   });
   await win.loadURL(origin);

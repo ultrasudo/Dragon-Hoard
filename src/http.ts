@@ -9,7 +9,7 @@ import {
   downloadUnreal,
 } from "./modelDownload";
 import { importAsset } from "./importHttp";
-import { sendFile } from "./media";
+import { sendMedia } from "./media";
 import { MetadataError } from "./sidecar";
 import { servePreview } from "./previewHttp";
 import { PackError } from "./packs";
@@ -55,6 +55,26 @@ export function createApp(
       const { pathname, searchParams } = new URL(req.url!, "http://localhost");
       const path = searchParams.get("path") ?? "";
       const library = current();
+      if (
+        library?.synology &&
+        (pathname === "/api/asset-files" ||
+          (req.method === "POST" &&
+            [
+              "/api/inbox",
+              "/api/unity",
+              "/api/archive",
+              "/api/metadata",
+              "/api/tags",
+              "/api/import",
+            ].includes(pathname)))
+      ) {
+        res
+          .writeHead(403)
+          .end(
+            "Open this library as a mounted network drive to make this change.",
+          );
+        return;
+      }
       if (
         pathname === "/api/drive/status" &&
         library?.drive &&
@@ -237,10 +257,12 @@ export function createApp(
           controller.signal,
         );
       } else if (pathname === "/api/file" && library) {
-        await sendFile(
+        await sendMedia(
           res,
-          await library.mediaFile(path),
+          library,
+          path,
           searchParams.has("download"),
+          controller.signal,
         );
       } else {
         const asset = pathname.match(/^\/assets\/[\w.-]+\.(css|js|mjs)$/);
@@ -259,8 +281,12 @@ export function createApp(
           .end(content);
       }
     } catch {
-      if (!res.headersSent) res.writeHead(404).end();
-      else res.destroy();
+      if (!res.headersSent) {
+        res.removeHeader("Content-Length");
+        res.removeHeader("Content-Range");
+        res.removeHeader("Content-Disposition");
+        res.writeHead(404).end();
+      } else res.destroy();
     }
   });
 }

@@ -5,6 +5,12 @@ import { lstat, link, mkdir, rename, unlink } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { pipeline } from "node:stream/promises";
+import type { Readable } from "node:stream";
+
+interface RemoteSource {
+  stat: () => Promise<{ size: number; mtimeMs: number }>;
+  open: () => Promise<Readable>;
+}
 
 export class CopyError extends Error {}
 
@@ -149,12 +155,14 @@ export class OfflineFiles {
 
   async keep(
     path: string,
-    source: string,
+    source: string | RemoteSource,
     signal: AbortSignal,
     report: (done: number, total: number) => void,
   ) {
     signal.throwIfAborted();
-    const before = await inspect(source);
+    const stat =
+      typeof source === "string" ? () => inspect(source) : source.stat;
+    const before = await stat();
     if (!before) throw new CopyError("The original is unavailable.");
     const file = await this.destination(path, true);
     const local = await inspect(file);
@@ -172,7 +180,10 @@ export class OfflineFiles {
     const temp = join(dirname(file), ".transfer-" + randomUUID());
     const hash = createHash("sha256");
     let received = 0;
-    const stream = createReadStream(source, { signal });
+    const stream: Readable =
+      typeof source === "string"
+        ? createReadStream(source, { signal })
+        : await source.open();
     try {
       stream.on("data", (chunk) => {
         received += chunk.length;
@@ -184,7 +195,7 @@ export class OfflineFiles {
         createWriteStream(temp, { flags: "wx", flush: true }),
         { signal },
       );
-      const after = await inspect(source);
+      const after = await stat();
       if (
         received !== before.size ||
         after?.mtimeMs !== before.mtimeMs ||

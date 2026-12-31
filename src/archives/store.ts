@@ -28,7 +28,9 @@ export class ArchiveStore {
     const cached: ArchiveSummary | undefined =
       saved && JSON.parse(String(saved.summary));
     if (library.drive && !library.drive.online && cached) return cached;
-    const file = await library.assertFile(path);
+    const file = library.synology
+      ? await library.mediaFile(path)
+      : await library.assertFile(path);
     if (cached && cached.version === (await archiveVersion(file)))
       return cached;
     if (cached)

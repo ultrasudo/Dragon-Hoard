@@ -1,4 +1,5 @@
 import { useTransfers, OfflineSettings } from "./OfflineControls";
+import { SynologyDialog } from "./SynologyDialog";
 import { ImportAsset } from "./ImportAsset";
 import { EditFiles, type FileAction } from "./EditFiles";
 import { UpdatePrompt } from "./UpdatePrompt";
@@ -15,6 +16,8 @@ import {
   Download,
   HardDrive,
   Network,
+  Server,
+  LogOut,
   Package,
   ImagePlus,
   Pencil,
@@ -54,6 +57,7 @@ function App() {
     media,
     refresh,
     choose,
+    libraryChanged,
     imported,
     edit,
     reload,
@@ -82,6 +86,18 @@ function App() {
         previews: current.previews,
       });
   }
+  const [connecting, setConnecting] = useState(false);
+  const synology = data?.drive?.synology;
+  function connect() {
+    document.getElementById("settings")?.hidePopover();
+    setConnecting(true);
+  }
+  async function disconnect() {
+    if (!data) return;
+    document.getElementById("settings")?.hidePopover();
+    await window.desktop?.disconnectSynology(data.id);
+    reload();
+  }
   const offline = data?.drive?.online === false;
   const mediaKey = [
     fileRevision,
@@ -101,9 +117,25 @@ function App() {
       Open network drive
     </button>
   );
+  const synologyButton = window.desktop && (
+    <button className="network-button" onClick={connect}>
+      <Server />
+      Connect to Synology
+    </button>
+  );
   const pages = data ? Math.ceil(data.matched / pageSize) : 0;
   return (
     <>
+      {connecting && (
+        <SynologyDialog
+          location={synology}
+          close={() => setConnecting(false)}
+          connected={() => {
+            setConnecting(false);
+            libraryChanged();
+          }}
+        />
+      )}
       {layout.sidebar && (
         <LibrarySidebar
           data={data}
@@ -128,7 +160,7 @@ function App() {
               onChange={(e) => filter({ q: e.target.value })}
             />
           </label>
-          {data && !offline && (
+          {data && !offline && !synology && (
             <ImportAsset library={data} imported={imported} />
           )}
           {data && !offline && (
@@ -166,6 +198,13 @@ function App() {
                   Open local folder
                 </button>
                 {networkButton}
+                {synologyButton}
+                {synology && !offline && (
+                  <button onClick={disconnect}>
+                    <LogOut />
+                    Sign out of DSM
+                  </button>
+                )}
               </fieldset>
             )}
             {data?.drive && <OfflineSettings data={data} request={request} />}
@@ -180,6 +219,7 @@ function App() {
             <p>Choose your collection to see all its assets here.</p>
             {add}
             {networkButton}
+            {synologyButton}
           </section>
         ) : !data ? (
           <p>Reading library…</p>
@@ -190,7 +230,13 @@ function App() {
                 <Network />
                 <span title={data.drive.directory}>{data.root}</span>
                 <small role="status">
-                  {offline ? "Drive offline" : "Network drive"}
+                  {synology
+                    ? offline
+                      ? "Synology offline"
+                      : "Synology · File Station"
+                    : offline
+                      ? "Drive offline"
+                      : "Network drive"}
                 </small>
                 <button
                   aria-pressed={localView}
@@ -198,7 +244,10 @@ function App() {
                 >
                   <HardDrive /> Local only
                 </button>
-                <button disabled={busy} onClick={refresh}>
+                <button
+                  disabled={busy}
+                  onClick={offline && synology ? connect : refresh}
+                >
                   {offline ? "Reconnect" : "Rescan"}
                 </button>
               </div>
@@ -455,6 +504,7 @@ function App() {
           mediaKey={mediaKey}
           request={data.drive ? request : undefined}
           offline={offline}
+          synology={!!synology}
           entry={selected}
           manageFiles={(remove) =>
             setFiles({

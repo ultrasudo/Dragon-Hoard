@@ -1,6 +1,7 @@
 import { generatedPath, unrealProject } from "./unreal";
 import type { AssetFiles } from "./assetFiles";
 import { NetworkDrive } from "./networkDrive";
+import type { Synology } from "./synology";
 import { metadataSuffix } from "./assetDetails";
 import { createHash } from "node:crypto";
 import { lstat, readdir, realpath } from "node:fs/promises";
@@ -64,9 +65,23 @@ export class Library {
   private constructor(
     readonly directory: string,
     cache?: string,
+    readonly synology?: Synology,
   ) {
-    this.id = createHash("sha256").update(directory).digest("hex");
-    if (cache) this.drive = new NetworkDrive(directory, join(cache, this.id));
+    const identity = synology
+      ? "synology:" + JSON.stringify(synology.location)
+      : directory;
+    this.id = createHash("sha256").update(identity).digest("hex");
+    if (cache)
+      this.drive = new NetworkDrive(directory, join(cache, this.id), synology);
+  }
+
+  static synology(client: Synology, cache: string) {
+    return new Library(join(cache, "SynologyStaging"), cache, client);
+  }
+
+  get root() {
+    const folder = this.synology?.location.folder ?? this.directory;
+    return basename(folder) || folder;
   }
 
   static network(directory: string, cache: string) {
@@ -74,11 +89,23 @@ export class Library {
   }
 
   async mediaFile(path: string) {
+    const source = await this.mediaSource(path);
+    if (typeof source !== "string")
+      throw new Error("Keep this asset offline first.");
+    return source;
+  }
+
+  async mediaSource(path: string) {
     const local = await this.drive?.copies.find(path);
     if (local) return local;
     if (this.drive && !this.drive.online)
       throw new Error("Network drive unavailable");
-    return this.assertFile(path);
+    return this.synology ?? this.assertFile(path);
+  }
+
+  async checkOriginal(path: string, signal: AbortSignal) {
+    if (this.synology) await this.synology.stat(path, signal);
+    else await this.assertFile(path);
   }
   importTarget(name: string) {
     if (!validLibraryName(name) || /\.preview\.(png|webp|jpe?g)$/i.test(name))
@@ -100,6 +127,8 @@ export class Library {
   }
 
   async resolve(path: string) {
+    if (this.synology)
+      throw new Error("File Station does not expose a mounted path.");
     let file = this.directory;
     if (!path) return file;
     for (const part of path.split("/")) {
@@ -125,9 +154,11 @@ export class Library {
         projectRoot,
       } = pending.pop()!;
       try {
-        const children = await readdir(await this.resolve(parent), {
-          withFileTypes: true,
-        });
+        const children = this.synology
+          ? await this.synology.children(parent)
+          : await readdir(await this.resolve(parent), {
+              withFileTypes: true,
+            });
         // Unity keeps GUIDs in neighboring .meta files, including for folders.
         // Leave unmatched metadata visible in the library.
         const siblings = new Map(children.map((child) => [child.name, child]));
@@ -181,7 +212,7 @@ export class Library {
         collator.compare(a.name, b.name) || collator.compare(a.path, b.path),
     );
     return {
-      root: basename(this.directory) || this.directory,
+      root: this.root,
       entries: attachCovers(entries),
       sidecars,
       skipped,

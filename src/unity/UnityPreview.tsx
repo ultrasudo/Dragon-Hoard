@@ -18,6 +18,7 @@ import "./unity.css";
 interface PackageProps {
   library: string;
   offline: boolean;
+  synology: boolean;
   openPack: (id: string) => void;
 }
 
@@ -31,6 +32,7 @@ export function UnityPreview({
   library,
   indexed,
   offline,
+  synology,
   openPack,
 }: Props) {
   const [manifest, setManifest] = useState<UnityManifest>();
@@ -83,6 +85,7 @@ export function UnityPreview({
             <PackageBrowser
               name={entry.name}
               offline={offline}
+              synology={synology}
               library={library}
               openPack={openPack}
               manifest={manifest}
@@ -106,6 +109,7 @@ function PackageBrowser({
   library,
   openPack,
   offline,
+  synology,
 }: PackageProps & {
   name: string;
   manifest: UnityManifest;
@@ -244,7 +248,11 @@ function PackageBrowser({
       </div>
       <footer>
         {offline ? (
-          <small>Reconnect the drive to extract files.</small>
+          <small>
+            {synology
+              ? "Use a mounted drive to extract files."
+              : "Reconnect the drive to extract files."}
+          </small>
         ) : (
           selected.size > 0 && (
             <button onClick={() => setSelected(new Set())}>

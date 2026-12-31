@@ -9,6 +9,7 @@ interface Props {
   path: string;
   library: string;
   offline: boolean;
+  readOnly: boolean;
   cached?: ArchiveSummary;
   indexed?: (summary?: ArchiveSummary) => void;
   openPack: (id: string) => void;
@@ -22,6 +23,7 @@ export function ArchiveDetails({
   path,
   library,
   offline,
+  readOnly,
   cached,
   indexed,
   openPack,
@@ -99,7 +101,7 @@ export function ArchiveDetails({
       )}
       <button
         className="primary"
-        disabled={offline}
+        disabled={offline || readOnly}
         onClick={() => setShow(true)}
       >
         <FolderOutput />{" "}

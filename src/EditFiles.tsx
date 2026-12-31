@@ -8,7 +8,9 @@ import {
   X,
 } from "lucide-react";
 import { bytes } from "./api";
-import { manifestHeader, manifestLimit } from "./assetFiles";
+import { manifestLimit } from "./assetFiles";
+import { postAssetFiles, type UploadProgress } from "./upload";
+import { UploadBar } from "./UploadBar";
 import { Dialog } from "./Dialog";
 import {
   fileEditorTitle,
@@ -51,6 +53,7 @@ export function EditFiles({ path, library, remove, close, done }: Props) {
   const [current, setCurrent] = useState<FileInventory>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState<UploadProgress>();
   const url = "/api/asset-files?" + new URLSearchParams({ path });
   useEffect(() => {
     const controller = new AbortController();
@@ -77,16 +80,13 @@ export function EditFiles({ path, library, remove, close, done }: Props) {
       const { size, body } = upload(current.version, files, items);
       if (size > manifestLimit(current.items[0].name))
         throw new Error("Too many filenames for one edit.");
-      const response = await fetch(
+      const response = await postAssetFiles(
         url + "&action=" + (remove ? "delete" : "save"),
+        library,
+        body,
         {
-          method: "POST",
-          headers: {
-            "X-Hoard-Library": library,
-            [manifestHeader]: String(size),
-            "Content-Type": "application/octet-stream",
-          },
-          body,
+          manifestSize: size,
+          onProgress: body.size > size ? setProgress : undefined,
         },
       );
       if (!response.ok)
@@ -99,6 +99,7 @@ export function EditFiles({ path, library, remove, close, done }: Props) {
           : "Check the connection and reopen this asset.",
       );
     } finally {
+      setProgress(undefined);
       setBusy(false);
     }
   }
@@ -162,6 +163,7 @@ export function EditFiles({ path, library, remove, close, done }: Props) {
         <FileForm
           current={current}
           busy={busy}
+          progress={progress}
           error={error}
           setError={setError}
           save={save}
@@ -202,6 +204,7 @@ function initialFiles({ items, files }: FileInventory) {
 function FileForm({
   current,
   busy,
+  progress,
   error,
   setError,
   save,
@@ -209,6 +212,7 @@ function FileForm({
 }: {
   current: FileInventory;
   busy: boolean;
+  progress?: UploadProgress;
   error: string;
   setError: (message: string) => void;
   save: (files: FileChanges, items: Item[]) => void;
@@ -420,12 +424,13 @@ function FileForm({
         </small>
       </div>
       {(error || problem) && <p role="alert">{problem || error}</p>}
+      {progress && <UploadBar progress={progress} />}
       <footer>
         <small role="status">
-          {uploads.length
+          {!busy && uploads.length
             ? bytes(uploads.reduce((n, f) => n + f.size, 0)) + " to upload"
             : ""}
-          {removed.length
+          {!busy && removed.length
             ? (uploads.length ? " · " : "") + removed.length + " to remove"
             : ""}
         </small>

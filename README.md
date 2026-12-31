@@ -98,6 +98,8 @@ Use **Grid view** or **List view** beside the asset count. Open **Settings** in 
 
 Choose **Import asset** and select the main file. You can rename the copy and click **Import** immediately. A file imported on its own goes directly into the library root. The original stays in place.
 
+The upload bar shows the percentage and bytes sent for the main file and its attachments. **Finishing import** means the library is still saving or checking the asset. Files already in the network drive’s download inbox show a moving status instead of counting toward the upload total. To cancel an import, click **Stop**.
+
 For an asset with multiple files, use the same dialog.
 
 - **Add formats** (or **Add models** for a 3D model) attaches other versions you already have, such as OBJ and GLB copies of an FBX. Each file keeps its own name. Dragon Hoard does not convert between formats.

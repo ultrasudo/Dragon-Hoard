@@ -3,7 +3,8 @@ import type { Layout } from "./layout";
 import type { PreviewTarget } from "./artwork";
 import type { DesktopUpdate } from "./updateNotes";
 import type { AssetDetails } from "./assetDetails";
-import { manifestHeader, type SavedLicense } from "./assetFiles";
+import type { SavedLicense } from "./assetFiles";
+import { postAssetFiles, type UploadProgress } from "./upload";
 
 declare global {
   interface Window {
@@ -46,6 +47,7 @@ export function saveMetadata(
   path: string,
   { source, creator, license, revision }: AssetDetails,
   file?: File | SavedLicense,
+  onProgress?: (progress: UploadProgress) => void,
 ) {
   const params = new URLSearchParams({ path });
   const fields = { source, creator, license, revision };
@@ -63,14 +65,10 @@ export function saveMetadata(
       licenseFrom: "asset" in file ? file.asset : undefined,
     }),
   ]);
-  return fetch("/api/asset-files?" + params, {
-    method: "POST",
-    headers: {
-      "X-Hoard-Library": library,
-      [manifestHeader]: String(manifest.size),
-      "Content-Type": "application/octet-stream",
-    },
-    body: new Blob(file instanceof File ? [manifest, file] : [manifest]),
+  const body = file instanceof File ? new Blob([manifest, file]) : manifest;
+  return postAssetFiles("/api/asset-files?" + params, library, body, {
+    manifestSize: manifest.size,
+    onProgress: file instanceof File ? onProgress : undefined,
   });
 }
 

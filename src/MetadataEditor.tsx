@@ -2,6 +2,8 @@ import { createContext, useContext, useState, type ReactNode } from "react";
 import { CreditFields } from "./CreditFields";
 import { LicenseField } from "./LicensePicker";
 import { saveMetadata } from "./api";
+import { UploadBar } from "./UploadBar";
+import type { UploadProgress } from "./upload";
 import type { SavedLicense } from "./assetFiles";
 import { Save } from "lucide-react";
 import {
@@ -125,6 +127,7 @@ export function MetadataEditor({
   }
 
   const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState<UploadProgress>();
   const dirty = !!draft;
   const { storage } = details;
   const canSave =
@@ -141,6 +144,7 @@ export function MetadataEditor({
         entry.path,
         fields,
         attachment?.file,
+        setProgress,
       );
       if (!res.ok) {
         setError((await res.text()) || "Could not save metadata.");
@@ -151,6 +155,7 @@ export function MetadataEditor({
     } catch {
       setError("Could not save metadata. Check your connection and try again.");
     } finally {
+      setProgress(undefined);
       setBusy(false);
     }
   }
@@ -194,6 +199,7 @@ export function MetadataEditor({
         choose={chooseLicense}
         disabled={busy}
       />
+      {progress && <UploadBar progress={progress} />}
       <div className="metadata-actions">
         <button type="submit" disabled={!canSave || busy}>
           <Save />

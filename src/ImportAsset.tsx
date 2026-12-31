@@ -6,12 +6,9 @@ import { NetworkImport } from "./NetworkImport";
 import { useRef, useState } from "react";
 import { FolderOpen, Layers, ImagePlus, Link2, Upload } from "lucide-react";
 import { bytes } from "./api";
-import {
-  assetFolder,
-  importBody,
-  manifestHeader,
-  type SavedLicense,
-} from "./assetFiles";
+import { postAssetFiles, type UploadProgress } from "./upload";
+import { UploadBar } from "./UploadBar";
+import { assetFolder, importBody, type SavedLicense } from "./assetFiles";
 import { previewTypes, videoTypes } from "./artwork";
 import { CreditFields } from "./CreditFields";
 import { Dialog } from "./Dialog";
@@ -166,6 +163,7 @@ function ImportDialog({
   const [licenseFile, setLicenseFile] = useState<File | SavedLicense>();
   const suggestedLicense = useRef(false);
   const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState<UploadProgress>();
   const [error, setError] = useState("");
   const pending = useRef<AbortController | null>(null);
   const destination = name.trim();
@@ -268,18 +266,17 @@ function ImportDialog({
             learning,
           )
         : undefined;
-      const headers: Record<string, string> = {
-        "X-Hoard-Library": library.id,
-        "Content-Type": "application/octet-stream",
-      };
-      if (bundle) headers[manifestHeader] = String(bundle.size);
-      const res = await fetch(
+      const body = bundle?.body ?? file;
+      if (!(body instanceof Blob))
+        throw new Error("Reselect the network downloads.");
+      const res = await postAssetFiles(
         "/api/import?" + new URLSearchParams({ name: destination }),
+        library.id,
+        body,
         {
-          method: "POST",
-          headers,
-          body: bundle?.body ?? (file instanceof File ? file : undefined),
+          manifestSize: bundle?.size,
           signal: controller.signal,
+          onProgress: setProgress,
         },
       );
       if (!res.ok) {
@@ -301,6 +298,7 @@ function ImportDialog({
         );
     } finally {
       pending.current = null;
+      setProgress(undefined);
       setBusy(false);
     }
   }
@@ -466,6 +464,14 @@ function ImportDialog({
       </div>
       {(model.conflict || error) && (
         <p role="alert">{model.conflict || error}</p>
+      )}
+      {progress && (
+        <UploadBar
+          progress={progress}
+          finishing={
+            batch ? "Moving files on the network drive…" : "Finishing import…"
+          }
+        />
       )}
       <footer>
         <small role="status">

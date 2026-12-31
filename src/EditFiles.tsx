@@ -328,7 +328,7 @@ function FileForm({
   return (
     <>
       <div className="import-content">
-        <fieldset disabled={busy}>
+        <fieldset disabled={busy || model.readingTextures}>
           <p>
             Replacements keep the original filenames so linked files still work.
           </p>
@@ -366,12 +366,7 @@ function FileForm({
           )}
           {model.other.map((file) => row(file, () => remove(file)))}
           {(model.upload || model.materials.length > 0) && (
-            <MaterialFields
-              files={model.materials}
-              change={model.setMaterials}
-              error={setError}
-              replace={replace}
-            />
+            <MaterialFields model={model} error={setError} replace={replace} />
           )}
           <div className="import-row">
             <b>License file</b>
@@ -406,7 +401,7 @@ function FileForm({
           Cancel
         </button>
         <button
-          disabled={busy || !changed || !!problem}
+          disabled={busy || model.readingTextures || !changed || !!problem}
           className="primary"
           onClick={submit}
         >

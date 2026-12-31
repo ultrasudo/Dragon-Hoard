@@ -296,6 +296,7 @@ test("the NAS download inbox groups finished files with no local transfer and pr
     "clip.custom",
     "LICENSE",
     "empty",
+    "Onion_albedo_4K.png",
   ];
   for (const name of [
     ...names,
@@ -307,6 +308,7 @@ test("the NAS download inbox groups finished files with no local transfer and pr
     "Dragon-Hoard-check-01234567-1234-1234-1234-0123456789ab.txt",
   ])
     await writeFile(join(folder, name), name === "empty" ? "" : name);
+  await writeFile(join(folder, "Onion_albedo_4K.png"), png);
   await symlink(join(folder, names[0]), join(folder, "outside.obj"));
   const initial = await (await list()).json();
   assert.equal(initial.pending, names.length);
@@ -315,6 +317,13 @@ test("the NAS download inbox groups finished files with no local transfer and pr
   await delay(1550);
   const { files }: { files: InboxFile[] } = await (await list()).json();
   assert.deepEqual(files.map((f) => f.name).sort(), [...names].sort());
+  assert.deepEqual(
+    files.find((f) => f.name === "Onion_albedo_4K.png")?.dimensions,
+    {
+      width: 66,
+      height: 33,
+    },
+  );
   const [main, other, texture, , changed] = names.map((name) =>
     files.find((f) => f.name === name)!,
   );

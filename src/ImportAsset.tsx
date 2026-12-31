@@ -318,7 +318,7 @@ function ImportDialog({
       close={close}
     >
       <div className="import-content">
-        <fieldset disabled={busy}>
+        <fieldset disabled={busy || model.readingTextures}>
           <label className="field">
             File name
             <input
@@ -400,11 +400,7 @@ function ImportDialog({
             </div>
           )}
           {(model.upload || model.materials.length > 0) && (
-            <MaterialFields
-              files={model.materials}
-              change={model.setMaterials}
-              error={setError}
-            />
+            <MaterialFields model={model} error={setError} />
           )}
           <div className="import-credits">
             <CreditFields
@@ -492,7 +488,9 @@ function ImportDialog({
         </button>
         <button
           className="primary"
-          disabled={busy || !destination || !!model.conflict}
+          disabled={
+            busy || model.readingTextures || !destination || !!model.conflict
+          }
           onClick={submit}
         >
           {busy ? "Importing…" : batch ? "Move to library" : "Import"}

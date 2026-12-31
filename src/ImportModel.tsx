@@ -1,24 +1,24 @@
 import type { ReactNode } from "react";
 import { FolderPlus, Plus, X } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { bytes } from "./api";
 import { isModelFile, extension, isArchive } from "./formats";
 import { Picker } from "./ImportPicker";
+import { prepareMaterials } from "./textureSize";
 import {
   archiveFormats,
   isModel,
   materialQualities,
-  materialQuality,
   modelQualities,
   planVariants,
   suggestVariant,
   type MaterialQuality,
-  type Material,
+  type MaterialInput,
   type Variant,
 } from "./modelFiles";
 
 type FileInfo = Pick<File, "name" | "size">;
-type Materials<T> = (Material & { file: T | File })[];
+type Materials<T> = MaterialInput<T | File>[];
 type Replace<T> = (file: T, label: string) => ReactNode;
 
 export function useModelImport<T extends FileInfo>(
@@ -32,6 +32,7 @@ export function useModelImport<T extends FileInfo>(
     "Auto",
   );
   const [materials, setMaterials] = useState<Materials<T>>(initial);
+  const [readingTextures, setReadingTextures] = useState(false);
   const [edits, setEdits] = useState(initialVariants);
   const variants = [];
   const other = [];
@@ -76,6 +77,8 @@ export function useModelImport<T extends FileInfo>(
     edit,
     materials,
     setMaterials,
+    readingTextures,
+    setReadingTextures,
     changed: active && (edits.has(primary) || isArchive(primary.name)),
   };
 }
@@ -202,17 +205,23 @@ export function VariantFields<T extends FileInfo>({
 }
 
 export function MaterialFields<T extends FileInfo>({
-  files,
-  change,
+  model,
   error,
   replace,
 }: {
-  files: Materials<T>;
-  change: (next: Materials<T>) => void;
+  model: ReturnType<typeof useModelImport<T>>;
   replace?: Replace<T | File>;
   error: (message: string) => void;
 }) {
+  const {
+    materials: files,
+    setMaterials,
+    readingTextures,
+    setReadingTextures,
+  } = model;
   const [quality, setQuality] = useState<MaterialQuality | "Auto">("Auto");
+  const scan = useRef<AbortController | null>(null);
+  useEffect(() => () => scan.current?.abort(), []);
   function update(next: Materials<T>) {
     const paths = next.map(
       (m) => m.quality + "/" + m.path.normalize().toLowerCase(),
@@ -221,22 +230,23 @@ export function MaterialFields<T extends FileInfo>({
       return error(
         "Two materials have the same path at this quality. Choose another quality or remove one.",
       );
-    change(next);
+    setMaterials(next);
     error("");
   }
-  function add(selected: File[]) {
-    const next: Materials<T> = [];
-    for (const file of selected) {
-      const path = file.webkitRelativePath || file.name;
-      if (path.split("/").some((part) => part.startsWith("."))) continue;
-      next.push({
-        path,
-        file,
-        quality: quality === "Auto" ? materialQuality(path) : quality,
-      });
+  async function add(selected: File[]) {
+    if (scan.current) return;
+    const controller = new AbortController();
+    scan.current = controller;
+    setReadingTextures(true);
+    try {
+      const next = await prepareMaterials(selected, quality, controller.signal);
+      if (controller.signal.aborted) return;
+      if (!next.length) return error("Choose a folder with material files.");
+      update([...files, ...next]);
+    } finally {
+      scan.current = null;
+      setReadingTextures(false);
     }
-    if (!next.length) return error("Choose a folder with material files.");
-    update([...files, ...next]);
   }
   const groups = new Map<MaterialQuality, Materials<T>>();
   for (const item of files) {
@@ -247,8 +257,10 @@ export function MaterialFields<T extends FileInfo>({
   return (
     <section className="materials">
       <b>Materials &amp; textures</b>
-      <small>
-        Add files or folders per quality. Shared files go with every set.
+      <small role="status">
+        {readingTextures
+          ? "Reading texture dimensions…"
+          : "Auto quality uses image dimensions first. Shared files go with every set."}
       </small>
       <div className="material-actions">
         <select
@@ -314,6 +326,11 @@ export function MaterialFields<T extends FileInfo>({
             {items.map((m) => (
               <div className="material-item" key={m.path}>
                 <span title={m.path}>{m.path}</span>
+                {m.dimensions && (
+                  <small>
+                    {m.dimensions.width} × {m.dimensions.height}
+                  </small>
+                )}
                 {replace?.(m.file, level + " " + m.path)}
                 <button
                   title={"Remove " + m.path}

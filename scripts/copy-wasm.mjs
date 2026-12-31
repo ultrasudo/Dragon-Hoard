@@ -12,7 +12,7 @@ for (const name of ["NOTICE", "LICENSE"]) {
   );
 }
 await copyFile("node_modules/tar/LICENSE.md", "dist/tar-LICENSE.md");
-for (const name of ["yazl", "buffer-crc32"]) {
+for (const name of ["yazl", "buffer-crc32", "image-size"]) {
   await copyFile(
     "node_modules/" + name + "/LICENSE",
     "dist/" + name + "-LICENSE",

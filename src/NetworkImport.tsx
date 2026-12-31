@@ -189,7 +189,8 @@ export function NetworkImport({
         .filter((f) => role(f) === "Materials")
         .map((file) => ({
           file,
-          quality: materialQuality(file.name),
+          dimensions: file.dimensions,
+          quality: materialQuality(file.name, file.dimensions),
           path: file.name,
         })),
     });

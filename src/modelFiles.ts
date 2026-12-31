@@ -1,5 +1,6 @@
 import type { ImportFile } from "./inboxFiles";
 import type { Entry } from "./library";
+import type { TextureSize } from "./textureSize";
 import { assetKind, extension, isArchive } from "./formats";
 
 export const modelQualities = [
@@ -29,6 +30,7 @@ export const materialQualities = [
 ] as const;
 export const resolutionLabels = materialResolutions.map((quality) => ({
   quality,
+  pixels: parseInt(quality, 10) * (quality.endsWith("K") ? 1024 : 1),
   labels: quality.endsWith("K")
     ? [quality.toLowerCase()]
     : [quality, `${quality}x${quality}`],
@@ -58,8 +60,12 @@ export interface ModelFiles {
   variants: Variant[];
   materials: Material[];
 }
+export interface MaterialInput<T> extends Material {
+  file: T;
+  dimensions?: TextureSize;
+}
 export interface ModelUpload extends ModelFiles {
-  materials: (Material & { file: ImportFile })[];
+  materials: MaterialInput<ImportFile>[];
 }
 
 function tokens(name: string) {
@@ -79,7 +85,17 @@ export function qualityOf(name: string): Variant["quality"] {
   return "Default";
 }
 
-export function materialQuality(path: string): MaterialQuality {
+export function materialQuality(
+  path: string,
+  dimensions?: TextureSize,
+): MaterialQuality {
+  if (dimensions) {
+    const edge = Math.max(dimensions.width, dimensions.height);
+    return (
+      resolutionLabels.find(({ pixels }) => pixels === edge)?.quality ??
+      "Shared"
+    );
+  }
   const quality = qualityOf(path);
   if (quality !== "Default") return quality;
   const parts = tokens(path);

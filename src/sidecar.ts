@@ -36,6 +36,14 @@ export function field(value: unknown, limit: number) {
   return value.trim();
 }
 
+export function readCredits(value: Record<string, unknown>) {
+  return {
+    creator: field(value.creator, creatorLimit),
+    source: field(value.source, sourceLimit),
+    license: field(value.license, licenseLimit) || undefined,
+  };
+}
+
 function parse(text: string, primary: string): PortableMetadata {
   const value = JSON.parse(text);
   if (

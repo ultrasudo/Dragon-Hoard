@@ -265,7 +265,12 @@ export class MetadataStore {
   editFiles<T>(
     library: Library,
     path: string,
-    work: (save: (files: AssetFiles) => Promise<void>) => Promise<T>,
+    work: (
+      save: (
+        files: AssetFiles,
+        credits?: Pick<PortableMetadata, "source" | "creator" | "license">,
+      ) => Promise<void>,
+    ) => Promise<T>,
   ) {
     return this.serial(async () => {
       const file = await library.assertFile(path);
@@ -274,8 +279,8 @@ export class MetadataStore {
         const disk = await readSidecar(file);
         const previous = this.digest(id, path);
         if ((disk?.digest ?? null) !== previous) throw new SidecarConflict();
-        return work(async (files) => {
-          const data = { ...this.portable(id, path), files };
+        return work(async (files, credits) => {
+          const data = { ...this.portable(id, path), ...credits, files };
           const digest = await publishSidecar(file, data, previous);
           transaction(this.db, () => {
             this.credits(id, path, data.source, data.creator, data.license);

@@ -69,6 +69,17 @@ dialog[open]:has(> .import-content) {
   flex: none;
   padding: 9px 12px;
 }
+.license-field {
+  min-width: 0;
+  margin: 0;
+}
+.license-field legend {
+  padding: 0;
+  overflow-wrap: anywhere;
+}
+.license-picker input[hidden] {
+  display: none;
+}
 .license-picker {
   display: flex;
   gap: 6px;

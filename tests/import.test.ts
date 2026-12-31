@@ -1328,6 +1328,98 @@ function fileEditor(base: string, library: Library, path: string) {
   return { load, save, url };
 }
 
+test("metadata can attach and reuse a license without losing the other files", async (t) => {
+  const { base, library, root, send, gallery } = await setup(t);
+  const { path } = await (
+    await send(importBody(credits, primary, [alternate], [image]))
+  ).json();
+  const before = (await gallery()).assets[0];
+  const { save } = fileEditor(base, library, path);
+  const data = {
+    ...credits,
+    license: "Custom terms",
+    name: terms.name,
+    revision: before.details.revision,
+  };
+  const upload = await save(data, [terms], "license");
+  assert.equal(upload.status, 200, upload.ok ? "" : await upload.text());
+  const details = await upload.json();
+  assert.equal(details.license, data.license);
+  assert.equal(details.storage, "synced");
+  assert.ok(details.revision > data.revision);
+  const attached = (await gallery("view=licenses")).assets[0];
+  assert.deepEqual(attached.files, {
+    ...before.files,
+    licenseFile: "Tree/License/Terms.txt",
+  });
+  assert.deepEqual(attached.previews, before.previews);
+  const original = join(root, attached.files!.licenseFile!);
+  assert.equal(await readFile(original, "utf8"), await terms.text());
+  assert.equal((await save(data, [terms], "license")).status, 409);
+
+  const second = await send(
+    importBody(credits, primary, [], [], new File(["old"], "Old.txt")),
+    "Stone.fbx",
+  );
+  const stone = (await second.json()).path;
+  const target = (await gallery("q=Stone")).assets[0];
+  const edit = fileEditor(base, library, stone);
+  const reuse = {
+    ...data,
+    licenseFrom: path,
+    revision: target.details.revision,
+  };
+  const copy = await edit.save(reuse, [], "license");
+  assert.equal(copy.status, 200, copy.ok ? "" : await copy.text());
+  assert.equal(
+    await readFile(join(root, "Stone/License/Terms.txt"), "utf8"),
+    await terms.text(),
+  );
+  assert.equal(await readFile(original, "utf8"), await terms.text());
+  assert.deepEqual(await readdir(join(root, "Stone/License")), ["Terms.txt"]);
+  const fresh = new Catalog();
+  t.after(() => fresh.close());
+  const restored = (
+    await fresh.gallery(library, new URLSearchParams("view=licenses&q=Stone"))
+  ).assets[0];
+  assert.equal(restored.files?.licenseFile, "Stone/License/Terms.txt");
+  assert.equal(restored.details.license, data.license);
+});
+
+test("a failed license attachment leaves saved metadata and the previous file alone", async (t) => {
+  const { base, library, root, send, gallery } = await setup(t);
+  const { path } = await (
+    await send(importBody(credits, primary, [], [], terms))
+  ).json();
+  const before = (await gallery()).assets[0];
+  const { save } = fileEditor(base, library, path);
+  const data = {
+    ...credits,
+    license: "Pending",
+    name: terms.name,
+    revision: before.details.revision,
+  };
+  const attempt = async (changes: object, files: File[] = []) =>
+    (await save({ ...data, ...changes }, files, "license")).status;
+  assert.equal(await attempt({ name: "../Other.txt" }, [terms]), 400);
+  assert.equal(await attempt({ creator: null }, [terms]), 400);
+  assert.equal(await attempt({ licenseFrom: path }, [terms]), 400);
+  assert.equal(await attempt({ name: primary.name, licenseFrom: path }), 409);
+  assert.equal(await attempt({ licenseFrom: "missing.fbx" }), 409);
+  const other = join(root, "Tree/License/Other.txt");
+  await writeFile(other, "unrelated");
+  assert.equal(await attempt({ name: "Other.txt" }, [terms]), 409);
+  assert.equal(await readFile(other, "utf8"), "unrelated");
+  assert.equal(
+    await readFile(join(root, "Tree/License/Terms.txt"), "utf8"),
+    await terms.text(),
+  );
+  assert.deepEqual(
+    (await gallery("view=licenses")).assets[0].details,
+    before.details,
+  );
+});
+
 test("edit an imported asset in place, keep credits and previews and recover replaced files", async (t) => {
   const { base, library, root, send, catalog, gallery, get } = await setup(t);
   const imported = await send(

@@ -1,5 +1,8 @@
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { CreditFields } from "./CreditFields";
+import { LicenseField } from "./LicensePicker";
+import { saveMetadata } from "./api";
+import type { SavedLicense } from "./assetFiles";
 import { Save } from "lucide-react";
 import {
   metadataSuffix,
@@ -25,7 +28,13 @@ const messages: Record<MetadataStorage, string> = {
 const creditKeys = ["creator", "source", "license"] as const;
 type Draft = Partial<
   Record<keyof Credits, { original: string; value: string }>
->;
+> & {
+  attachment?: {
+    file: File | SavedLicense;
+    revision: number;
+    suggestion?: string;
+  };
+};
 
 // Session drafts survive inspector changes without persisting uncommitted
 // metadata in the library or mixing identical paths from different roots.
@@ -69,13 +78,19 @@ export function MetadataEditor({
     if (details[name] !== edit.original && details[name] !== edit.value)
       conflicts.push(name);
   }
-  function setDraft(next?: Credits) {
+  const attachment = draft?.attachment;
+  if (attachment && attachment.revision !== details.revision)
+    conflicts.push("license file or metadata");
+
+  function setDraft(next?: Credits, selected?: Draft["attachment"] | null) {
     setDrafts((current) => {
       // An older save finishing in the background must not discard a newer edit.
       if (!next && current.get(key) !== draft) return current;
       const updated = new Map(current);
-      const edits = next ? { ...draft } : {};
+      const edits: Draft = next ? { ...draft } : {};
       if (next) {
+        if (selected === null) delete edits.attachment;
+        else if (selected) edits.attachment = selected;
         for (const name of creditKeys) {
           if (next[name] === fields[name]) continue;
           if (next[name] === details[name]) delete edits[name];
@@ -92,6 +107,22 @@ export function MetadataEditor({
     });
   }
   const [error, setError] = useState("");
+  function chooseLicense(file?: File | SavedLicense) {
+    setError("");
+    if (!file) {
+      const license =
+        attachment?.suggestion === fields.license ? "" : fields.license;
+      setDraft({ ...fields, license }, null);
+      return;
+    }
+    const suggestion =
+      !fields.license.trim() && "asset" in file ? file.license : undefined;
+    setDraft(
+      { ...fields, license: suggestion || fields.license },
+      { file, revision: details.revision, suggestion },
+    );
+  }
+
   const [busy, setBusy] = useState(false);
   const dirty = !!draft;
   const { storage } = details;
@@ -104,19 +135,11 @@ export function MetadataEditor({
     setBusy(true);
     setError("");
     try {
-      const res = await fetch(
-        "/api/metadata?" + new URLSearchParams({ path: entry.path }),
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            id: library,
-            source: fields.source,
-            creator: fields.creator,
-            license: fields.license,
-            revision: fields.revision,
-          }),
-        },
+      const res = await saveMetadata(
+        library,
+        entry.path,
+        fields,
+        attachment?.file,
       );
       if (!res.ok) {
         setError((await res.text()) || "Could not save metadata.");
@@ -147,6 +170,15 @@ export function MetadataEditor({
         change={setDraft}
         onError={setError}
       />
+      {!entry.hdri && (
+        <LicenseField
+          library={library}
+          file={attachment?.file}
+          attached={entry.files?.licenseFile}
+          choose={chooseLicense}
+          disabled={busy}
+        />
+      )}
       <div className="metadata-actions">
         <button type="submit" disabled={!canSave || busy}>
           <Save />

@@ -11,7 +11,6 @@ import {
 } from "node:fs/promises";
 import type { IncomingMessage } from "node:http";
 import { basename, join } from "node:path";
-import { creatorLimit, licenseLimit, sourceLimit } from "./assetDetails";
 import {
   assetFolder,
   assetPaths,
@@ -24,7 +23,7 @@ import { videoTypes } from "./artwork";
 import { mediaType } from "./formats";
 import { occupied, validLibraryName, type Library } from "./library";
 import { maxUploadBytes, maxVideoBytes } from "./limits";
-import { field, writeSidecar, type PortableMetadata } from "./sidecar";
+import { readCredits, writeSidecar, type PortableMetadata } from "./sidecar";
 import { preparePreview } from "./thumbnails";
 import { checkVideoFile } from "./video";
 
@@ -69,9 +68,7 @@ function parseManifest(text: string, name: string, size: number) {
     const metadata: PortableMetadata = {
       version: 1,
       tags: [],
-      creator: field(value.creator, creatorLimit),
-      source: field(value.source, sourceLimit),
-      license: field(value.license, licenseLimit) || undefined,
+      ...readCredits(value),
       files: value.files,
     };
     const paths = assetPaths(name, value.files);
@@ -156,7 +153,7 @@ async function checkPreview(path: string, file: string, signal: AbortSignal) {
   }
 }
 
-async function copyLicense(
+export async function copyLicense(
   library: Library,
   catalog: Catalog,
   asset: string,
@@ -176,7 +173,7 @@ async function copyLicense(
   const source = await library.assertFile(path).catch(() => undefined);
   if (!source) throw unavailable;
   const directory = join(stage, "License");
-  await mkdir(directory);
+  await mkdir(directory, { recursive: true });
   await copyFile(source, join(directory, name), constants.COPYFILE_EXCL);
 }
 

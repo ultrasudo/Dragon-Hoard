@@ -1,7 +1,67 @@
-import { FileText, Search } from "lucide-react";
+import { FileText, LibraryBig, Paperclip, Search } from "lucide-react";
+import { useState } from "react";
+import { createPortal } from "react-dom";
 import type { SavedLicense } from "./assetFiles";
 import { Dialog } from "./Dialog";
+import { FileChip, Picker } from "./ImportPicker";
 import { PickerPages, usePickerPage } from "./PickerPage";
+
+export function LicenseField({
+  library,
+  file,
+  attached,
+  choose,
+  disabled,
+}: {
+  library: string;
+  file?: File | SavedLicense;
+  attached?: string;
+  choose: (file?: File | SavedLicense) => void;
+  disabled?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <fieldset className="field license-field" disabled={disabled}>
+      <legend>
+        License file{attached && " · " + attached.split("/").pop()}
+      </legend>
+      <div className="license-picker">
+        {file ? (
+          <FileChip file={file} remove={() => choose()} />
+        ) : (
+          <>
+            <Picker
+              title={attached ? "Replace file" : "Attach file"}
+              inputLabel="License file"
+              choose={([selected]) => choose(selected)}
+            >
+              <Paperclip />
+            </Picker>
+            <button
+              type="button"
+              className="import-pick"
+              onClick={() => setOpen(true)}
+            >
+              <LibraryBig /> Use existing
+            </button>
+          </>
+        )}
+      </div>
+      {open &&
+        createPortal(
+          <LicensePicker
+            library={library}
+            choose={(selected) => {
+              setOpen(false);
+              choose(selected);
+            }}
+            close={() => setOpen(false)}
+          />,
+          document.body,
+        )}
+    </fieldset>
+  );
+}
 
 interface Props {
   library: string;
@@ -9,7 +69,7 @@ interface Props {
   close: () => void;
 }
 
-export function LicensePicker({ library, choose, close }: Props) {
+function LicensePicker({ library, choose, close }: Props) {
   const { q, find, data, offset, page, failed } = usePickerPage(
     { view: "licenses" },
     library,

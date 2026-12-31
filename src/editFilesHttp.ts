@@ -24,7 +24,7 @@ import {
 import type { Catalog } from "./catalog";
 import { editablePaths, type FileInventory } from "./fileEdits";
 import { publishFile } from "./importHttp";
-import { reader, ImportError } from "./importBundle";
+import { copyLicense, reader, ImportError } from "./importBundle";
 import {
   occupied,
   validLibraryName,
@@ -32,7 +32,7 @@ import {
   type Entry,
 } from "./library";
 import { ownedPaths } from "./offlineGroup";
-import { SidecarConflict } from "./sidecar";
+import { MetadataError, readCredits, SidecarConflict } from "./sidecar";
 import { storedTextureSize } from "./storedTextureSize";
 
 const stale = () =>
@@ -64,7 +64,7 @@ async function inventory(
   catalog: Catalog,
   path: string,
   entries: Entry[],
-): Promise<FileInventory> {
+): Promise<FileInventory & { revision: number }> {
   const entry = entries.find((e) => e.path === path);
   if (!entry) throw new ImportError("Select an existing asset.", 404);
   if (entry.hdri)
@@ -88,12 +88,9 @@ async function inventory(
     }
     if (other.cover && other.cover === entry.cover) owned.delete(other.cover);
   }
+  const revision = catalog.metadata.get(library.id, path).revision;
   const hash = createHash("sha256").update(
-    JSON.stringify([
-      path,
-      metadata,
-      catalog.metadata.get(library.id, path).revision,
-    ]),
+    JSON.stringify([path, metadata, revision]),
   );
   const sizes = new Map<string, number>();
   for (const item of owned) {
@@ -111,7 +108,7 @@ async function inventory(
     size: sizes.get(path) ?? 0,
     missing: !sizes.has(path),
   }));
-  return { version: hash.digest("hex"), files, items, affected };
+  return { version: hash.digest("hex"), revision, files, items, affected };
 }
 
 type Source = string | number;
@@ -119,6 +116,8 @@ interface Plan {
   files: AssetFiles;
   changes: Map<string, Source>;
   retire: string[];
+  credits?: ReturnType<typeof readCredits>;
+  licenseFrom?: string;
 }
 function plan(
   current: FileInventory,
@@ -177,11 +176,39 @@ function plan(
   return { files, changes, retire };
 }
 
+// Only the license is replaceable from Metadata. Keep every other attachment
+// from the server inventory, including model materials and alternate formats.
+function licensePlan(
+  current: FileInventory,
+  value: Record<string, unknown>,
+  bytes: number,
+): Plan {
+  const { name, licenseFrom } = value;
+  if (typeof name !== "string" || !validLibraryName(name))
+    throw new ImportError("Choose a valid license filename.");
+  if (
+    licenseFrom !== undefined &&
+    (typeof licenseFrom !== "string" || !licenseFrom || bytes)
+  )
+    throw new ImportError("Choose one license file.");
+  const files = { ...current.files, licenseFile: name };
+  const primary = current.items[0].path;
+  const target = assetPaths(primary, files).licenseFile;
+  const sources = editablePaths(primary, files).map((path) =>
+    path === target ? bytes : path,
+  );
+  return {
+    ...plan(current, files, sources, bytes),
+    credits: readCredits(value),
+    licenseFrom,
+  };
+}
+
 async function receive(
   req: IncomingMessage,
-  current: FileInventory,
+  current: FileInventory & { revision: number },
   stage: string,
-  remove: boolean,
+  action: "save" | "delete" | "license",
   signal: AbortSignal,
 ) {
   const prefix = Number(req.headers[manifestHeader]);
@@ -203,12 +230,18 @@ async function receive(
   } catch {
     throw invalid();
   }
-  if (value?.version !== current.version) throw stale();
-  const edit = remove
-    ? undefined
-    : plan(current, value.files, value.sources, total - prefix);
-  if (remove && prefix !== total) throw invalid();
-  if (edit)
+  let edit: Plan | undefined;
+  const bytes = total - prefix;
+  if (action === "license") {
+    if (value?.revision !== current.revision) throw stale();
+    edit = licensePlan(current, value, bytes);
+  } else {
+    if (value?.version !== current.version) throw stale();
+    if (action === "save")
+      edit = plan(current, value.files, value.sources, bytes);
+    else if (bytes) throw invalid();
+  }
+  if (edit && !edit.licenseFrom)
     for (const [path, source] of edit.changes) {
       if (typeof source !== "number") continue;
       signal.throwIfAborted();
@@ -349,7 +382,7 @@ async function apply(
             });
           }
           signal.throwIfAborted();
-          await save(edit.files);
+          await save(edit.files, edit.credits);
         } else catalog.forgetAsset(library.id, path);
         keepTrash = !!trash;
       } catch (error) {
@@ -413,18 +446,24 @@ export async function serveFileEdits(
       return;
     }
     const action = params.get("action");
-    if (req.method !== "POST" || (action !== "save" && action !== "delete"))
+    if (
+      req.method !== "POST" ||
+      (action !== "save" && action !== "delete" && action !== "license")
+    )
       throw invalid();
     const stage = await mkdtemp(join(library.directory, ".hoard-upload-"));
     try {
-      const edit = await receive(
-        req,
-        current,
-        stage,
-        action === "delete",
-        signal,
-      );
-      if (edit) await refreshHdriSizes(library, current, edit, stage);
+      const edit = await receive(req, current, stage, action, signal);
+      if (edit?.licenseFrom)
+        await copyLicense(
+          library,
+          catalog,
+          edit.licenseFrom,
+          edit.files.licenseFile!,
+          join(stage, dirname(path)),
+        );
+      if (edit && action === "save")
+        await refreshHdriSizes(library, current, edit, stage);
       const result = await apply(
         library,
         catalog,
@@ -436,7 +475,13 @@ export async function serveFileEdits(
       );
       res
         .writeHead(200, { "Content-Type": "application/json" })
-        .end(JSON.stringify(result));
+        .end(
+          JSON.stringify(
+            action === "license"
+              ? catalog.metadata.get(library.id, path)
+              : result,
+          ),
+        );
     } finally {
       await rm(stage, { recursive: true, force: true }).catch(() => {});
     }
@@ -445,6 +490,8 @@ export async function serveFileEdits(
     const code = (error as NodeJS.ErrnoException).code;
     if (error instanceof ImportError)
       res.writeHead(error.status).end(error.message);
+    else if (error instanceof MetadataError)
+      res.writeHead(400).end(error.message);
     else if (error instanceof SidecarConflict)
       res
         .writeHead(409)

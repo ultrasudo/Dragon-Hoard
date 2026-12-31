@@ -4,16 +4,7 @@ import { selectProject, type UnrealFile } from "./unrealImport";
 import { UnrealImportFields } from "./UnrealImportFields";
 import { NetworkImport } from "./NetworkImport";
 import { useRef, useState } from "react";
-import {
-  FolderOpen,
-  Layers,
-  ImagePlus,
-  LibraryBig,
-  Link2,
-  Paperclip,
-  Upload,
-  X,
-} from "lucide-react";
+import { FolderOpen, Layers, ImagePlus, Link2, Upload } from "lucide-react";
 import { bytes } from "./api";
 import {
   assetFolder,
@@ -26,8 +17,8 @@ import { CreditFields } from "./CreditFields";
 import { Dialog } from "./Dialog";
 import { modelQualities } from "./modelFiles";
 import { isModelFile, mediaType } from "./formats";
-import { LicensePicker } from "./LicensePicker";
-import { Picker } from "./ImportPicker";
+import { LicenseField } from "./LicensePicker";
+import { FileChip, Picker } from "./ImportPicker";
 import { MaterialFields, VariantFields, useModelImport } from "./ImportModel";
 import { ImportPreviews } from "./ImportPreviews";
 import {
@@ -170,7 +161,6 @@ function ImportDialog({
   const [formats, setFormats] = useState<ImportFile[]>(batch?.formats ?? []);
   const [previews, setPreviews] = useState<File[]>([]);
   const [licenseFile, setLicenseFile] = useState<File | SavedLicense>();
-  const [pickingLicense, setPickingLicense] = useState(false);
   const suggestedLicense = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -204,7 +194,6 @@ function ImportDialog({
       suggestedLicense.current = !!suggested;
     }
     setLicenseFile(selected);
-    setPickingLicense(false);
     setError("");
   }
 
@@ -423,30 +412,11 @@ function ImportDialog({
               disabled={busy}
               onError={setError}
             />
-            <div className="field">
-              License file
-              <div className="license-picker">
-                {licenseFile ? (
-                  <FileChip file={licenseFile} remove={() => chooseLicense()} />
-                ) : (
-                  <>
-                    <Picker
-                      title="Attach file"
-                      inputLabel="License file"
-                      choose={(files) => chooseLicense(files[0])}
-                    >
-                      <Paperclip />
-                    </Picker>
-                    <button
-                      className="import-pick"
-                      onClick={() => setPickingLicense(true)}
-                    >
-                      <LibraryBig /> Use existing
-                    </button>
-                  </>
-                )}
-              </div>
-            </div>
+            <LicenseField
+              library={library.id}
+              file={licenseFile}
+              choose={chooseLicense}
+            />
           </div>
           <div className="import-row">
             <div>
@@ -506,35 +476,6 @@ function ImportDialog({
           {busy ? "Importing…" : batch ? "Move to library" : "Import"}
         </button>
       </footer>
-      {pickingLicense && (
-        <LicensePicker
-          library={library.id}
-          choose={chooseLicense}
-          close={() => setPickingLicense(false)}
-        />
-      )}
     </Dialog>
-  );
-}
-
-function FileChip({
-  file,
-  remove,
-}: {
-  file: ImportFile | SavedLicense;
-  remove: () => void;
-}) {
-  return (
-    <button
-      className="import-chip"
-      title={
-        file.name + " · " + ("asset" in file ? file.asset : bytes(file.size))
-      }
-      aria-label={"Remove " + file.name}
-      onClick={remove}
-    >
-      <span>{file.name}</span>
-      <X />
-    </button>
   );
 }

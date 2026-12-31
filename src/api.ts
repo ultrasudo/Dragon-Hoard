@@ -2,6 +2,8 @@ import type { Transfer, Progress } from "./transfer";
 import type { Layout } from "./layout";
 import type { PreviewTarget } from "./artwork";
 import type { DesktopUpdate } from "./updateNotes";
+import type { AssetDetails } from "./assetDetails";
+import { manifestHeader, type SavedLicense } from "./assetFiles";
 
 declare global {
   interface Window {
@@ -37,6 +39,39 @@ export function bytes(n: number) {
     " " +
     ["B", "KB", "MB", "GB", "TB"][unit]
   );
+}
+
+export function saveMetadata(
+  library: string,
+  path: string,
+  { source, creator, license, revision }: AssetDetails,
+  file?: File | SavedLicense,
+) {
+  const params = new URLSearchParams({ path });
+  const fields = { source, creator, license, revision };
+  if (!file)
+    return fetch("/api/metadata?" + params, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: library, ...fields }),
+    });
+  params.set("action", "license");
+  const manifest = new Blob([
+    JSON.stringify({
+      ...fields,
+      name: file.name,
+      licenseFrom: "asset" in file ? file.asset : undefined,
+    }),
+  ]);
+  return fetch("/api/asset-files?" + params, {
+    method: "POST",
+    headers: {
+      "X-Hoard-Library": library,
+      [manifestHeader]: String(manifest.size),
+      "Content-Type": "application/octet-stream",
+    },
+    body: new Blob(file instanceof File ? [manifest, file] : [manifest]),
+  });
 }
 
 export async function editPreview(

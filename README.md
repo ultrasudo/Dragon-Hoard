@@ -278,7 +278,7 @@ Dragon Hoard reads the compressed file on first inspection and caches the list a
 
 Open a pack or select an asset. Click **Add previews**, or **Previews** if you have some already. Use **Add files** to upload one or more images and videos from your device. Each pack or asset can have up to 100 previews in any combination.
 
-Images and videos keep their original proportions. Pack covers and thumbnails show the full frame, so a portrait or panorama may have space around it. The navigation controls stay in place when you switch between different shapes.
+Images and videos keep their original proportions. Each grid card fits its own preview, so a landscape render stays wide even beside a tall cover. The navigation controls stay in place when you switch between different shapes.
 
 - **PNG, JPEG and WebP** images can be up to 12 MiB and 40 megapixels each. Dragon Hoard saves a scaled WebP copy and a thumbnail. The first still image becomes the default cover, even if you added a video first.
 - **MP4 and WebM** videos play with standard controls. Codec support depends on your device. Uploaded videos are stored in the catalog and can be up to 256 MiB each. For larger clips, use **Import asset** or place them in the library, then choose them from there. Library videos stream directly from their original paths with no size cap. Moving or renaming a linked clip will interrupt playback until you restore the file or add it again from its new location.

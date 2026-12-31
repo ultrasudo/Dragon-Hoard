@@ -84,6 +84,47 @@ test("Blender previews require a current, authorized library and an existing ble
   assert.match(await missing.text(), /HOARD_BLENDER/);
 });
 
+test("Blender auto-framing fits tall and wide models without clipping", async (t) => {
+  const blender = await findBlender(t);
+  if (!blender) return;
+  await run(blender, [
+    "--background",
+    "--factory-startup",
+    "--disable-autoexec",
+    "--python-exit-code",
+    "1",
+    "--python-expr",
+    `
+import bpy, runpy
+from mathutils import Vector
+from bpy_extras.object_utils import world_to_camera_view
+
+frame_model = runpy.run_path("scripts/blend-preview.py")["frame_model"]
+scene = bpy.context.scene
+cube = scene.objects["Cube"]
+for scale, portrait in [((1, 1, 5), True), ((6, 3, .2), False)]:
+    bpy.data.objects.remove(scene.camera, do_unlink=True)
+    cube.scale = scale
+    cube.location = (4, -12, 7)
+    bpy.context.view_layer.update()
+    aspect = frame_model(scene)
+    assert .5 <= aspect <= 2
+    assert aspect < .8 if portrait else aspect > 1.25
+    scene.render.resolution_x = round(960 * min(1, aspect))
+    scene.render.resolution_y = round(960 * min(1, 1 / aspect))
+    bpy.context.view_layer.update()
+    corners = [world_to_camera_view(scene, scene.camera, cube.matrix_world @ Vector(point))
+               for point in cube.bound_box]
+    for axis in (0, 1):
+        values = [corner[axis] for corner in corners]
+        assert min(values) > .02 and max(values) < .98, values
+        assert abs(min(values) + max(values) - 1) < .001, values
+    edge = 1 if portrait else 0
+    assert max(point[edge] for point in corners) > .94
+`,
+  ]);
+});
+
 test(
   "headless Blender uses the scene camera, frames camera-free assets and leaves the library untouched",
   { timeout: 120000 },

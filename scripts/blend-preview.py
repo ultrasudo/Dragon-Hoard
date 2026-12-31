@@ -138,30 +138,41 @@ def reconnect_textures(scene, textures):
 
 
 def frame_model(scene):
-    # Evaluated bounds include modifiers and collection instances.
+    # Measure the evaluated bounds in camera space, including instances.
+    direction = Vector((1, -1.6, 1)).normalized()
+    rotation = (-direction).to_track_quat("-Z", "Y")
+    view = rotation.inverted().to_matrix().to_4x4()
     points = []
     for instance in bpy.context.evaluated_depsgraph_get().object_instances:
         obj = instance.object
         if obj.hide_render or obj.type in {"CAMERA", "LIGHT", "EMPTY", "ARMATURE", "SPEAKER", "LIGHT_PROBE"}:
             continue
         if obj.bound_box and not all(tuple(p) == (-1, -1, -1) for p in obj.bound_box):
-            points.extend(instance.matrix_world @ Vector(p) for p in obj.bound_box)
+            transform = view @ instance.matrix_world
+            points.extend(transform @ Vector(p) for p in obj.bound_box)
     if not points:
         raise ValueError("No geometry to frame")
 
     low = Vector(map(min, zip(*points)))
     high = Vector(map(max, zip(*points)))
-    radius = max((high - low).length / 2, 0.001)
-    direction = Vector((1, -1.6, 1)).normalized()
+    span = high - low
+    radius = max(span.length / 2, 0.001)
+    longest = max(span.x, span.y, 0.001)
     camera = bpy.data.objects.new("Preview camera", bpy.data.cameras.new("Preview"))
     scene.collection.objects.link(camera)
-    camera.location = (low + high) / 2 + direction * (3 * radius)
-    camera.rotation_euler = (-direction).to_track_quat("-Z", "Y").to_euler()
+    camera.location = rotation @ ((low + high) / 2) + direction * (3 * radius)
+    camera.rotation_euler = rotation.to_euler()
     camera.data.type = "ORTHO"
-    camera.data.ortho_scale = 2.2 * radius
+    camera.data.ortho_scale = 1.1 * longest
     camera.data.clip_start = radius * 0.01
     camera.data.clip_end = 6 * radius
     scene.camera = camera
+
+    # Keep compact objects square. For very thin models, widen the short
+    # side of the frame without cropping the long side.
+    if min(span.x, span.y) >= 0.9 * longest:
+        return 1.0
+    return max(0.5, min(2.0, span.x / max(span.y, 0.001)))
 
 
 def configure_sampling(scene):
@@ -197,12 +208,11 @@ def preview(source, output, manifest, report):
     scene = bpy.context.scene
     missing, environment = reconnect_textures(scene, textures)
     render = scene.render
-    aspect = 1
     if scene.camera and scene.camera.type == "CAMERA":
         aspect = ((render.resolution_x * render.pixel_aspect_x) /
                   (render.resolution_y * render.pixel_aspect_y))
     else:
-        frame_model(scene)
+        aspect = frame_model(scene)
 
     # Ignore output paths, compositor file nodes and video tracks in the file.
     render.use_compositing = False

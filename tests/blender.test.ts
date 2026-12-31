@@ -1,17 +1,40 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { promisify } from "node:util";
+import { ImageMagick, initializeImageMagick } from "@imagemagick/magick-wasm";
 import { Catalog } from "../src/catalog";
 import { createApp } from "../src/http";
 import { Library } from "../src/library";
 
 const name = "Test #1.BLEND";
 const run = promisify(execFile);
+
+async function findBlender(t: TestContext) {
+  const blender = process.env.HOARD_BLENDER || "blender";
+  try {
+    await run(blender, ["--version"]);
+  } catch (error) {
+    if (
+      (error as NodeJS.ErrnoException).code === "ENOENT" &&
+      !process.env.HOARD_BLENDER
+    )
+      return t.skip("Blender is not installed");
+    throw error;
+  }
+  return blender;
+}
 
 async function fixture(t: TestContext) {
   const root = await mkdtemp(join(tmpdir(), "hoard blend "));
@@ -29,8 +52,9 @@ async function fixture(t: TestContext) {
     path = name,
     id = library.id,
     authorization = "Bearer test",
+    params = {},
   ) =>
-    fetch(url + new URLSearchParams({ path, id }), {
+    fetch(url + new URLSearchParams({ path, id, ...params }), {
       headers: { authorization },
     });
   t.after(async () => {
@@ -65,17 +89,8 @@ test(
   { timeout: 120000 },
   async (t) => {
     const { root, request } = await fixture(t);
-    const blender = process.env.HOARD_BLENDER || "blender";
-    try {
-      await run(blender, ["--version"]);
-    } catch (error) {
-      if (
-        (error as NodeJS.ErrnoException).code === "ENOENT" &&
-        !process.env.HOARD_BLENDER
-      )
-        return t.skip("Blender is not installed");
-      throw error;
-    }
+    const blender = await findBlender(t);
+    if (!blender) return;
     const original = join(root, name);
     const other = "No camera.blend";
     await run(blender, [
@@ -117,5 +132,133 @@ bpy.ops.wm.save_as_mainfile(filepath=sys.argv[-1])
     assert.deepEqual((await readdir(root)).sort(), [other, name]);
     await writeFile(original, "invalid");
     assert.equal((await request()).status, 422);
+  },
+);
+
+test(
+  "moved Blender textures use the selected material set and missing textures never render magenta",
+  { timeout: 120000 },
+  async (t) => {
+    const blender = await findBlender(t);
+    if (!blender) return;
+    const { root, request } = await fixture(t);
+    const primary = "Tree.obj";
+    const scene = "Formats/Tree.blend";
+    const map = "Leaves/Paint.png";
+    const paint = (quality: string) => join(root, "Materials", quality, map);
+    await mkdir(join(root, "Formats"));
+    for (const level of ["High", "Low"])
+      await mkdir(join(root, "Materials", level, "Leaves"), {
+        recursive: true,
+      });
+    await writeFile(join(root, primary), "tree");
+    await writeFile(
+      join(root, primary + ".dragon-hoard.json"),
+      JSON.stringify({
+        version: 1,
+        tags: [],
+        creator: "",
+        source: "",
+        license: "",
+        files: {
+          formats: ["Tree.blend"],
+          previews: [],
+          model: {
+            variants: [
+              { name: primary, quality: "Default", format: "OBJ" },
+              { name: "Tree.blend", quality: "Default", format: "Blender" },
+            ],
+            materials: ["High", "Low"].map((quality) => ({
+              quality,
+              path: map,
+            })),
+          },
+        },
+      }),
+    );
+    const texture = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAEIAAAAhCAAAAABIXyLAAAAAOElEQVRIx2NgGAWjYBSMglEwEICREYRgFBZBqDCSLA2MGPUIVQETE9iNUAqLR5gIeoQKRgwXjwAAGn4AtaFeYLEAAAAASUVORK5CYII=",
+      "base64",
+    );
+    await writeFile(paint("High"), texture);
+    await run(blender, [
+      "--background",
+      "--factory-startup",
+      "--disable-autoexec",
+      "--threads",
+      "2",
+      "--python-exit-code",
+      "1",
+      "--python-expr",
+      `
+import bpy, sys
+tree = bpy.data.objects["Cube"].active_material.node_tree
+tex = tree.nodes.new("ShaderNodeTexImage")
+tex.image = bpy.data.images.load(sys.argv[-2])
+tex.image.filepath = "//old/location/paint.png"
+tree.links.new(tex.outputs["Color"], tree.nodes.get("Principled BSDF").inputs["Base Color"])
+bpy.ops.wm.save_as_mainfile(filepath=sys.argv[-1])
+`,
+      "--",
+      paint("High"),
+      join(root, scene),
+    ]);
+    const source = await readFile(join(root, scene));
+    await initializeImageMagick(
+      await readFile(
+        new URL(import.meta.resolve("@imagemagick/magick-wasm/magick.wasm")),
+      ),
+    );
+    const render = async (quality?: string) => {
+      const result = await request(
+        scene,
+        undefined,
+        undefined,
+        quality ? { asset: primary, quality } : {},
+      );
+      if (!result.ok)
+        assert.fail((await result.text()) || "HTTP " + result.status);
+      const bytes = new Uint8Array(await result.arrayBuffer());
+      const [r, g, b] = ImageMagick.read(bytes, (image) =>
+        image.getPixels((p) =>
+          p.toByteArray(
+            Math.floor(image.width / 2),
+            Math.floor(image.height / 2),
+            1,
+            1,
+            "RGB",
+          )!,
+        ),
+      );
+      assert.ok(
+        Math.max(r, g, b) - Math.min(r, g, b) < 15,
+        "Expected neutral material, got " + [r, g, b],
+      );
+      return {
+        missing: result.headers.get("X-Hoard-Missing-Textures"),
+        value: g,
+      };
+    };
+    const unrelated = await request(scene, undefined, undefined, {
+      asset: "Other.obj",
+      quality: "High",
+    });
+    assert.equal(unrelated.status, 400);
+    const high = await render("High");
+    assert.equal(high.missing, null);
+    const low = await render("Low");
+    assert.equal(low.missing, "1");
+    assert.ok(
+      low.value > high.value + 35,
+      "The attached dark texture should replace the default shader color",
+    );
+    await writeFile(paint("Low"), texture);
+    assert.deepEqual(await render("Low"), high);
+    // A loose scene can also regain a missing map without a new .blend save.
+    assert.equal((await render()).missing, "1");
+    await mkdir(join(root, "Formats", "Textures"));
+    await writeFile(join(root, "Formats", "Textures", "paint.png"), texture);
+    assert.deepEqual(await render(), high);
+    assert.deepEqual(await readFile(join(root, scene)), source);
   },
 );

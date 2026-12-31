@@ -121,6 +121,10 @@ Source archives stay intact. To unpack a model, select its format and choose **E
 
 Select a `.blend` file to render the current frame in headless Blender. The inspector shows a still from the active camera. If the scene has no camera, Dragon Hoard frames the model automatically. Click **Save view as preview** to keep the still in the asset's preview gallery. This leaves the scene untouched. Scanning and scrolling through the library do not start Blender.
 
+The preview uses packed images and matches external textures against **Material quality** and shared files. Keep the original filenames and folder structure when you attach textures. For a loose scene, Dragon Hoard also checks beside the scene and in common folders such as `Textures` and `Maps`.
+
+If the inspector reports missing textures, it uses the affected shader inputs' default colors. To restore the intended appearance, put the files back and reopen the preview. In Blender, you can also use **File → External Data → Find Missing Files**, then **Pack Resources** and save the scene. Previously saved previews keep their original pixels until you replace them.
+
 For desktop use, install a version of Blender with Cycles that can open your files. Dragon Hoard checks the usual Windows and macOS installation folders and then looks for `blender` on the system path. To choose a particular installation, set `HOARD_BLENDER` to the full path of the Blender executable before starting Dragon Hoard. With a mounted NAS drive, Blender runs on your computer. The Docker image includes Blender for the self-hosted web app.
 
 Only open scenes you trust. Automatic script execution is disabled, but Blender can still load referenced resources. Pack textures and linked files into the scene when possible. The preview uses CPU rendering, reduced samples and a 90-second timeout. Scenes that rely on scripts, the compositor or video editing may look different from the final render.

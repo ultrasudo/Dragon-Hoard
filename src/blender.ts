@@ -1,12 +1,21 @@
 import { spawn } from "node:child_process";
 import { existsSync, readdirSync } from "node:fs";
-import { lstat, mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import {
+  lstat,
+  mkdtemp,
+  readFile,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import type { ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { extension } from "./formats";
+import type { Catalog } from "./catalog";
 import type { Library } from "./library";
+import { variantMaterials } from "./modelFiles";
 
 const script = fileURLToPath(
   new URL(
@@ -46,10 +55,24 @@ class RenderError extends Error {
   }
 }
 
-async function render(file: string, blender: string, signal: AbortSignal) {
+type TextureFiles = Record<string, string>;
+interface Frame {
+  image: Buffer;
+  missing: number;
+}
+
+async function render(
+  file: string,
+  blender: string,
+  textures: TextureFiles,
+  signal: AbortSignal,
+): Promise<Frame> {
   const work = await mkdtemp(join(tmpdir(), "dragon-hoard-blender-"));
   const output = join(work, "frame.png");
+  const manifest = join(work, "textures.json");
+  const report = join(work, "report.json");
   try {
+    await writeFile(manifest, JSON.stringify(textures), { signal });
     signal.throwIfAborted();
     const child = spawn(
       blender,
@@ -66,6 +89,8 @@ async function render(file: string, blender: string, signal: AbortSignal) {
         "--",
         file,
         output,
+        manifest,
+        report,
       ],
       {
         cwd: work,
@@ -120,7 +145,10 @@ async function render(file: string, blender: string, signal: AbortSignal) {
     const bytes = await readFile(output, { signal });
     if (bytes.toString("hex", 0, 8) !== "89504e470d0a1a0a")
       throw new Error("Invalid render");
-    return bytes;
+    const { missing } = JSON.parse(await readFile(report, "utf8"));
+    if (!Number.isSafeInteger(missing) || missing < 0)
+      throw new Error("Invalid render report");
+    return { image: bytes, missing };
   } finally {
     await rm(work, { recursive: true, force: true });
   }
@@ -129,20 +157,43 @@ async function render(file: string, blender: string, signal: AbortSignal) {
 // Only the inspector renders scenes. Serialize across clients and check the
 // cache inside the queue so simultaneous requests share the finished frame.
 let queue: Promise<unknown> = Promise.resolve();
-const cache = new Map<string, Buffer>();
+const cache = new Map<string, Frame>();
 
-function frame(file: string, signal: AbortSignal) {
+async function revision(file: string) {
+  const { mtimeMs, ctimeMs, size } = await stat(file);
+  return [file, mtimeMs, ctimeMs, size];
+}
+
+function frame(
+  file: string,
+  library: Library,
+  materials: ReturnType<typeof variantMaterials>,
+  signal: AbortSignal,
+) {
   const next = queue.then(async () => {
     signal.throwIfAborted();
-    const { mtimeMs, ctimeMs, size } = await stat(file);
     const blender = executable();
-    const key = JSON.stringify([blender, file, mtimeMs, ctimeMs, size]);
+    const textures: TextureFiles = Object.create(null);
+    const versions: unknown[] = [blender, await revision(file)];
+    for (const { name, path } of materials) {
+      signal.throwIfAborted();
+      try {
+        const texture = await library.mediaFile(path);
+        versions.push([name, await revision(texture)]);
+        textures[name] = texture;
+      } catch {
+        // A missing attachment should not prevent previewing the mesh.
+      }
+    }
+    const key = JSON.stringify(versions);
     const hit = cache.get(key);
     if (hit) return hit;
-    const bytes = await render(file, blender, signal);
+    const result = await render(file, blender, textures, signal);
+    // Recheck failed links on the next open, even if the scene hasn't changed.
+    if (result.missing) return result;
     if (cache.size >= 8) cache.delete(cache.keys().next().value!);
-    cache.set(key, bytes);
-    return bytes;
+    cache.set(key, result);
+    return result;
   });
   queue = next.catch(() => {});
   return next;
@@ -152,6 +203,7 @@ export async function serveBlend(
   res: ServerResponse,
   params: URLSearchParams,
   library: Library,
+  catalog: Catalog,
   signal: AbortSignal,
 ) {
   if (params.get("id") !== library.id) {
@@ -164,8 +216,20 @@ export async function serveBlend(
     return;
   }
   const file = await library.mediaFile(path);
+  let materials: ReturnType<typeof variantMaterials> = [];
+  if (params.has("quality")) {
+    const { entries } = await catalog.scan(library);
+    const entry = entries.find((item) => item.path === params.get("asset"));
+    try {
+      materials = variantMaterials(entry, path, params.get("quality"));
+    } catch {
+      res.writeHead(400).end("Unknown material set. Refresh the library.");
+      return;
+    }
+  }
   try {
-    const image = await frame(file, signal);
+    const { image, missing } = await frame(file, library, materials, signal);
+    if (missing) res.setHeader("X-Hoard-Missing-Textures", missing);
     res.writeHead(200, { "Content-Type": "image/png" }).end(image);
   } catch (error) {
     if (signal.aborted) return;

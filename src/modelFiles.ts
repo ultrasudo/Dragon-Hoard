@@ -1,4 +1,5 @@
 import type { ImportFile } from "./inboxFiles";
+import type { Entry } from "./library";
 import { assetKind, extension, isArchive } from "./formats";
 
 export const modelQualities = [
@@ -173,6 +174,23 @@ export function materialsFor(
       files.set(key, { ...item, name });
   }
   return [...files.values()];
+}
+
+// Downloads and Blender should see exactly the same registered attachments.
+export function variantMaterials(
+  entry: Entry | undefined,
+  variant: string,
+  quality: string | null,
+) {
+  if (
+    !entry?.files?.model ||
+    !variant ||
+    (entry.path !== variant && !entry.files.formats.includes(variant))
+  )
+    throw new Error("Unknown model");
+  const materials = materialsFor(entry.path, entry.files.model, quality);
+  if (!materials.length) throw new Error("Unknown material set");
+  return materials;
 }
 
 export function checkModel(

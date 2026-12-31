@@ -1,9 +1,99 @@
 """Render one frame in a disposable Blender process. Never save the scene."""
 
+import json
+import os
 import sys
+import unicodedata
 
 import bpy
 from mathutils import Vector
+
+
+def path_key(path):
+    # Scenes commonly move from Windows to a case-sensitive NAS.
+    return unicodedata.normalize("NFC", path.replace("\\", "/")).casefold()
+
+
+def attachment(path, textures):
+    key = path_key(path)
+    name = key.rsplit("/", 1)[-1]
+    candidates = [
+        (k, file) for k, file in textures.items() if k.rsplit("/", 1)[-1] == name
+    ]
+    if len(candidates) == 1:
+        return candidates[0][1]
+    # Two materials can both have a basecolor.png. Only choose a match
+    # when its parent folders distinguish it from the other candidates.
+    matches = [
+        (k, file) for k, file in candidates
+        if ("/" + key).endswith("/" + k) and ("/" in k or key == k)
+    ]
+    if matches:
+        return max(matches, key=lambda item: len(item[0]))[1]
+    return None
+
+
+def resolve_texture(image, textures):
+    if image.packed_files or image.source in {"GENERATED", "VIEWER"}:
+        return True
+    if image.source == "TILED":
+        # Blender expands UDIM tokens. The literal path isn't a filename.
+        return image.size[0] > 0
+    selected = attachment(image.filepath, textures)
+    if selected:
+        image.filepath = selected
+    elif not os.path.isfile(bpy.path.abspath(image.filepath, library=image.library)):
+        # Try common loose-file layouts without walking the network drive.
+        name = image.filepath.replace("\\", "/").rsplit("/", 1)[-1]
+        if not name or name.startswith(".") or ":" in name:
+            return False
+        root = os.path.dirname(bpy.data.filepath)
+        for folder in ("", "textures", "Textures", "Maps", "maps", "Materials"):
+            directory = os.path.join(root, folder)
+            file = os.path.join(directory, name)
+            if os.path.islink(directory) or os.path.islink(file):
+                continue
+            if os.path.isfile(file):
+                image.filepath = file
+                break
+        else:
+            return False
+    # A present but undecodable image also produces Cycles' magenta error color.
+    return image.source != "FILE" or image.size[0] > 0
+
+
+def reconnect_textures(scene, textures):
+    resolved = {}
+    visited = set()
+
+    def visit(tree):
+        if not tree or tree in visited:
+            return
+        visited.add(tree)
+        for node in tree.nodes:
+            if node.type == "GROUP":
+                visit(node.node_tree)
+            if node.type not in {"TEX_IMAGE", "TEX_ENVIRONMENT"} or not node.image:
+                continue
+            if not any(output.is_linked for output in node.outputs):
+                continue
+            image = node.image
+            if image not in resolved:
+                try:
+                    resolved[image] = resolve_texture(image, textures)
+                except (OSError, RuntimeError):
+                    resolved[image] = False
+            if not resolved[image]:
+                # Leave working maps intact. Disconnected inputs use their
+                # shader defaults in this temporary Blender process only.
+                for output in node.outputs:
+                    for link in list(output.links):
+                        tree.links.remove(link)
+
+    for block in (*bpy.data.materials, *bpy.data.lights, scene.world):
+        if block:
+            visit(block.node_tree)
+    return sum(not found for found in resolved.values())
 
 
 def frame_model(scene):
@@ -33,9 +123,12 @@ def frame_model(scene):
     scene.camera = camera
 
 
-def preview(source, output):
+def preview(source, output, manifest, report):
+    with open(manifest, encoding="utf8") as stream:
+        textures = {path_key(k): v for k, v in json.load(stream).items()}
     bpy.ops.wm.open_mainfile(filepath=source, load_ui=False, use_scripts=False)
     scene = bpy.context.scene
+    missing = reconnect_textures(scene, textures)
     render = scene.render
     aspect = 1
     if scene.camera and scene.camera.type == "CAMERA":
@@ -79,6 +172,8 @@ def preview(source, output):
 
     bpy.ops.render.render(write_still=False)
     bpy.data.images["Render Result"].save_render(output, scene=scene)
+    with open(report, "w", encoding="utf8") as stream:
+        json.dump({"missing": missing}, stream)
 
 
-preview(*sys.argv[-2:])
+preview(*sys.argv[-4:])

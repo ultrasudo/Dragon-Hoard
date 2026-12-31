@@ -31,12 +31,14 @@ function Preview({
   entry,
   owner,
   materials,
+  materialLevel,
   size,
   pack,
 }: {
   entry: Entry;
   owner: PreviewOwner;
   materials: LinkedFile[];
+  materialLevel?: string;
   size: number;
   pack?: Pack;
 }) {
@@ -63,7 +65,15 @@ function Preview({
   ) : null;
   if (!size) return <p>Empty file</p>;
   if (extension(entry.name) === "blend")
-    return <BlendPreview path={entry.path} owner={owner} cover={cover} />;
+    return (
+      <BlendPreview
+        key={materialLevel}
+        path={entry.path}
+        owner={owner}
+        quality={materialLevel}
+        cover={cover}
+      />
+    );
   if (failed) {
     return cover ? (
       <>
@@ -226,6 +236,7 @@ export function Inspector({
             size={size}
             pack={pack}
             materials={materials.files}
+            materialLevel={materials.level}
             owner={{
               library,
               path: entry.path,

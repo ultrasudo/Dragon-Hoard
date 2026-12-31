@@ -84,7 +84,13 @@ export function createApp(
             );
         }
       } else if (pathname === "/api/blend" && library && req.method === "GET") {
-        await serveBlend(res, searchParams, library, controller.signal);
+        await serveBlend(
+          res,
+          searchParams,
+          library,
+          catalog,
+          controller.signal,
+        );
       } else if (pathname === "/api/archive" && library) {
         await serveArchive(
           req,

@@ -74,7 +74,6 @@ function Preview({
   const artwork = !coverFailed && assetArt(entry, pack, materials);
   const cover = artwork ? (
     <img
-      className="cover-art"
       alt={entry.name + " cover"}
       src={artwork}
       onError={() => setCoverFailed(true)}

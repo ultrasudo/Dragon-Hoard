@@ -206,9 +206,16 @@ article:hover {
 article.selected {
   border-color: var(--accent);
 }
+.grid:not(.list) article {
+  display: flex;
+  flex-direction: column;
+}
 .card {
   padding: 0 0 14px;
-  display: block;
+  flex: 1;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
   text-align: left;
   width: 100%;
   border-radius: 0;
@@ -217,14 +224,21 @@ article.selected {
   position: relative;
   display: grid;
   place-items: center;
-  aspect-ratio: 1.38;
+  flex: 1 0 auto;
+  width: 100%;
+  container-type: inline-size;
   background: radial-gradient(ellipse at center, #343840, #24272c);
   overflow: hidden;
 }
+.art:not(:has(img)) {
+  aspect-ratio: 4 / 3;
+}
 .art img {
-  position: absolute;
   width: 100%;
-  height: 100%;
+  /* Reserve space while loading, then follow the image within a compact row. */
+  aspect-ratio: auto 4 / 3;
+  min-height: 58px;
+  max-height: 125cqw;
   object-fit: contain;
 }
 .art svg,
@@ -323,9 +337,16 @@ aside header {
   justify-content: center;
   overflow: hidden;
 }
+.preview:has(> img, > video) {
+  min-height: 0;
+}
 .preview > * {
   max-width: 100%;
   max-height: 38vh;
+}
+.preview > :is(img, video) {
+  max-height: 52dvh;
+  object-fit: contain;
 }
 .model {
   width: 100%;

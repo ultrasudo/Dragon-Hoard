@@ -68,7 +68,7 @@ export function BlendPreview({
     );
   return (
     <>
-      <img className="cover-art" src={frame.url} alt="Blender scene preview" />
+      <img src={frame.url} alt="Blender scene preview" />
       {frame.missing > 0 && (
         <p className="blend-status" role="status">
           {frame.missing === 1

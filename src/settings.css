@@ -135,6 +135,11 @@ main > .title {
   height: var(--thumb);
   border-radius: 6px;
 }
+.list .art img {
+  position: absolute;
+  height: 100%;
+  min-height: 0;
+}
 .list .art > svg {
   width: 50%;
   height: 50%;

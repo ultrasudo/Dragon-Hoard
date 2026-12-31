@@ -5,6 +5,8 @@ import type { PreviewTarget } from "./artwork";
 declare global {
   interface Window {
     desktop?: {
+      onUpdate: (notify: () => void) => () => void;
+      restartForUpdate: () => Promise<void>;
       transfer: (
         id: string,
         action: Transfer,

@@ -19,6 +19,23 @@ npm start
 
 Choose **Open library** once. Dragon Hoard remembers the last directory you picked. Set `HOARD_ROOT` to override it at launch. Use **Refresh library** to rescan after adding or changing files.
 
+### Restart automatically after a push
+
+Use a clean checkout of `main` with a trusted `origin` remote and working Git credentials. From the repository, run the following once per desktop session.
+
+```sh
+git pull --ff-only
+npm run watch
+```
+
+Leave the terminal open. The launcher checks `origin/main` every 15 seconds. Local commits become visible to other computers only after a push. The launcher fetches, fast-forwards to the fetched commit, runs `npm ci` and relaunches with `npm start`. Several pushes between checks become one update. Only use this mode with a repository you trust to run code on your computer.
+
+The app restarts automatically when idle. If you have unsaved work or an open dialog, choose **Keep editing** or **Discard and restart**. After saving, click **Restart to update**. Closing the app normally stops the launcher. Local Git edits or divergent commits pause updates. The launcher never stashes, resets or pushes your changes.
+
+![Update prompt offering to keep editing or discard changes and restart](docs/screenshots/update.png)
+
+Set `HOARD_WATCH_SECONDS` to an integer from 2 to 3600 to change the interval. Use `npm start` for a session without automatic updates.
+
 ## Use a mounted NAS in the desktop app
 
 ```mermaid

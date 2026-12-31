@@ -19,7 +19,11 @@ export function Tags({ tags, edit }: { tags: string[]; edit: EditTag }) {
     }
   }
   return (
-    <section className="editor">
+    <section
+      className="editor"
+      aria-busy={pending}
+      data-unsaved={!!input.trim()}
+    >
       <h4>Tags</h4>
       <div className="chips">
         {tags.map((t) => (

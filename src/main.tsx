@@ -1,6 +1,7 @@
 import { useTransfers, OfflineSettings } from "./OfflineControls";
 import { ImportAsset } from "./ImportAsset";
 import { EditFiles, type FileAction } from "./EditFiles";
+import { UpdatePrompt } from "./UpdatePrompt";
 import { pageSize } from "./limits";
 import { PackDialog } from "./PackDialog";
 import { PreviewDialog, type PreviewSelection } from "./PreviewDialog";
@@ -115,6 +116,7 @@ function App() {
         />
       )}
       <main>
+        <UpdatePrompt selecting={!!marked?.size} />
         <header>
           <label>
             <Search />

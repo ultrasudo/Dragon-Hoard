@@ -2,8 +2,16 @@ import { desktopTransfers } from "./desktopTransfers";
 import { parseLayout } from "./layout";
 import { sourceLink } from "./assetDetails";
 import { readFile, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
 import { Catalog } from "./catalog";
-import { app, BrowserWindow, clipboard, dialog, ipcMain, shell } from "electron";
+import {
+  app,
+  BrowserWindow,
+  clipboard,
+  dialog,
+  ipcMain,
+  shell,
+} from "electron";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { once } from "node:events";
@@ -116,6 +124,31 @@ async function start() {
     app.quit();
   });
   await win.loadURL(origin);
+  const request = process.env.HOARD_UPDATE_SIGNAL;
+  if (request) watchForUpdate(win, request);
+}
+
+// Only the opt-in launcher supplies this per-run path. The renderer can
+// approve an outstanding restart, never select a command or checkout.
+function watchForUpdate(win: BrowserWindow, request: string) {
+  let notified = false;
+  const timer = setInterval(() => {
+    if (win.isDestroyed() || !existsSync(request)) return;
+    clearInterval(timer);
+    notified = true;
+    win.webContents.send("update-ready");
+  }, 1000);
+  win.once("closed", () => clearInterval(timer));
+  ipcMain.handle("restart-for-update", async (event) => {
+    if (
+      !notified ||
+      event.senderFrame !== win.webContents.mainFrame ||
+      !existsSync(request)
+    )
+      throw new Error("No update is pending.");
+    await writeFile(request + ".approved", "yes", { flag: "wx" });
+    win.close();
+  });
 }
 app
   .whenReady()

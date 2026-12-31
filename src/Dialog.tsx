@@ -24,6 +24,7 @@ export function Dialog({
     <dialog
       ref={ref}
       aria-label={title}
+      aria-busy={busy}
       onCancel={(e) => {
         e.preventDefault();
         e.stopPropagation();

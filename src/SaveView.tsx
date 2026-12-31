@@ -49,7 +49,7 @@ export function SaveView({
     }
   }
   return (
-    <div className="save-view">
+    <div className="save-view" aria-busy={busy}>
       <button type="button" disabled={busy || !!reason} onClick={save}>
         <Camera /> {busy ? "Saving…" : "Save view as preview"}
       </button>

@@ -1,5 +1,11 @@
 const { contextBridge, ipcRenderer } = require("electron");
 contextBridge.exposeInMainWorld("desktop", {
+  onUpdate: (notify) => {
+    const listener = () => notify();
+    ipcRenderer.on("update-ready", listener);
+    return () => ipcRenderer.removeListener("update-ready", listener);
+  },
+  restartForUpdate: () => ipcRenderer.invoke("restart-for-update"),
   downloadModel: (id, url) => ipcRenderer.invoke("download-model", id, url),
   stopDownload: () => ipcRenderer.send("stop-download"),
   openSource: (url) => ipcRenderer.invoke("open-source", url),

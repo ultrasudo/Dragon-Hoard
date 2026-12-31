@@ -36,6 +36,9 @@ function useDraftStore() {
 const DraftContext = createContext<ReturnType<typeof useDraftStore> | null>(
   null,
 );
+export function useHasDrafts() {
+  return !!useContext(DraftContext)?.drafts.size;
+}
 export function MetadataDrafts({ children }: { children: ReactNode }) {
   const store = useDraftStore();
   return (
@@ -131,6 +134,7 @@ export function MetadataEditor({
   return (
     <form
       className="metadata"
+      aria-busy={busy}
       onSubmit={(event) => {
         event.preventDefault();
         if (canSave && !busy) void submit();

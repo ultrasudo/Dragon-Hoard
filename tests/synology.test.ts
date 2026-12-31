@@ -46,6 +46,7 @@ function station() {
     downloads: [] as string[],
     logouts: 0,
     failUpload: "",
+    disconnectAt: "",
   };
   const info = (path: string, dir = false) => ({
     path: location.folder + "/" + path,
@@ -108,6 +109,10 @@ function station() {
     if (state.expired) return fail(106);
     if (method === "list") {
       const parent = JSON.parse(form.get("folder_path")!);
+      if (state.disconnectAt === parent) {
+        state.connected = false;
+        throw new TypeError("offline");
+      }
       assert.ok(
         parent === location.folder || parent.startsWith(location.folder + "/"),
       );
@@ -154,6 +159,10 @@ function station() {
     if (!file) return fail(408);
     if (method === "getinfo") return ok({ files: [info(path)] });
     assert.equal(method, "download");
+    if (state.disconnectAt === absolute) {
+      state.connected = false;
+      throw new TypeError("offline");
+    }
     state.downloads.push(path);
     const range = new Headers(options.headers)
       .get("range")
@@ -358,4 +367,62 @@ test("failed File Station uploads leave originals intact and never publish a par
   assert.equal(result.status, 403, await result.clone().text());
   assert.match(await result.text(), /File Station denied access/);
   assert.deepEqual(files, before);
+});
+
+test("a lost connection during a scan preserves the complete File Station index until a successful rescan", async (t) => {
+  const { gallery, state, files, root, catalog, send } = await setup(t);
+  const before = await gallery();
+  assert.equal(before.total, 2);
+  files.set("new.txt", Buffer.from("new file"));
+  state.disconnectAt = location.folder + "/Tree";
+  const offline = await gallery("refresh=1");
+  assert.equal(offline.drive?.online, false);
+  assert.equal(offline.total, 2);
+  state.connected = true;
+  state.disconnectAt = "";
+  const client = new Synology(location, send);
+  await client.login(auth);
+  const reopened = Library.synology(client, root);
+  t.after(() => reopened.drive!.close());
+  const cached = await catalog.gallery(reopened, new URLSearchParams());
+  assert.equal(cached.total, 2);
+  assert.equal(cached.drive?.online, true);
+  assert.deepEqual(state.downloads, ["Tree/Tree.obj.dragon-hoard.json"]);
+  const fresh = await catalog.gallery(
+    reopened,
+    new URLSearchParams("refresh=1"),
+  );
+  assert.equal(fresh.total, 3);
+  assert.equal(
+    fresh.assets.find((item) => item.path === "Tree/Tree.obj")?.details.creator,
+    "Studio",
+  );
+});
+
+test("a failed first scan never saves a partial File Station index", async (t) => {
+  const { gallery, state } = await setup(t);
+  state.disconnectAt = location.folder + "/Tree";
+  const failed = await gallery();
+  assert.equal(failed.drive?.online, false);
+  assert.equal(failed.drive?.scannedAt, 0);
+  assert.equal(failed.total, 0);
+  state.connected = true;
+  state.disconnectAt = "";
+  assert.equal((await gallery("refresh=1")).total, 2);
+});
+
+test("a lost connection while reading metadata never replaces the last good snapshot", async (t) => {
+  const { gallery, state, files } = await setup(t);
+  const snapshot = await gallery();
+  files.set("new.txt", Buffer.from("New asset"));
+  state.disconnectAt = location.folder + "/Tree/Tree.obj.dragon-hoard.json";
+  const failed = await gallery("refresh=1");
+  assert.equal(failed.drive?.online, false);
+  assert.equal(failed.drive?.scannedAt, snapshot.drive?.scannedAt);
+  assert.equal(failed.total, snapshot.total);
+  assert.equal(
+    failed.assets.find((asset) => asset.path === "Tree/Tree.obj")?.details
+      .storage,
+    "synced",
+  );
 });

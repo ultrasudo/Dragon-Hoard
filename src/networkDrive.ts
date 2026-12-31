@@ -128,7 +128,11 @@ export class NetworkDrive {
     }
   }
 
-  async listing(library: Library, refresh: boolean): Promise<Listing> {
+  async listing(
+    library: Library,
+    refresh: boolean,
+    loadMetadata: (listing: Listing) => Promise<boolean>,
+  ): Promise<Listing> {
     const saved = this.db
       .prepare("SELECT saved,entries,skipped FROM snapshot")
       .get();
@@ -145,7 +149,12 @@ export class NetworkDrive {
       if (listing) {
         if (this.hadFiles && !listing.entries.length) {
           this.online = false;
-        } else if (!saved || !listing.skipped) {
+        } else if (saved && listing.skipped) {
+          // A partial scan must not replace the complete index or mark
+          // sidecars as missing. Access to the root may still be fine.
+          skipped = listing.skipped;
+          await this.check();
+        } else if (await loadMetadata(listing)) {
           this.scannedAt = Date.now();
           this.hadFiles = !!listing.entries.length;
           this.db
@@ -160,10 +169,8 @@ export class NetworkDrive {
           this.dirty = false;
           return listing;
         } else {
-          // A partial scan must not replace the complete index or mark
-          // sidecars as missing. Access to the root may still be fine.
-          skipped = listing.skipped;
-          await this.check();
+          // A File Station disconnect while reading sidecars also invalidates the scan.
+          this.online = false;
         }
       }
     }
@@ -172,7 +179,6 @@ export class NetworkDrive {
       entries: saved ? JSON.parse(String(saved.entries)) : [],
       skipped,
       sidecars: new Set(),
-      cached: true,
     };
   }
 

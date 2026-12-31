@@ -311,17 +311,8 @@ export class MetadataStore {
   restore(library: Library, listing: Listing) {
     return this.serial(async () => {
       const { id } = library;
-      for (const row of this.db
-        .prepare(
-          "SELECT path,digest FROM metadata_files WHERE library=? AND storage='synced'",
-        )
-        .all(id)) {
-        if (!listing.sidecars.has(String(row.path)))
-          this.status(id, String(row.path), "missing", String(row.digest));
-      }
-      if (!listing.sidecars.size) return;
-      for (const { path, name } of listing.entries) {
-        if (!listing.sidecars.has(path)) continue;
+      let disconnected = false;
+      const restoreOne = async ({ path, name }: Entry) => {
         const current = this.get(id, path);
         const previous = this.digest(id, path);
         let file;
@@ -333,24 +324,28 @@ export class MetadataStore {
               )
             : await readSidecar(await library.assertFile(path));
         } catch {
+          if (library.synology && !(await library.synology.available())) {
+            disconnected = true;
+            return;
+          }
           if (!current.revision) this.credits(id, path, "", "");
           const pending =
             current.storage === "catalog" || current.storage === "conflict";
           this.status(id, path, pending ? "conflict" : "unreadable", previous);
-          continue;
+          return;
         }
-        if (!file) continue;
+        if (!file) return;
         if (file.digest === previous) {
           if (current.storage === "missing" || current.storage === "unreadable")
             this.status(id, path, "synced", previous);
-          continue;
+          return;
         }
         if (
           current.revision &&
           (current.storage === "catalog" || current.storage === "conflict")
         ) {
           this.status(id, path, "conflict", previous);
-          continue;
+          return;
         }
         const { source, creator, license, tags, files } = file.metadata;
         const existing =
@@ -376,7 +371,34 @@ export class MetadataStore {
           const merged = existing.some((tag) => !tags.includes(tag));
           this.status(id, path, merged ? "catalog" : "synced", file.digest);
         });
+      };
+      if (listing.sidecars.size) {
+        const batch: Promise<void>[] = [];
+        for (const entry of listing.entries) {
+          if (!listing.sidecars.has(entry.path)) continue;
+          if (!library.synology) {
+            await restoreOne(entry);
+            continue;
+          }
+          batch.push(restoreOne(entry));
+          if (batch.length === 4) {
+            await Promise.all(batch);
+            if (disconnected) return false;
+            batch.length = 0;
+          }
+        }
+        await Promise.all(batch);
+        if (disconnected) return false;
       }
+      for (const row of this.db
+        .prepare(
+          "SELECT path,digest FROM metadata_files WHERE library=? AND storage='synced'",
+        )
+        .all(id)) {
+        if (!listing.sidecars.has(String(row.path)))
+          this.status(id, String(row.path), "missing", String(row.digest));
+      }
+      return true;
     });
   }
 }

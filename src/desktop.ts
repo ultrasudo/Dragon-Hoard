@@ -134,7 +134,6 @@ async function start() {
         client = new Synology(location);
         await client.login(auth);
         const next = Library.synology(client, cache);
-        next.drive!.invalidate();
         await switchLibrary(
           next,
           "synology:" + JSON.stringify(client.location),

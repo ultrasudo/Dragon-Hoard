@@ -131,10 +131,12 @@ export class Catalog {
   scan(library: Library, refresh = false) {
     if (this.snapshot?.library !== library || refresh) {
       const read = library.drive
-        ? library.drive.listing(library, refresh)
+        ? library.drive.listing(library, refresh, (listing) =>
+            this.metadata.restore(library, listing),
+          )
         : library.scan();
       const scan = read.then(async (listing) => {
-        if (!listing.cached) await this.metadata.restore(library, listing);
+        if (!library.drive) await this.metadata.restore(library, listing);
         const entries = groupUnreal(
           this.metadata.groupFiles(library.id, listing.entries),
         );

@@ -25,7 +25,6 @@ export interface Listing {
   entries: Entry[];
   sidecars: Set<string>;
   skipped: number;
-  cached?: boolean;
 }
 
 function allowed(name: string) {
@@ -141,18 +140,13 @@ export class Library {
   }
 
   async scan(): Promise<Listing> {
-    const pending: (Entry & { projectRoot?: string })[] = [
-      { name: "", path: "" },
-    ];
+    type Folder = Entry & { projectRoot?: string };
+    const pending: Folder[] = [{ name: "", path: "" }];
     const entries: Entry[] = [];
     const sidecars = new Set<string>();
     let skipped = 0;
-    while (pending.length) {
-      const {
-        path: parent,
-        unityMetadata: inherited,
-        projectRoot,
-      } = pending.pop()!;
+    const visit = async (folder: Folder) => {
+      const { path: parent, unityMetadata: inherited, projectRoot } = folder;
       try {
         const children = this.synology
           ? await this.synology.children(parent)
@@ -199,9 +193,17 @@ export class Library {
           if (child.isFile()) entries.push(entry);
         }
       } catch (error) {
-        if (!parent) throw error;
+        // A lost connection invalidates the entire scan. An unreadable
+        // subfolder on a reachable share can still be reported as skipped.
+        if (!parent || (this.synology && !(await this.synology.available())))
+          throw error;
         skipped++;
       }
+    };
+    // Limit in-flight requests even on shares with thousands of directories.
+    while (pending.length) {
+      if (this.synology) await Promise.all(pending.splice(-4).map(visit));
+      else await visit(pending.pop()!);
     }
     const collator = new Intl.Collator(undefined, {
       numeric: true,

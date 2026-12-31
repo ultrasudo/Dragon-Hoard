@@ -336,6 +336,12 @@ aside header {
   padding: 14px;
   text-align: center;
   margin: 0;
+  overflow: auto;
+}
+.blend-status span {
+  display: block;
+  margin: 6px 0;
+  color: var(--accent);
 }
 .save-view {
   display: grid;

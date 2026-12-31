@@ -12,7 +12,7 @@ import type { ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { extension } from "./formats";
+import { assetKind, extension } from "./formats";
 import type { Catalog } from "./catalog";
 import type { Library } from "./library";
 import { variantMaterials } from "./modelFiles";
@@ -55,10 +55,15 @@ class RenderError extends Error {
   }
 }
 
-type TextureFiles = Record<string, string>;
+type TextureFiles = {
+  selected: Record<string, string>;
+  other: Record<string, string>;
+};
+type TextureLink = { name: string; path: string; fallback?: boolean };
 interface Frame {
   image: Buffer;
   missing: number;
+  names: string[];
 }
 
 async function render(
@@ -145,10 +150,15 @@ async function render(
     const bytes = await readFile(output, { signal });
     if (bytes.toString("hex", 0, 8) !== "89504e470d0a1a0a")
       throw new Error("Invalid render");
-    const { missing } = JSON.parse(await readFile(report, "utf8"));
-    if (!Number.isSafeInteger(missing) || missing < 0)
+    const { missing, names } = JSON.parse(await readFile(report, "utf8"));
+    if (
+      !Number.isSafeInteger(missing) ||
+      missing < 0 ||
+      !Array.isArray(names) ||
+      !names.every((name) => typeof name === "string")
+    )
       throw new Error("Invalid render report");
-    return { image: bytes, missing };
+    return { image: bytes, missing, names };
   } finally {
     await rm(work, { recursive: true, force: true });
   }
@@ -167,20 +177,25 @@ async function revision(file: string) {
 function frame(
   file: string,
   library: Library,
-  materials: ReturnType<typeof variantMaterials>,
+  materials: TextureLink[],
   signal: AbortSignal,
 ) {
   const next = queue.then(async () => {
     signal.throwIfAborted();
     const blender = executable();
-    const textures: TextureFiles = Object.create(null);
+    const textures: TextureFiles = {
+      selected: Object.create(null),
+      other: Object.create(null),
+    };
     const versions: unknown[] = [blender, await revision(file)];
-    for (const { name, path } of materials) {
+    for (const { name, path, fallback } of materials) {
       signal.throwIfAborted();
+      if (assetKind(path) !== "Images") continue;
       try {
         const texture = await library.mediaFile(path);
-        versions.push([name, await revision(texture)]);
-        textures[name] = texture;
+        const group = fallback ? "other" : "selected";
+        versions.push([group, name, await revision(texture)]);
+        textures[group][name] = texture;
       } catch {
         // A missing attachment should not prevent previewing the mesh.
       }
@@ -216,20 +231,47 @@ export async function serveBlend(
     return;
   }
   const file = await library.mediaFile(path);
-  let materials: ReturnType<typeof variantMaterials> = [];
+  const materials: TextureLink[] = [];
   if (params.has("quality")) {
     const { entries } = await catalog.scan(library);
     const entry = entries.find((item) => item.path === params.get("asset"));
     try {
-      materials = variantMaterials(entry, path, params.get("quality"));
+      const quality = params.get("quality");
+      const selected = variantMaterials(entry, path, quality);
+      materials.push(...selected);
+      // A scene can use a 4K base color with a 1K roughness map and a 2K
+      // environment. Do not substitute another copy of a selected filename.
+      const basename = (name: string) =>
+        name.split("/").pop()!.normalize().toLowerCase();
+      const reserved = new Set(selected.map((item) => basename(item.name)));
+      for (const item of entry?.files?.model?.materials ?? []) {
+        if (
+          item.quality === quality ||
+          item.quality === "Shared" ||
+          reserved.has(basename(item.path))
+        )
+          continue;
+        materials.push({ name: item.path, path: item.path, fallback: true });
+      }
     } catch {
       res.writeHead(400).end("Unknown material set. Refresh the library.");
       return;
     }
   }
   try {
-    const { image, missing } = await frame(file, library, materials, signal);
-    if (missing) res.setHeader("X-Hoard-Missing-Textures", missing);
+    const { image, missing, names } = await frame(
+      file,
+      library,
+      materials,
+      signal,
+    );
+    if (missing) {
+      res.setHeader("X-Hoard-Missing-Textures", missing);
+      res.setHeader(
+        "X-Hoard-Missing-Names",
+        encodeURIComponent(JSON.stringify(names)),
+      );
+    }
     res.writeHead(200, { "Content-Type": "image/png" }).end(image);
   } catch (error) {
     if (signal.aborted) return;

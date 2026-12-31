@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import sys
 import unicodedata
 
@@ -14,23 +15,49 @@ def path_key(path):
     return unicodedata.normalize("NFC", path.replace("\\", "/")).casefold()
 
 
-def attachment(path, textures):
+def texture_keys(path):
+    name = path.rsplit("/", 1)[-1]
+    stem = os.path.splitext(name)[0]
+    parts = re.split(r"[-_. ]+", stem)
+    base = tuple(p for p in parts if p and not re.fullmatch(
+        r"(?:[1248]|16)k|128|256|512|1024|2048|4096|8192|16384", p
+    ))
+    return name, stem, base
+
+
+def texture_index(files):
+    index = {}
+    for path, file in files.items():
+        path = path_key(path)
+        for rank, key in enumerate(texture_keys(path)):
+            if key:
+                index.setdefault((rank, key), []).append((path, file))
+    return index
+
+
+def attachment(path, index):
+    # Exact names win, then the same map in another format or resolution.
+    # If names repeat, require a unique best match among the parent folders.
     key = path_key(path)
-    name = key.rsplit("/", 1)[-1]
-    candidates = [
-        (k, file) for k, file in textures.items() if k.rsplit("/", 1)[-1] == name
-    ]
-    if len(candidates) == 1:
-        return candidates[0][1]
-    # Two materials can both have a basecolor.png. Only choose a match
-    # when its parent folders distinguish it from the other candidates.
-    matches = [
-        (k, file) for k, file in candidates
-        if ("/" + key).endswith("/" + k) and ("/" in k or key == k)
-    ]
-    if matches:
-        return max(matches, key=lambda item: len(item[0]))[1]
-    return None
+    for rank, token in enumerate(texture_keys(key)):
+        candidates = index.get((rank, token))
+        if not candidates:
+            continue
+        if len(candidates) == 1:
+            return candidates[0][1]
+        parents = key.split("/")[-2::-1]
+        best, match = 0, None
+        for candidate, file in candidates:
+            score = 0
+            for a, b in zip(parents, candidate.split("/")[-2::-1]):
+                if a != b:
+                    break
+                score += 1
+            if score > best:
+                best, match = score, file
+            elif score == best:
+                match = None
+        return match
 
 
 def resolve_texture(image, textures):
@@ -39,10 +66,14 @@ def resolve_texture(image, textures):
     if image.source == "TILED":
         # Blender expands UDIM tokens. The literal path isn't a filename.
         return image.size[0] > 0
-    selected = attachment(image.filepath, textures)
+    selected = attachment(image.filepath, textures["selected"])
+    original = bpy.path.abspath(image.filepath, library=image.library)
+    if not selected and not os.path.isfile(original):
+        selected = attachment(image.filepath, textures["other"])
     if selected:
         image.filepath = selected
-    elif not os.path.isfile(bpy.path.abspath(image.filepath, library=image.library)):
+        image.reload()
+    elif not os.path.isfile(original):
         # Try common loose-file layouts without walking the network drive.
         name = image.filepath.replace("\\", "/").rsplit("/", 1)[-1]
         if not name or name.startswith(".") or ":" in name:
@@ -55,6 +86,7 @@ def resolve_texture(image, textures):
                 continue
             if os.path.isfile(file):
                 image.filepath = file
+                image.reload()
                 break
         else:
             return False
@@ -65,14 +97,16 @@ def resolve_texture(image, textures):
 def reconnect_textures(scene, textures):
     resolved = {}
     visited = set()
+    environment = False
 
-    def visit(tree):
+    def visit(tree, world=False):
+        nonlocal environment
         if not tree or tree in visited:
             return
         visited.add(tree)
         for node in tree.nodes:
             if node.type == "GROUP":
-                visit(node.node_tree)
+                visit(node.node_tree, world)
             if node.type not in {"TEX_IMAGE", "TEX_ENVIRONMENT"} or not node.image:
                 continue
             if not any(output.is_linked for output in node.outputs):
@@ -83,6 +117,8 @@ def reconnect_textures(scene, textures):
                     resolved[image] = resolve_texture(image, textures)
                 except (OSError, RuntimeError):
                     resolved[image] = False
+            if world and resolved[image]:
+                environment = True
             if not resolved[image]:
                 # Leave working maps intact. Disconnected inputs use their
                 # shader defaults in this temporary Blender process only.
@@ -90,10 +126,15 @@ def reconnect_textures(scene, textures):
                     for link in list(output.links):
                         tree.links.remove(link)
 
-    for block in (*bpy.data.materials, *bpy.data.lights, scene.world):
-        if block:
-            visit(block.node_tree)
-    return sum(not found for found in resolved.values())
+    if scene.world:
+        visit(scene.world.node_tree, world=True)
+    for block in (*bpy.data.materials, *bpy.data.lights):
+        visit(block.node_tree)
+    missing = [
+        image.filepath.replace("\\", "/").rsplit("/", 1)[-1] or image.name
+        for image, found in resolved.items() if not found
+    ]
+    return missing, environment
 
 
 def frame_model(scene):
@@ -125,10 +166,10 @@ def frame_model(scene):
 
 def preview(source, output, manifest, report):
     with open(manifest, encoding="utf8") as stream:
-        textures = {path_key(k): v for k, v in json.load(stream).items()}
+        textures = {key: texture_index(files) for key, files in json.load(stream).items()}
     bpy.ops.wm.open_mainfile(filepath=source, load_ui=False, use_scripts=False)
     scene = bpy.context.scene
-    missing = reconnect_textures(scene, textures)
+    missing, environment = reconnect_textures(scene, textures)
     render = scene.render
     aspect = 1
     if scene.camera and scene.camera.type == "CAMERA":
@@ -160,7 +201,7 @@ def preview(source, output, manifest, report):
     render.image_settings.color_mode = "RGBA"
     render.image_settings.color_depth = "8"
 
-    if not any(obj.type == "LIGHT" and not obj.hide_render for obj in scene.objects):
+    if not environment and not any(obj.type == "LIGHT" and not obj.hide_render for obj in scene.objects):
         world = bpy.data.worlds.new("Preview fill")
         world.color = (0.45, 0.45, 0.45)
         scene.world = world
@@ -173,7 +214,7 @@ def preview(source, output, manifest, report):
     bpy.ops.render.render(write_still=False)
     bpy.data.images["Render Result"].save_render(output, scene=scene)
     with open(report, "w", encoding="utf8") as stream:
-        json.dump({"missing": missing}, stream)
+        json.dump({"missing": len(missing), "names": [name[:96] for name in missing[:4]]}, stream)
 
 
 preview(*sys.argv[-4:])

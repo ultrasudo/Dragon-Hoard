@@ -236,6 +236,9 @@ bpy.ops.wm.save_as_mainfile(filepath=sys.argv[-1])
       );
       return {
         missing: result.headers.get("X-Hoard-Missing-Textures"),
+        names: decodeURIComponent(
+          result.headers.get("X-Hoard-Missing-Names") ?? "",
+        ),
         value: g,
       };
     };
@@ -248,6 +251,7 @@ bpy.ops.wm.save_as_mainfile(filepath=sys.argv[-1])
     assert.equal(high.missing, null);
     const low = await render("Low");
     assert.equal(low.missing, "1");
+    assert.deepEqual(JSON.parse(low.names), ["paint.png"]);
     assert.ok(
       low.value > high.value + 35,
       "The attached dark texture should replace the default shader color",
@@ -260,5 +264,84 @@ bpy.ops.wm.save_as_mainfile(filepath=sys.argv[-1])
     await writeFile(join(root, "Formats", "Textures", "paint.png"), texture);
     assert.deepEqual(await render(), high);
     assert.deepEqual(await readFile(join(root, scene)), source);
+  },
+);
+
+test(
+  "Blender reconnects a renamed map and a differently sized EXR world on the same asset",
+  { timeout: 120000 },
+  async (t) => {
+    const blender = await findBlender(t);
+    if (!blender) return;
+    const { root, request } = await fixture(t);
+    const scene = "Tile.blend";
+    const maps = [
+      { quality: "2K", path: "Tile_2K_Roughness.exr" },
+      { quality: "1K", path: "Studio_1K.exr" },
+    ];
+    for (const map of maps)
+      await mkdir(join(root, "Materials", map.quality), { recursive: true });
+    const setup = await run(blender, [
+      "--background",
+      "--factory-startup",
+      "--disable-autoexec",
+      "--threads",
+      "2",
+      "--python-exit-code",
+      "1",
+      "--python-expr",
+      `
+import bpy, sys, shutil, os
+source = os.path.join(bpy.utils.system_resource("DATAFILES"), "studiolights", "world", "studio.exr")
+if not source or not os.path.isfile(source):
+    print("Missing test studio")
+else:
+    scene = bpy.context.scene
+    bpy.data.objects.remove(bpy.data.objects["Light"], do_unlink=True)
+    tree = bpy.data.objects["Cube"].active_material.node_tree
+    tex = tree.nodes.new("ShaderNodeTexImage")
+    tex.image = bpy.data.images.load(source)
+    tex.image.filepath = "//old/Tile_4K_Roughness.tiff"
+    tree.links.new(tex.outputs["Color"], tree.nodes.get("Principled BSDF").inputs["Roughness"])
+    world = scene.world.node_tree
+    env = world.nodes.new("ShaderNodeTexEnvironment")
+    env.image = bpy.data.images.load(source)
+    env.image.filepath = "//old/Studio.hdr"
+    world.links.new(env.outputs["Color"], world.nodes.get("Background").inputs["Color"])
+    for target in sys.argv[-2:]:
+        shutil.copyfile(source, target)
+    bpy.ops.wm.save_as_mainfile(filepath=sys.argv[-3])
+`,
+      "--",
+      join(root, scene),
+      ...maps.map((m) => join(root, "Materials", m.quality, m.path)),
+    ]);
+    if (setup.stdout.includes("Missing test studio"))
+      return t.skip("Blender studio fixture unavailable");
+    await writeFile(
+      join(root, scene + ".dragon-hoard.json"),
+      JSON.stringify({
+        version: 1,
+        tags: [],
+        creator: "",
+        source: "",
+        license: "",
+        files: {
+          formats: [],
+          previews: [],
+          model: {
+            variants: [{ name: scene, quality: "Default", format: "Blender" }],
+            materials: maps,
+          },
+        },
+      }),
+    );
+    const response = await request(scene, undefined, undefined, {
+      asset: scene,
+      quality: "2K",
+    });
+    if (!response.ok) assert.fail(await response.text());
+    await response.arrayBuffer();
+    assert.equal(response.headers.get("X-Hoard-Missing-Textures"), null);
   },
 );

@@ -16,6 +16,7 @@ export function BlendPreview({
     url: string;
     image: Blob;
     missing: number;
+    names: string[];
   }>();
   const [error, setError] = useState("");
   const { library, path: asset } = owner;
@@ -39,6 +40,11 @@ export function BlendPreview({
         url,
         image,
         missing: Number(response.headers.get("X-Hoard-Missing-Textures")),
+        names: JSON.parse(
+          decodeURIComponent(
+            response.headers.get("X-Hoard-Missing-Names") ?? "[]",
+          ),
+        ),
       });
     }
     load().catch((cause) => {
@@ -68,8 +74,14 @@ export function BlendPreview({
           {frame.missing === 1
             ? "1 texture is unavailable."
             : frame.missing + " textures are unavailable."}{" "}
-          Showing fallback colors. Restore the files or pack them into the
-          .blend, then reopen the preview.
+          {frame.names.length > 0 && (
+            <span>
+              {frame.names.join(", ")}
+              {frame.missing > frame.names.length && "…"}
+            </span>
+          )}
+          Using fallback colors. Check the map names in Edit files &amp;
+          textures or pack them in Blender.
         </p>
       )}
       <SaveView owner={owner} view={{ snapshot: async () => frame.image }} />

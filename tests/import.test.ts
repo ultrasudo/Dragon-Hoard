@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import {
   cp,
+  lstat,
   mkdir,
   mkdtemp,
   readFile,
@@ -241,6 +242,31 @@ test("reuse a specific attached license without uploading it or depending on its
     ),
     await terms.text(),
   );
+});
+
+test("identical license uploads share storage across names, different contents stay separate", async (t) => {
+  const { root, send } = await setup(t);
+  const files = [
+    ["Tree", terms],
+    ["Pine", new File([terms], "Agreement.txt")],
+    ["Oak", new File(["x".repeat(terms.size)], terms.name)],
+    [
+      "Birch",
+      { asset: "Tree/Tree.fbx", name: terms.name, license: credits.license },
+    ],
+  ] as const;
+  const ids = [];
+  for (const [name, file] of files) {
+    const res = await send(
+      importBody(credits, primary, [], [], file),
+      name + ".fbx",
+    );
+    assert.equal(res.status, 201, res.ok ? "" : await res.text());
+    ids.push((await lstat(join(root, name, "License", file.name))).ino);
+  }
+  assert.equal(ids[0], ids[1]);
+  assert.notEqual(ids[0], ids[2]);
+  assert.equal(ids[0], ids[3]);
 });
 
 test("license reuse rejects arbitrary files, stale selections and a changed library without publishing", async (t) => {
@@ -1377,6 +1403,10 @@ test("metadata can attach and reuse a license without losing the other files", a
   );
   assert.equal(await readFile(original, "utf8"), await terms.text());
   assert.deepEqual(await readdir(join(root, "Stone/License")), ["Terms.txt"]);
+  assert.equal(
+    (await lstat(original)).ino,
+    (await lstat(join(root, "Stone/License/Terms.txt"))).ino,
+  );
   const fresh = new Catalog();
   t.after(() => fresh.close());
   const restored = (
@@ -1384,6 +1414,29 @@ test("metadata can attach and reuse a license without losing the other files", a
   ).assets[0];
   assert.equal(restored.files?.licenseFile, "Stone/License/Terms.txt");
   assert.equal(restored.details.license, data.license);
+});
+
+test("loose assets reuse one matching license path and removing one asset leaves the other intact", async (t) => {
+  const { base, library, root, gallery } = await setup(t);
+  for (const path of ["First.obj", "Second.obj"])
+    await writeFile(join(root, path), "mesh");
+  await gallery("refresh=1");
+  const data = { ...credits, name: terms.name, revision: 0 };
+  const first = fileEditor(base, library, "First.obj");
+  const second = fileEditor(base, library, "Second.obj");
+  for (const editor of [first, second]) {
+    const res = await editor.save(data, [terms], "license");
+    assert.equal(res.status, 200, res.ok ? "" : await res.text());
+  }
+  assert.equal((await gallery("view=licenses")).total, 2);
+  const { version, affected } = await first.load();
+  assert.ok(!affected.includes("License/Terms.txt"));
+  assert.equal((await first.save({ version }, [], "delete")).status, 200);
+  assert.equal(
+    await readFile(join(root, "License/Terms.txt"), "utf8"),
+    await terms.text(),
+  );
+  assert.ok((await second.load()).affected.includes("License/Terms.txt"));
 });
 
 test("a failed license attachment leaves saved metadata and the previous file alone", async (t) => {

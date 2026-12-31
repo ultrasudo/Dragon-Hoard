@@ -1,29 +1,14 @@
 import { isArchive } from "./formats";
 import { manifestHeader } from "./assetFiles";
-import { importBundle, ImportError } from "./importBundle";
-import { constants } from "node:fs";
-import { copyFile, link, open, unlink } from "node:fs/promises";
+import { importBundle } from "./importBundle";
+import { ImportError, publishFile } from "./fileStorage";
+import { open, unlink } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { occupied, type Library } from "./library";
 import type { Catalog } from "./catalog";
 import { metadataSuffix } from "./assetDetails";
-
-export async function publishFile(temp: string, target: string) {
-  try {
-    await link(temp, target);
-  } catch (error) {
-    // Some SMB shares do not support hard links.
-    if (
-      !["ENOTSUP", "EOPNOTSUPP", "EPERM", "ENOSYS"].includes(
-        (error as NodeJS.ErrnoException).code ?? "",
-      )
-    )
-      throw error;
-    await copyFile(temp, target, constants.COPYFILE_EXCL);
-  }
-}
 
 // Stage in the destination directory so a failed transfer never appears in
 // a scan. Both publication methods refuse an existing file or link.

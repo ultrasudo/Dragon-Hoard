@@ -102,7 +102,7 @@ For an asset with multiple files, use the same dialog.
 
 - **Add formats** (or **Add models** for a 3D model) attaches other versions you already have, such as OBJ and GLB copies of an FBX. Each file keeps its own name. Dragon Hoard does not convert between formats.
 - Enter **Publisher / creator**, **Source** and **License** as needed. The license can be a name or URL.
-- Under **License file**, choose **Attach file** to upload a document or **Use existing** to search this library by filename, license, creator or asset. Check the source asset path when names match. Choosing a file fills an empty **License** field and saves an independent copy in the new asset folder.
+- Under **License file**, choose **Attach file** to upload a document or **Use existing** to search this library by filename, license, creator or asset. Check the source asset path when names match. Choosing a saved document fills an empty **License** field.
 - **Add previews** accepts multiple images and videos. The first image is the cover. Select the star on a different image to use it instead. Remove a file with × before importing.
 
 If you include details or attachments, Dragon Hoard shows the new folder name before you confirm. It copies everything into that folder and opens a single asset card. Imports need write access and never merge into an existing folder. If there is a conflict, change the main file name. For Synology, see the mount setting below.
@@ -220,6 +220,8 @@ Only open scenes you trust. Automatic script execution is disabled, but Blender 
 2. Under **License file**, choose **Attach file** to select a document from your computer or **Use existing** to search licenses already attached in this library. **Replace file** lets you change a saved attachment. Remove a pending selection with **×** to keep the original. For an HDRI that belongs to a model, change the attachment on the parent model.
 3. Unsaved drafts stay in this app session when you switch assets. Click **Save metadata** before closing or reloading the app. The app saves your credits and current tags in the catalog and tries to write a small JSON file beside the asset. Check the status below the button to confirm both copies were saved. You can also save an asset that has only tags. Once saved, future tag edits update the JSON file automatically.
 4. When moving or backing up a file, keep the pair together. For `Knight.fbx`, include `Knight.fbx.dragon-hoard.json` and the `License` folder if attached. If you rename the asset, rename the JSON file to match. Files imported separately have independent metadata. Keep grouped formats in their asset folder. Opening the folder in a fresh catalog or clicking **Refresh library** reads those files automatically.
+
+Dragon Hoard checks license uploads by content. Identical documents share storage through hard links when the drive supports them. Each asset folder keeps a usable license file even if you move the original asset. Drives without hard links get a separate copy. Editing a hard-linked file in place outside Dragon Hoard changes all its links. Use **Replace file** in the app to change just one asset. For assets sharing a folder, choose a new filename if the existing one belongs to another asset with different terms.
 
 Dragon Hoard reserves the `.dragon-hoard.json` suffix for metadata and omits those files from the gallery. Each file contains a format version, source, creator and tags, plus any license and attachment names. Only include source links you are comfortable sharing with anyone who has access to the library.
 

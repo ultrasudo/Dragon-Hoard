@@ -144,7 +144,7 @@ export function importBody(
     ...formats.map((item) => ("file" in item ? item.file : item)),
     ...previews,
   ];
-  // A reused license is copied on the server. The source asset is only
+  // A reused license is resolved on the server. The source asset is only
   // part of the request, never part of the portable metadata.
   const licenseFrom =
     licenseFile && "asset" in licenseFile ? licenseFile.asset : undefined;

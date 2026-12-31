@@ -77,7 +77,7 @@ function LicensePicker({ library, choose, close }: Props) {
   return (
     <Dialog
       title="Choose a license file"
-      subtitle="A copy will be saved with this asset."
+      subtitle="Reuse a document already in this library."
       busy={false}
       close={close}
     >

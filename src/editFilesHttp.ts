@@ -23,8 +23,14 @@ import {
 } from "./assetFiles";
 import type { Catalog } from "./catalog";
 import { editablePaths, type FileInventory } from "./fileEdits";
-import { publishFile } from "./importHttp";
-import { copyLicense, reader, ImportError } from "./importBundle";
+import {
+  publishFile,
+  matchingLicense,
+  stageLicense,
+  ImportError,
+  type LicenseMatch,
+} from "./fileStorage";
+import { reader } from "./importBundle";
 import {
   occupied,
   validLibraryName,
@@ -75,11 +81,17 @@ async function inventory(
   const owned = new Set([...ownedPaths(entry), ...editable]);
   if (entry.unityMetadata?.includes(path + ".meta")) owned.add(path + ".meta");
   if (entry.cover) owned.add(entry.cover);
+  let sharedLicense: string | undefined;
   for (const other of entries) {
     if (other === entry || other.hdri) continue;
     for (const item of ownedPaths(other)) {
       if (!owned.has(item)) continue;
-      if (item === entry.cover) owned.delete(item);
+      if (
+        item === entry.files?.licenseFile &&
+        item === other.files?.licenseFile
+      )
+        sharedLicense = item;
+      else if (item === entry.cover) owned.delete(item);
       else
         throw new ImportError(
           "Another asset shares one of these files. Separate the files before editing.",
@@ -90,7 +102,7 @@ async function inventory(
   }
   const revision = catalog.metadata.get(library.id, path).revision;
   const hash = createHash("sha256").update(
-    JSON.stringify([path, metadata, revision]),
+    JSON.stringify([path, metadata, revision, sharedLicense]),
   );
   const sizes = new Map<string, number>();
   for (const item of owned) {
@@ -99,7 +111,7 @@ async function inventory(
     if (info) sizes.set(item, info.size);
   }
   if (!sizes.has(path)) throw stale();
-  const affected = [...sizes.keys()];
+  const affected = [...sizes.keys()].filter((item) => item !== sharedLicense);
   if (await occupied(join(library.directory, path + metadataSuffix)))
     affected.push(path + metadataSuffix);
   const items = editable.map((path) => ({
@@ -118,6 +130,7 @@ interface Plan {
   retire: string[];
   credits?: ReturnType<typeof readCredits>;
   licenseFrom?: string;
+  reuse?: { match: LicenseMatch; staged: string };
 }
 function plan(
   current: FileInventory,
@@ -170,8 +183,9 @@ function plan(
     changes.set(target, source);
   }
   if (bytes !== 0) throw invalid();
+  const owned = new Set(current.affected);
   const retire = current.items
-    .filter((item) => !item.missing && !unchanged.has(item.path))
+    .filter((item) => owned.has(item.path) && !unchanged.has(item.path))
     .map((item) => item.path);
   return { files, changes, retire };
 }
@@ -333,6 +347,13 @@ async function apply(
       )
         throw stale();
       try {
+        if (edit?.reuse)
+          await stageLicense(
+            library,
+            edit.reuse.match,
+            edit.reuse.staged,
+            signal,
+          );
         if (trash && edit && current.affected.includes(meta)) {
           await mkdir(dirname(join(trash, meta)), { recursive: true });
           await copyFile(
@@ -454,14 +475,23 @@ export async function serveFileEdits(
     const stage = await mkdtemp(join(library.directory, ".hoard-upload-"));
     try {
       const edit = await receive(req, current, stage, action, signal);
-      if (edit?.licenseFrom)
-        await copyLicense(
+      const license =
+        edit?.files.licenseFile && assetPaths(path, edit.files).licenseFile;
+      if (edit && license && typeof edit.changes.get(license) === "number") {
+        const staged = join(stage, license);
+        const match = await matchingLicense(
           library,
           catalog,
+          license,
+          staged,
           edit.licenseFrom,
-          edit.files.licenseFile!,
-          join(stage, dirname(path)),
+          signal,
         );
+        if (match?.path === license) {
+          edit.changes.delete(license);
+          edit.retire = edit.retire.filter((item) => item !== license);
+        } else if (match) edit.reuse = { match, staged };
+      }
       if (edit && action === "save")
         await refreshHdriSizes(library, current, edit, stage);
       const result = await apply(

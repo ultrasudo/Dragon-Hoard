@@ -1,3 +1,4 @@
+import { digest } from "./fileStorage";
 import { createHash, randomUUID } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
 import { lstat, link, mkdir, rename, unlink } from "node:fs/promises";
@@ -16,13 +17,6 @@ async function inspect(path: string) {
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
   }
-}
-
-async function digest(file: string, signal: AbortSignal) {
-  const hash = createHash("sha256");
-  for await (const block of createReadStream(file, { signal }))
-    hash.update(block);
-  return hash.digest("hex");
 }
 
 // All mutations are confined to an app-owned directory. No copy operation

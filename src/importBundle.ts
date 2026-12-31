@@ -1,16 +1,8 @@
 import { checkUnrealPaths } from "./unrealImport";
-import { constants } from "node:fs";
-import {
-  copyFile,
-  mkdir,
-  mkdtemp,
-  open,
-  readFile,
-  rename,
-  rm,
-} from "node:fs/promises";
+import { ImportError, matchingLicense, stageLicense } from "./fileStorage";
+import { mkdir, mkdtemp, open, readFile, rename, rm } from "node:fs/promises";
 import type { IncomingMessage } from "node:http";
-import { basename, join } from "node:path";
+import { join } from "node:path";
 import {
   assetFolder,
   assetPaths,
@@ -26,15 +18,6 @@ import { maxUploadBytes, maxVideoBytes } from "./limits";
 import { readCredits, writeSidecar, type PortableMetadata } from "./sidecar";
 import { preparePreview } from "./thumbnails";
 import { checkVideoFile } from "./video";
-
-export class ImportError extends Error {
-  constructor(
-    message: string,
-    readonly status = 400,
-  ) {
-    super(message);
-  }
-}
 
 // A request chunk can span multiple files. Pass bounded slices through to
 // the filesystem, retaining only the remainder of the current chunk.
@@ -153,30 +136,6 @@ async function checkPreview(path: string, file: string, signal: AbortSignal) {
   }
 }
 
-export async function copyLicense(
-  library: Library,
-  catalog: Catalog,
-  asset: string,
-  name: string,
-  stage: string,
-) {
-  // Look up the attachment on the indexed asset. Never use a client path
-  // to read an arbitrary file, or copy a potentially edited offline version.
-  const { entries } = await catalog.scan(library);
-  const path = entries.find((entry) => entry.path === asset)?.files
-    ?.licenseFile;
-  const unavailable = new ImportError(
-    "That license is no longer available. Choose another file or refresh the library.",
-    409,
-  );
-  if (!path || basename(path) !== name) throw unavailable;
-  const source = await library.assertFile(path).catch(() => undefined);
-  if (!source) throw unavailable;
-  const directory = join(stage, "License");
-  await mkdir(directory, { recursive: true });
-  await copyFile(source, join(directory, name), constants.COPYFILE_EXCL);
-}
-
 export async function importBundle(
   req: IncomingMessage,
   library: Library,
@@ -219,14 +178,6 @@ export async function importBundle(
   let published = false;
   const moved: (() => Promise<void>)[] = [];
   try {
-    if (licenseFrom && metadata.files?.licenseFile)
-      await copyLicense(
-        library,
-        catalog,
-        licenseFrom,
-        metadata.files.licenseFile,
-        stage,
-      );
     for (const file of files) {
       signal.throwIfAborted();
       const dest = join(stage, file.path);
@@ -259,6 +210,18 @@ export async function importBundle(
         await checkPreview(file.path, dest, signal);
     }
     await input.finish();
+    if (metadata.files?.licenseFile) {
+      const staged = join(stage, "License", metadata.files.licenseFile);
+      const match = await matchingLicense(
+        library,
+        catalog,
+        folder + "/License/" + metadata.files.licenseFile,
+        staged,
+        licenseFrom,
+        signal,
+      );
+      if (match) await stageLicense(library, match, staged, signal);
+    }
     await writeSidecar(join(stage, name), metadata, null);
     await checkTarget();
     signal.throwIfAborted();

@@ -3,12 +3,13 @@ import {
   LoadingManager,
   Mesh,
   MeshStandardMaterial,
+  PerspectiveCamera,
   Points,
   PointsMaterial,
+  Vector3,
+  type Box3,
   type BufferGeometry,
   type Object3D,
-  type PerspectiveCamera,
-  type Vector3,
 } from "three";
 import { fileUrl } from "./api";
 import { readPrefix } from "./fileContents";
@@ -47,6 +48,33 @@ export async function captureView(
   } finally {
     draw(width, height);
   }
+}
+
+// The orbit target is the model's center. Measure the bounds from the initial
+// viewing angle once, so orbiting never changes the shape of the viewport.
+export function previewCamera(box: Box3) {
+  const radius = box.getSize(new Vector3()).length() / 2 || 1;
+  if (box.isEmpty() || !Number.isFinite(radius))
+    throw new Error("No visible geometry");
+  const camera = new PerspectiveCamera(45, 1, radius / 100, radius * 100);
+  camera.position.set(1, 0.7, 2.7);
+  camera.lookAt(0, 0, 0);
+  camera.updateMatrixWorld();
+  const { x, y, z } = box
+    .clone()
+    .applyMatrix4(camera.matrixWorldInverse)
+    .getSize(new Vector3());
+  if (Math.min(x, y) < 0.9 * Math.max(x, y))
+    camera.aspect = Math.max(0.5, Math.min(2, x / y));
+
+  // Fit both dimensions at the nearest face, leaving room around the edges.
+  const height = Math.max(y, x / camera.aspect);
+  const halfFov = (camera.fov * Math.PI) / 360;
+  camera.position.setLength(
+    z / 2 + (1.1 * height) / (2 * Math.tan(halfFov)) || 3,
+  );
+  camera.updateProjectionMatrix();
+  return camera;
 }
 
 // Fit the narrower dimension without resetting orbit, pan or zoom.

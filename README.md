@@ -196,7 +196,7 @@ Deleted, removed and replaced files move to a hidden `.hoard-trash-…` folder a
 
 - Browser-compatible images, audio and video use the device’s decoders. Inline images and WebGL models have a 64 MiB limit.
 - With WebGL, orbit self-contained GLB and VRM meshes, OBJ geometry, STL, PLY, compatible FBX and glTF. A glTF can reference up to 64 relative buffers or images within the same 64 MiB total. External URLs and parent directory references are disabled. Some compression schemes, shaders and external FBX or OBJ materials require the original editor.
-- Orbit, pan and zoom in the 3D viewer, then click **Save view as preview**. The image uses the current framing and material selection. Save several angles to the same asset, even when viewing an alternate format or quality. Open **Previews** to choose which image is the cover.
+- The 3D viewer chooses a frame based on the model's initial viewing angle. The aspect ratio stays fixed as you orbit, pan and zoom. Click **Save view as preview** to capture the current framing and material selection. Save several angles to the same asset, even when viewing an alternate format or quality. Open **Previews** to choose which image is the cover.
 - TTF, OTF, WOFF and WOFF2 files up to 16 MiB can show a type specimen.
 - The inspector reads up to 64 KiB for a text preview, including source code, markup, UTF-8 and UTF-16 with a byte order mark. It displays the text without running it. For other binary files it shows the first 128 bytes in hex and ASCII. This helps identify proprietary formats while keeping the original available to its own editor.
 
@@ -275,6 +275,8 @@ Dragon Hoard reads the compressed file on first inspection and caches the list a
 ## Add preview images and videos
 
 Open a pack or select an asset. Click **Add previews**, or **Previews** if you have some already. Use **Add files** to upload one or more images and videos from your device. Each pack or asset can have up to 100 previews in any combination.
+
+Images and videos keep their original proportions. Pack covers and thumbnails show the full frame, so a portrait or panorama may have space around it. The navigation controls stay in place when you switch between different shapes.
 
 - **PNG, JPEG and WebP** images can be up to 12 MiB and 40 megapixels each. Dragon Hoard saves a scaled WebP copy and a thumbnail. The first still image becomes the default cover, even if you added a video first.
 - **MP4 and WebM** videos play with standard controls. Codec support depends on your device. Uploaded videos are stored in the catalog and can be up to 256 MiB each. For larger clips, use **Import asset** or place them in the library, then choose them from there. Library videos stream directly from their original paths with no size cap. Moving or renaming a linked clip will interrupt playback until you restore the file or add it again from its new location.

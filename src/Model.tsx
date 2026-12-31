@@ -3,7 +3,6 @@ import {
   Box3,
   HemisphereLight,
   Mesh,
-  PerspectiveCamera,
   Scene,
   Texture,
   Vector3,
@@ -17,6 +16,7 @@ import { inlineLimit } from "./limits";
 import {
   captureView,
   parseModel,
+  previewCamera,
   resizeCamera,
   type LinkedFile,
   type ModelView,
@@ -46,17 +46,12 @@ function view(
   onReady: (view?: ModelView) => void,
 ) {
   const scene = new Scene();
-  const camera = new PerspectiveCamera(45, 1, 0.01, 100);
   const box = new Box3().setFromObject(model);
-  const radius = box.getSize(new Vector3()).length() / 2 || 1;
-  if (box.isEmpty() || !Number.isFinite(radius))
-    throw new Error("No visible geometry");
+  const camera = previewCamera(box);
   model.position.sub(box.getCenter(new Vector3()));
   scene.add(model, new HemisphereLight(0xffffff, 0x888899, 2.8));
+  container.style.setProperty("--model-aspect", String(camera.aspect));
   container.append(renderer.domElement);
-  camera.position.set(1, 0.7, 2.7).multiplyScalar(radius);
-  camera.near = radius / 100;
-  camera.far = radius * 100;
   const controls = new OrbitControls(camera, renderer.domElement);
   const draw = () => renderer.render(scene, camera);
   controls.addEventListener("change", draw);
@@ -80,6 +75,7 @@ function view(
   return () => {
     onReady(undefined);
     observer.disconnect();
+    container.style.removeProperty("--model-aspect");
     controls.dispose();
   };
 }

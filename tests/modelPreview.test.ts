@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Box3, PerspectiveCamera, Vector3 } from "three";
-import { parseModel, resourcePath, resizeCamera } from "../src/modelPreview";
+import {
+  parseModel,
+  previewCamera,
+  resourcePath,
+  resizeCamera,
+} from "../src/modelPreview";
 
 const samples = {
   obj: "v 0 0 0\nv 2 0 0\nv 0 1 0\nf 1 2 3\n",
@@ -134,6 +139,33 @@ test("model references stay inside the asset folder and malformed files fail cle
     parseModel(encode(samples.obj), "mesh.obj", [], AbortSignal.abort()),
     { name: "AbortError" },
   );
+});
+
+test("interactive previews fit the full model in a portrait, square or landscape frame", () => {
+  for (const [width, height, aspect] of [
+    [1, 10, 0.5],
+    [2, 2, 1],
+    [10, 1, 2],
+  ]) {
+    const half = new Vector3(width / 2, height / 2, 1);
+    const box = new Box3(half.clone().negate(), half);
+    const camera = previewCamera(box);
+    assert.equal(camera.aspect, aspect);
+    camera.updateMatrixWorld();
+    let occupied = 0;
+    for (const x of [box.min.x, box.max.x])
+      for (const y of [box.min.y, box.max.y])
+        for (const z of [box.min.z, box.max.z]) {
+          const projected = new Vector3(x, y, z).project(camera);
+          assert.ok(Math.abs(projected.z) < 1);
+          occupied = Math.max(
+            occupied,
+            Math.abs(projected.x),
+            Math.abs(projected.y),
+          );
+        }
+    assert.ok(occupied > 0.75 && occupied < 0.96);
+  }
 });
 
 test("resizing the model view preserves the user's orbit and pan and restores zoom", () => {

@@ -234,6 +234,7 @@ function FileForm({
       const original = initial.variants.get(file) ?? suggestVariant(file.name);
       return (
         original.format !== variant.format ||
+        original.projection !== variant.projection ||
         original.quality !== variant.quality
       );
     });
@@ -339,7 +340,13 @@ function FileForm({
             </>
           )}
           <div className="import-row">
-            <b>{model.upload ? "Models & formats" : "Other formats"}</b>
+            <b>
+              {model.substance
+                ? "Substance material"
+                : model.upload
+                  ? "Models & formats"
+                  : "Other formats"}
+            </b>
             <Picker
               title="Add formats"
               inputLabel="Other formats"

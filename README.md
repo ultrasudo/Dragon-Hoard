@@ -149,6 +149,16 @@ In the inspector, **Model quality** switches the mesh used for previews and down
 
 Source archives stay intact. To unpack a model, select its format and choose **Extract archive** in the inspector. Attach separate downloads under **Materials & textures**. For glTF, keep the buffer and texture names and subfolders used in the model. The viewer looks in the selected material set first, then beside the model. Add these resources as materials if you want them copied with the model for offline use. Dragon Hoard leaves the original references untouched.
 
+### Substance materials
+
+Use **Import asset** to select a Substance source (`.sbs`) or published archive (`.sbsar`). Dragon Hoard also recognizes the spelling `.sbsrar` and preserves the original extension.
+
+1. Use **Add formats** to keep the source and archive on one card under **Materials**. Choose the **Projection** shown on the download page for each file, such as **UV mapping**. Leave it unspecified if you don't know. Projection is a searchable label saved in the JSON beside the asset. Changing it leaves the material itself untouched.
+2. Add exported maps under **Exported texture maps**. If you haven't attached a preview, the library uses a base color, albedo or diffuse map when available. Dragon Hoard stores Substance files without executing or baking their graphs.
+3. In the inspector, choose the format, projection and map resolution. Use **Material + maps (ZIP)** to export the selection or **Keep selection offline** to copy it from a network drive. **Edit files & textures** lets you change the projection or add files later.
+
+For a Blender model, attach the actual exported maps under **Materials & textures**. A Substance file alone can't replace the images referenced by a `.blend`.
+
 ## Edit files and textures
 
 Select the asset and click **Edit files & textures** in the inspector. The library must be online and writable.

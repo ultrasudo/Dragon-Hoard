@@ -1,6 +1,7 @@
 import { Download } from "lucide-react";
 import { useMemo, useState } from "react";
 import { fileUrl } from "./api";
+import { substanceFormat } from "./formats";
 import type { RequestTransfer } from "./OfflineControls";
 import type { Asset } from "./catalog";
 import { materialsFor, modelQualities, variantFor } from "./modelFiles";
@@ -22,6 +23,8 @@ export function ModelChoices({
     return { ...variant, path: file };
   });
   const current = choices.find((c) => c.path === path)!;
+  const substance = substanceFormat(path);
+  const levelLabel = substance ? "Projection" : "Model quality";
   const formats = [...new Set(choices.map((c) => c.format))];
   const levels = choices
     .filter((c) => c.format === current.format)
@@ -32,7 +35,12 @@ export function ModelChoices({
   function best(format: string) {
     if (format === current.format) return current;
     const matches = choices.filter((c) => c.format === format);
-    return matches.find((c) => c.quality === current.quality) ?? matches[0];
+    return (
+      matches.find(
+        (c) =>
+          c.quality === current.quality && c.projection === current.projection,
+      ) ?? matches[0]
+    );
   }
   return (
     <>
@@ -44,30 +52,43 @@ export function ModelChoices({
             value={path}
             onChange={(e) => choose(e.target.value)}
           >
-            {formats.map((format) => (
-              <option key={format} value={best(format).path}>
-                {format || "Other"}
-              </option>
-            ))}
+            {formats.map((format) => {
+              const choice = best(format);
+              return (
+                <option key={format} value={choice.path}>
+                  {substanceFormat(choice.name) ?? (format || "Other")}
+                </option>
+              );
+            })}
           </select>
         </label>
       )}
       {levels.length > 1 ? (
         <label className="field asset-formats">
-          Model quality
+          {levelLabel}
           <select
-            aria-label="Model quality"
+            aria-label={levelLabel}
             value={path}
             onChange={(e) => choose(e.target.value)}
           >
             {levels.map((choice) => (
               <option key={choice.path} value={choice.path}>
-                {choice.quality} · {choice.name}
+                {substance
+                  ? (choice.projection ?? "Unspecified")
+                  : choice.quality}{" "}
+                · {choice.name}
                 {choice.path === entry.path ? " (main)" : ""}
               </option>
             ))}
           </select>
         </label>
+      ) : substance ? (
+        (formats.length === 1 || current.projection) && (
+          <p>
+            {formats.length === 1 ? substance : "Projection"}
+            {current.projection && " · " + current.projection}
+          </p>
+        )
       ) : (
         current.quality !== "Default" && (
           <p>
@@ -161,7 +182,7 @@ export function ModelMaterials({
             ))}
           </select>
         </label>
-        {selected && levels.length > 1 && (
+        {selected && levels.length > 1 && !substanceFormat(asset) && (
           <button className="match-quality" onClick={() => select("")}>
             Match model quality
           </button>
@@ -192,7 +213,10 @@ export function ModelMaterials({
         </details>
         {available && (
           <a className="asset-license" href={url} download>
-            <Download /> Model + materials (ZIP)
+            <Download />{" "}
+            {substanceFormat(asset)
+              ? "Material + maps (ZIP)"
+              : "Model + materials (ZIP)"}
           </a>
         )}
       </section>

@@ -1,6 +1,6 @@
 import type { Asset } from "./catalog";
 import type { Pack } from "./packs";
-import { mediaType, rasterFormat } from "./formats";
+import { mediaType, rasterFormat, substanceFormat } from "./formats";
 
 export const videoTypes = ["video/mp4", "video/webm"];
 export const previewTypes = [
@@ -40,7 +40,11 @@ export function packArt(pack: Pack) {
 export function unityUrl(id: string, path: string) {
   return "/api/unity?" + new URLSearchParams({ id, path });
 }
-export function assetArt(asset: Asset, pack?: Pack) {
+export function assetArt(
+  asset: Asset,
+  pack?: Pack,
+  materials: { path: string }[] | undefined = asset.files?.model?.materials,
+) {
   const cover = coverId(asset.previews);
   if (cover) return previewUrl(cover, true);
   if (asset.cover) return thumbnailUrl(asset.cover);
@@ -53,5 +57,15 @@ export function assetArt(asset: Asset, pack?: Pack) {
       asset.unity.cover
     );
   if (asset.kind === "Audio" && pack) return packArt(pack);
+  if (substanceFormat(asset.name)) {
+    const maps = materials?.filter((m) => rasterFormat(m.path));
+    const color = maps?.find((m) =>
+      /(?:^|[_. -])(?:base[_. -]?colou?r|albedo|diffuse)(?:[_. -]|$)/i.test(
+        m.path.split("/").pop()!,
+      ),
+    );
+    const map = color ?? maps?.[0];
+    if (map) return thumbnailUrl(map.path);
+  }
   if (rasterFormat(asset.name)) return thumbnailUrl(asset.path);
 }

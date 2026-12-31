@@ -1,4 +1,10 @@
-import { assetKind, extension, isArchive, isModelFile } from "./formats";
+import {
+  assetKind,
+  extension,
+  isArchive,
+  isModelFile,
+  substanceFormat,
+} from "./formats";
 import type { InboxFile } from "./inboxFiles";
 import { qualityOf, resolutionLabels } from "./modelFiles";
 import {
@@ -23,7 +29,7 @@ function material(name: string) {
 // Infer variants only for a shared basename, e.g. Oak_high.glb + Oak_gltf_mid.zip.
 const resolutions = resolutionLabels.flatMap(({ labels }) => labels).join("|");
 const modelSuffix = new RegExp(
-  `(?:[_ .-]+(?:raw|high|mid|medium|low|ue[45]?|unreal|gltf|glb|fbx|obj|usdz|blend|exr|maps?|textures?|materials?|${resolutions}|diffuse|albedo|normal|roughness|metallic|ao|basecolor))+$`,
+  `(?:[_ .-]+(?:raw|high|mid|medium|low|ue[45]?|unreal|gltf|glb|fbx|obj|usdz|blend|exr|sbs|sbsar|sbsrar|uv|triplanar|planar|maps?|textures?|materials?|${resolutions}|diffuse|albedo|normal|roughness|metallic|ao|basecolor))+$`,
 );
 
 function modelKey(name: string) {
@@ -51,12 +57,16 @@ export function planInbox(
       glbs[0] ??
       candidates.find((f) => assetKind(f.name) === "3D models") ??
       candidates.find((f) => unrealPackage(f.name) || unrealProject(f.name)) ??
+      candidates.find((f) => extension(f.name) === "sbs") ??
+      candidates.find((f) => substanceFormat(f.name)) ??
       candidates.find((f) => isArchive(f.name) && !material(f.name)) ??
       candidates.find((f) => !unrealPayload(f.name) && !material(f.name)) ??
       candidates[0]);
 
-  const model =
-    !!primary && isModelFile(primary.name) && !material(primary.name);
+  const substance = !!primary && !!substanceFormat(primary.name);
+  const canAttachMaps =
+    substance ||
+    (!!primary && isModelFile(primary.name) && !material(primary.name));
 
   function options(file: InboxFile): Role[] {
     if (
@@ -70,7 +80,7 @@ export function planInbox(
       return packageMember(primary.name, file.name)
         ? ["Main", "Companion", "Skip"]
         : ["Main", "Skip"];
-    return model
+    return canAttachMaps
       ? ["Main", "Format", "Materials", "Skip"]
       : ["Main", "Format", "Skip"];
   }
@@ -82,8 +92,11 @@ export function planInbox(
       return options(file).includes(requested) ? requested : "Skip";
     if (!primary) return "Skip";
     if (packageMember(primary.name, file.name)) return "Companion";
-    if (!model || modelKey(primary.name) !== modelKey(file.name)) return "Skip";
+    if (!canAttachMaps || modelKey(primary.name) !== modelKey(file.name))
+      return "Skip";
+    if (substance && substanceFormat(file.name)) return "Format";
     if (material(file.name)) return "Materials";
+    if (substance) return "Skip";
     return isModelFile(file.name) ? "Format" : "Skip";
   }
 

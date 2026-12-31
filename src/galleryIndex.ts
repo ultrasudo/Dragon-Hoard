@@ -1,7 +1,13 @@
 import { hasLocalFiles } from "./offlineGroup";
 import type { ArchiveSummary } from "./archives/reader";
 import { previewTypes } from "./artwork";
-import { assetKind, canHide, mediaType, type Kind } from "./formats";
+import {
+  assetKind,
+  canHide,
+  mediaType,
+  substanceFormat,
+  type Kind,
+} from "./formats";
 import type { Entry } from "./library";
 import { pageSize } from "./limits";
 import type { PackIndex } from "./packs";
@@ -117,7 +123,9 @@ export class GalleryIndex {
         ? "Unreal projects"
         : archive?.assets || archive?.maps
           ? "Unreal assets"
-          : model && !primary.startsWith("Unreal")
+          : model &&
+              !primary.startsWith("Unreal") &&
+              !substanceFormat(entry.name)
             ? "3D models"
             : primary;
       // A NUL separates fields so a literal search cannot straddle two values.
@@ -138,7 +146,9 @@ export class GalleryIndex {
               ...tags,
               ...(entry.files?.formats ?? []),
               ...(entry.unrealFiles ?? []),
-              ...(model?.variants.map((v) => v.format + " " + v.quality) ?? []),
+              ...(model?.variants.map(
+                (v) => v.format + " " + (v.projection ?? v.quality),
+              ) ?? []),
               ...(model?.materials.map((m) => m.path) ?? []),
             ]
               .join("\0")

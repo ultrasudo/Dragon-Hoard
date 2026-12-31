@@ -258,6 +258,20 @@ dialog[open]:has(> .import-content) {
 .variant-row div {
   min-width: 0;
 }
+.substance .variant-head,
+.substance .variant-row {
+  grid-template-columns: minmax(0, 1fr) 70px 120px 28px;
+}
+.substance-preview {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  text-align: center;
+  padding: 18px;
+}
+.substance-preview small {
+  color: #abb0ba;
+}
 .variant-row span {
   display: block;
 }

@@ -1,7 +1,7 @@
 import type { ImportFile } from "./inboxFiles";
 import type { Entry } from "./library";
 import type { TextureSize } from "./textureSize";
-import { assetKind, extension, isArchive } from "./formats";
+import { assetKind, extension, isArchive, substanceFormat } from "./formats";
 
 export const modelQualities = [
   "Default",
@@ -46,10 +46,13 @@ export const archiveFormats = [
   "Blender",
 ] as const;
 
+export const projections = ["UV mapping", "Triplanar", "Planar"] as const;
+
 export interface Variant {
   name: string;
   format: string;
   quality: (typeof modelQualities)[number];
+  projection?: (typeof projections)[number];
 }
 export type MaterialQuality = (typeof materialQualities)[number];
 export interface Material {
@@ -109,6 +112,13 @@ export function materialQuality(
 
 export function suggestVariant(name: string): Variant {
   const ext = extension(name);
+  if (substanceFormat(name)) {
+    const parts = tokens(name);
+    const projection = projections.find((value) =>
+      parts.includes(value === "UV mapping" ? "uv" : value.toLowerCase()),
+    );
+    return { name, format: ext.toUpperCase(), quality: "Default", projection };
+  }
   let format =
     ext === "gltf" ? "glTF" : ext === "blend" ? "Blender" : ext.toUpperCase();
   if (isArchive(name)) {
@@ -140,7 +150,7 @@ export function isModel(variant: Variant) {
 }
 
 // Keep original filenames. Only variants with a repeated name need a
-// quality subfolder under Formats. The primary stays at the asset root.
+// quality or projection subfolder. The primary stays at the asset root.
 export function planVariants<T extends { name: string }>(
   rows: { file: T; variant: Variant }[],
   primary: T,
@@ -156,11 +166,12 @@ export function planVariants<T extends { name: string }>(
     const key = name.normalize().toLowerCase();
     if (names.has(key)) duplicate.add(key);
     names.add(key);
-    const level = variant.quality + "/" + key;
+    const level = (variant.projection ?? variant.quality) + "/" + key;
     if (levels.has(level))
-      conflict =
-        name +
-        " appears twice at the same model quality. Choose a different quality for one file.";
+      conflict = substanceFormat(name)
+        ? name + " appears twice. Choose a different projection for one file."
+        : name +
+          " appears twice at the same model quality. Choose a different quality for one file.";
     levels.add(level);
     variants.set(file, { ...variant, name });
   }
@@ -169,7 +180,8 @@ export function planVariants<T extends { name: string }>(
       file !== primary &&
       duplicate.has(variant.name.normalize().toLowerCase())
     )
-      variant.name = variant.quality + "/" + variant.name;
+      variant.name =
+        (variant.projection ?? variant.quality) + "/" + variant.name;
   }
   return { variants, conflict, repeated: duplicate.size > 0 };
 }
@@ -223,6 +235,19 @@ export function variantMaterials(
   return materials;
 }
 
+function validVariantFormat(file: string, { format, quality }: Variant) {
+  if (isArchive(file))
+    return (
+      format === extension(file).toUpperCase() ||
+      archiveFormats.some((f) => f === format)
+    );
+  if (substanceFormat(file))
+    return quality === "Default" && format === extension(file).toUpperCase();
+  return (
+    assetKind(file) === "3D models" && format === suggestVariant(file).format
+  );
+}
+
 export function checkModel(
   model: ModelFiles,
   formats: string[],
@@ -230,7 +255,7 @@ export function checkModel(
   primary: string,
 ) {
   const invalid = new Error(
-    "Check model variants, material names and quality levels.",
+    "Check file formats, projections, material names and quality levels.",
   );
   if (
     !Array.isArray(formats) ||
@@ -243,33 +268,38 @@ export function checkModel(
   const names = new Set<string>();
   const levels = new Set<string>();
   for (const variant of model.variants) {
-    const { name, format, quality } = variant;
-    if (typeof name !== "string" || !modelQualities.includes(quality))
+    const { name, format, quality, projection } = variant;
+    if (
+      typeof name !== "string" ||
+      !modelQualities.includes(quality) ||
+      (projection !== undefined &&
+        (!substanceFormat(name) || !projections.includes(projection)))
+    )
       throw invalid;
-    // Only the declared quality may precede a model filename.
-    const file = name.startsWith(quality + "/")
-      ? name.slice(quality.length + 1)
+    // Only a known quality or projection can precede a variant filename.
+    const folder = projection ?? quality;
+    const file = name.startsWith(folder + "/")
+      ? name.slice(folder.length + 1)
       : name;
-    const key = quality + "/" + file.normalize().toLowerCase();
+    const key = folder + "/" + file.normalize().toLowerCase();
     if (
       !valid(file) ||
       levels.has(key) ||
       names.has(name) ||
       !allowed.has(name) ||
       Object.keys(variant).some(
-        (k) => !["name", "format", "quality"].includes(k),
+        (k) => !["name", "format", "quality", "projection"].includes(k),
       ) ||
-      (isArchive(file)
-        ? format !== extension(file).toUpperCase() &&
-          !archiveFormats.some((f) => f === format)
-        : assetKind(file) !== "3D models" ||
-          format !== suggestVariant(file).format)
+      !validVariantFormat(file, variant)
     )
       throw invalid;
     names.add(name);
     levels.add(key);
   }
-  if (!model.variants.some(isModel)) throw invalid;
+  const hasMain = substanceFormat(primary)
+    ? names.has(primary)
+    : model.variants.some(isModel);
+  if (!hasMain) throw invalid;
   const used = new Set<string>();
   const allFiles = new Set<string>();
   const allFolders = new Set<string>();

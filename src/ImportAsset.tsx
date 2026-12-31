@@ -212,8 +212,8 @@ function ImportDialog({
     const next = [...(type === "formats" ? formats : previews), ...files];
     const names = new Set<string>();
     for (const item of next) {
-      // Repeated model names are resolved by their quality in the variant list.
-      if (type === "formats" && isModelFile(item.name)) continue;
+      // The variant list resolves duplicate names by quality or projection.
+      if (type === "formats" && model.isVariant(item.name)) continue;
       const key = item.name.normalize().toLowerCase();
       if (names.has(key))
         return setError(
@@ -341,14 +341,22 @@ function ImportDialog({
           )}
           <div className="import-row model-add">
             <div>
-              <b>{model.upload ? "Model quality" : "Other formats"}</b>
+              <b>
+                {model.substance
+                  ? "Substance material"
+                  : model.upload
+                    ? "Model quality"
+                    : "Other formats"}
+              </b>
               <small>
-                {model.upload
-                  ? "Add mesh files for each quality or format."
-                  : "Keep alternate files on the same asset card."}
+                {model.substance
+                  ? "Keep the source (.sbs) and published archive (.sbsar) together."
+                  : model.upload
+                    ? "Add mesh files for each quality or format."
+                    : "Keep alternate files on the same asset card."}
               </small>
             </div>
-            {model.upload && (
+            {model.upload && !model.substance && (
               <select
                 aria-label="Quality for new models"
                 value={model.newQuality}
@@ -367,7 +375,9 @@ function ImportDialog({
               </select>
             )}
             <Picker
-              title={model.upload ? "Add models" : "Add formats"}
+              title={
+                model.upload && !model.substance ? "Add models" : "Add formats"
+              }
               inputLabel="Other formats"
               multiple
               choose={(files) => add(files, "formats")}

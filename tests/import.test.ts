@@ -19,7 +19,7 @@ import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import type { InboxFile } from "../src/inboxFiles";
 import { importBody, manifestHeader, selectVersion } from "../src/assetFiles";
-import { previewUrl, isVideoPreview } from "../src/artwork";
+import { assetArt, previewUrl, isVideoPreview } from "../src/artwork";
 import {
   materialQuality,
   planVariants,
@@ -389,6 +389,72 @@ test("the NAS download inbox groups finished files with no local transfer and pr
   await rename(folder, join(tmp, "elsewhere"));
   await symlink(join(tmp, "elsewhere"), folder, "dir");
   assert.equal((await list()).status, 403);
+});
+
+test("Substance materials retain source, archive, projection and maps on one searchable card", async (t) => {
+  const { library, root, send, get, gallery } = await setup(t);
+  const source = new File(["source"], "Trim.sbs");
+  const archive = new File(["archive"], "Trim_UV.sbsar");
+  const map = new File([png], "Trim_BaseColor.png");
+  const model: ModelUpload = {
+    variants: [
+      { ...suggestVariant(source.name), projection: "UV mapping" },
+      suggestVariant(archive.name),
+    ],
+    materials: [{ path: map.name, file: map, quality: "2K" }],
+  };
+  const bundle = () => importBody(credits, source, [archive], [], terms, model);
+  model.variants[0].projection = "../bad" as never;
+  assert.equal((await send(bundle(), source.name)).status, 400);
+  model.variants[0].projection = "UV mapping";
+  const res = await send(bundle(), source.name);
+  assert.equal(res.status, 201, res.ok ? "" : await res.text());
+  const { path } = await res.json();
+  const data = await gallery("q=UV+mapping&refresh=1");
+  assert.equal(data.total, 1);
+  assert.equal(data.matched, 1);
+  const [entry] = data.assets;
+  assert.equal(entry.kind, "Materials");
+  assert.equal(entry.files!.model!.variants[1].projection, "UV mapping");
+  assert.ok(assetArt(entry)?.includes("Trim_BaseColor.png"));
+  const variant = entry.files!.formats[0];
+  assert.equal(await readFile(join(root, variant), "utf8"), "archive");
+  const json = JSON.parse(
+    await readFile(join(root, path + ".dragon-hoard.json"), "utf8"),
+  );
+  assert.equal(json.files.model.variants[0].projection, "UV mapping");
+  const download = await get(
+    "/api/model?" +
+      new URLSearchParams({
+        library: library.id,
+        asset: path,
+        variant,
+        quality: "2K",
+      }),
+  );
+  assert.equal(download.status, 200);
+  const zip = Buffer.from(await download.arrayBuffer());
+  assert.ok(
+    zip.includes(archive.name) &&
+      zip.includes(map.name) &&
+      !zip.includes(source.name),
+  );
+});
+
+test("same-name Substance projections have separate destinations", () => {
+  const file = { name: "Panels.sbs" };
+  const other = { ...file };
+  const variant = suggestVariant(file.name);
+  const plan = planVariants(
+    [
+      { file, variant: { ...variant, projection: "UV mapping" } },
+      { file: other, variant: { ...variant, projection: "Triplanar" } },
+    ],
+    file,
+    file.name,
+  );
+  assert.equal(plan.conflict, "");
+  assert.equal(plan.variants.get(other)?.name, "Triplanar/Panels.sbs");
 });
 
 test("Fab model formats and materials of different qualities stay on one card and export independently", async (t) => {

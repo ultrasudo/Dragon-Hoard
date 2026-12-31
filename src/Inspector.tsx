@@ -20,6 +20,7 @@ import type { Pack } from "./packs";
 import { lazy, Suspense, useEffect, useState } from "react";
 import {
   Archive,
+  Layers,
   Download,
   X,
   Film,
@@ -31,7 +32,14 @@ import {
 import { FilePreview, FontPreview } from "./FilePreview";
 import { MediaVisibility } from "./MediaVisibility";
 import { bytes, fileUrl } from "./api";
-import { assetKind, canHide, extension, isArchive, mediaType } from "./formats";
+import {
+  assetKind,
+  canHide,
+  extension,
+  isArchive,
+  mediaType,
+  substanceFormat,
+} from "./formats";
 import type { Asset as Entry } from "./catalog";
 import { Tags, type EditTag } from "./Tags";
 
@@ -63,7 +71,7 @@ function Preview({
         : "This device could not display the image.",
     );
   const [coverFailed, setCoverFailed] = useState(false);
-  const artwork = !coverFailed && assetArt(entry, pack);
+  const artwork = !coverFailed && assetArt(entry, pack, materials);
   const cover = artwork ? (
     <img
       className="cover-art"
@@ -73,6 +81,20 @@ function Preview({
     />
   ) : null;
   if (!size) return <p>Empty file</p>;
+  const substance = substanceFormat(entry.name);
+  if (substance)
+    return (
+      cover ?? (
+        <div className="substance-preview">
+          <Layers size={32} />
+          <strong>{substance}</strong>
+          <small>
+            Attach a preview or an exported base color map to see the material
+            here.
+          </small>
+        </div>
+      )
+    );
   if (extension(entry.name) === "blend")
     return (
       <BlendPreview
@@ -242,7 +264,11 @@ export function Inspector({
           )
         ) : (
           <Preview
-            key={extension(name) === "gltf" ? materials.level : undefined}
+            key={
+              extension(name) === "gltf" || substanceFormat(name)
+                ? materials.level
+                : undefined
+            }
             entry={active}
             size={size}
             pack={pack}

@@ -13,7 +13,7 @@ export const categories = {
     "anim animset animation bvh md5anim vmd vpd moc moc3 cani spine skel dragonbones controller overridecontroller",
   Images:
     "png jpg jpeg jpe jfif webp gif avif apng bmp ico ase aseprite psd psb exr tga dds hdr tif tiff svg svgz heic heif jxl jp2 j2k jxr ktx ktx2 pvr basis astc qoi xcf kra ora ai eps clip pxo piskel spr sprite spritesheet atlas texture tex pbm pgm ppm pfm pcx icns",
-  Materials: "mtl mat material sbs sbsar spsm spp substance mtlx vrmat",
+  Materials: "mtl mat material sbs sbsar sbsrar spsm spp substance mtlx vrmat",
   Audio:
     "mp3 wav wave ogg oga opus flac m4a aac weba aif aiff aifc caf mid midi rmi wma alac ape au snd mod it xm s3m mptm spc vgm vgz sid sf2 sf3 sfz dls bank fsb bnk wem akpk rpp flp als logicx",
   Video:
@@ -41,6 +41,12 @@ for (const [kind, extensions] of Object.entries(categories)) {
 export const isArchive = (name: string) => /\.(zip|rar|7z)$/i.test(name);
 export const isModelFile = (name: string) =>
   isArchive(name) || assetKind(name) === "3D models";
+
+export function substanceFormat(name: string) {
+  const ext = extension(name);
+  if (ext === "sbs") return "Substance source (.sbs)";
+  if (ext === "sbsar" || ext === "sbsrar") return `Substance archive (.${ext})`;
+}
 
 export function assetKind(name: string): Kind {
   const ext = extension(name);

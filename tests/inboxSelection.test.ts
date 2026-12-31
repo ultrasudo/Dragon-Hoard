@@ -93,6 +93,28 @@ test("inbox groups small texture sets with their model", () => {
   );
 });
 
+test("Substance downloads group the source, archive and exported maps", () => {
+  assert.deepEqual(
+    plan([
+      "Trim_basecolor.tiff",
+      "Trim_UV.sbsar",
+      "Trim.sbs",
+      "Trim_roughness.exr",
+      "Stone.sbs",
+    ]),
+    ["Materials", "Format", "Main", "Materials", "Skip"],
+  );
+  assert.deepEqual(plan(["Wall.SBSRAR", "Wall_normal.png"]), [
+    "Main",
+    "Materials",
+  ]);
+  assert.deepEqual(plan(["Wall.blend", "Wall.sbsar", "Wall.sbs"]), [
+    "Main",
+    "Materials",
+    "Materials",
+  ]);
+});
+
 test("loose Unreal import takes only the matching package payloads", () => {
   const names = ["A.uexp", "A.uasset", "B.uasset", "B.ubulk", "A.png"];
   assert.deepEqual(plan(names), ["Companion", "Main", "Skip", "Skip", "Skip"]);

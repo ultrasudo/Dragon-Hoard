@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { FolderPlus, Plus, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { bytes } from "./api";
-import { isModelFile, extension, isArchive } from "./formats";
+import { isModelFile, extension, isArchive, substanceFormat } from "./formats";
 import { Picker } from "./ImportPicker";
 import { prepareMaterials } from "./textureSize";
 import {
@@ -11,6 +11,7 @@ import {
   materialQualities,
   modelQualities,
   planVariants,
+  projections,
   suggestVariant,
   type MaterialQuality,
   type MaterialInput,
@@ -34,14 +35,17 @@ export function useModelImport<T extends FileInfo>(
   const [materials, setMaterials] = useState<Materials<T>>(initial);
   const [readingTextures, setReadingTextures] = useState(false);
   const [edits, setEdits] = useState(initialVariants);
+  const substance = !!substanceFormat(primary.name);
+  const isVariant = (name: string) =>
+    substance ? !!substanceFormat(name) : isModelFile(name);
   const variants = [];
   const other = [];
   for (const file of [primary, ...formats]) {
     const variant = edits.get(file) ?? suggestVariant(file.name);
-    if (isModelFile(file.name)) variants.push({ file, variant });
+    if (isVariant(file.name)) variants.push({ file, variant });
     else if (file !== primary) other.push(file);
   }
-  const active = variants.some(({ variant }) => isModel(variant));
+  const active = substance || variants.some(({ variant }) => isModel(variant));
   const plan = planVariants(variants, primary, destination);
   const upload = active
     ? {
@@ -60,6 +64,8 @@ export function useModelImport<T extends FileInfo>(
   }
   return {
     primary,
+    substance,
+    isVariant,
     variants,
     other,
     upload,
@@ -79,7 +85,8 @@ export function useModelImport<T extends FileInfo>(
     setMaterials,
     readingTextures,
     setReadingTextures,
-    changed: active && (edits.has(primary) || isArchive(primary.name)),
+    changed:
+      substance || (active && (edits.has(primary) || isArchive(primary.name))),
   };
 }
 
@@ -96,14 +103,14 @@ export function VariantFields<T extends FileInfo>({
   addRaw: (file: File) => void;
   error: (message: string) => void;
 }) {
-  const { primary, variants, edit } = model;
+  const { primary, variants, edit, substance } = model;
   const unmarked = variants.filter(
     ({ variant }) =>
       isArchive(variant.name) &&
       variant.format === extension(variant.name).toUpperCase(),
   );
   return (
-    <div className="model-variants">
+    <div className={substance ? "model-variants substance" : "model-variants"}>
       {unmarked.length > 1 && (
         <label className="archive-batch">
           Format for {unmarked.length} unmarked archives
@@ -126,9 +133,9 @@ export function VariantFields<T extends FileInfo>({
         </label>
       )}
       <div className="variant-head" aria-hidden="true">
-        <span>Model file</span>
+        <span>{substance ? "Material file" : "Model file"}</span>
         <span>Format</span>
-        <span>Quality</span>
+        <span>{substance ? "Projection" : "Quality"}</span>
       </div>
       <div className="variant-list">
         {variants.map(({ file, variant }, index) => (
@@ -153,19 +160,38 @@ export function VariantFields<T extends FileInfo>({
                 ))}
               </select>
             ) : (
-              <span>{variant.format}</span>
+              <span title={substanceFormat(file.name)}>{variant.format}</span>
             )}
-            <select
-              aria-label={"Quality of " + file.name}
-              value={variant.quality}
-              onChange={(e) =>
-                edit([file], { quality: e.target.value as Variant["quality"] })
-              }
-            >
-              {modelQualities.map((q) => (
-                <option key={q}>{q}</option>
-              ))}
-            </select>
+            {substance ? (
+              <select
+                aria-label={"Projection of " + file.name}
+                value={variant.projection ?? ""}
+                onChange={(e) =>
+                  edit([file], {
+                    projection: projections.find((p) => p === e.target.value),
+                  })
+                }
+              >
+                <option value="">Unspecified</option>
+                {projections.map((p) => (
+                  <option key={p}>{p}</option>
+                ))}
+              </select>
+            ) : (
+              <select
+                aria-label={"Quality of " + file.name}
+                value={variant.quality}
+                onChange={(e) =>
+                  edit([file], {
+                    quality: e.target.value as Variant["quality"],
+                  })
+                }
+              >
+                {modelQualities.map((q) => (
+                  <option key={q}>{q}</option>
+                ))}
+              </select>
+            )}
             {file !== primary && (
               <button
                 aria-label={"Remove " + file.name}
@@ -177,7 +203,7 @@ export function VariantFields<T extends FileInfo>({
           </div>
         ))}
       </div>
-      {model.upload && (
+      {model.upload && !substance && (
         <div className="raw-file">
           <Picker
             title="Add raw file"
@@ -256,7 +282,9 @@ export function MaterialFields<T extends FileInfo>({
   }
   return (
     <section className="materials">
-      <b>Materials &amp; textures</b>
+      <b>
+        {model.substance ? "Exported texture maps" : "Materials & textures"}
+      </b>
       <small role="status">
         {readingTextures
           ? "Reading texture dimensions…"

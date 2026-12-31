@@ -43,10 +43,10 @@ export function SynologyDialog({
       busy={busy}
       close={close}
     >
-      <form onSubmit={signIn} autoComplete="off">
+      <form id="synology-login" onSubmit={signIn} autoComplete="off">
         <p>
-          If you use Twingate, connect it first. Enter the DSM address and the
-          path shown in File Station, starting with the shared folder.
+          If you use Twingate, connect it first. Start the library path with the
+          shared folder name shown in File Station.
         </p>
         <fieldset disabled={busy}>
           <label className="field">
@@ -85,25 +85,30 @@ export function SynologyDialog({
             />
           </label>
         </fieldset>
-        <small>
+        <p>
           Dragon Hoard remembers the address, folder and account. Your password
           and code are used only for sign-in.
-        </small>
-        {error && <p role="alert">{error}</p>}
-        <footer>
-          <button
-            type="button"
-            className="cancel"
-            disabled={busy}
-            onClick={close}
-          >
-            Cancel
-          </button>
-          <button className="primary" disabled={busy}>
-            {busy ? "Connecting…" : "Connect"}
-          </button>
-        </footer>
+        </p>
       </form>
+      {error && <p role="alert">{error}</p>}
+      <footer>
+        <button
+          type="button"
+          className="cancel"
+          disabled={busy}
+          onClick={close}
+        >
+          Cancel
+        </button>
+        <button
+          type="submit"
+          form="synology-login"
+          className="primary"
+          disabled={busy}
+        >
+          {busy ? "Connecting…" : "Connect"}
+        </button>
+      </footer>
     </Dialog>
   );
 }

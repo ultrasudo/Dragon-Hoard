@@ -35,7 +35,7 @@ header,
 button,
 .primary,
 label,
-form,
+.tag-form,
 .pages,
 .title {
   display: flex;
@@ -138,7 +138,7 @@ strong {
   white-space: nowrap;
 }
 label,
-form {
+.tag-form {
   background: #222429;
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -149,7 +149,7 @@ form {
   min-width: 0;
 }
 label:focus-within,
-form:focus-within {
+.tag-form:focus-within {
   border-color: var(--accent);
 }
 input {
@@ -446,15 +446,6 @@ dd {
   .results {
     padding: 0 10px;
   }
-}
-.metadata {
-  display: block;
-  flex: none;
-  height: auto;
-  background: none;
-  color: inherit;
-  padding: 0;
-  border: 0;
 }
 .metadata .field input {
   margin: 6px 0 12px;

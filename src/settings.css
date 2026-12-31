@@ -239,6 +239,16 @@ button[hidden] {
 .empty .network-button {
   margin: 0 auto;
 }
+dialog[open]:has(> #synology-login) {
+  display: flex;
+  flex-direction: column;
+}
+#synology-login {
+  overflow: auto;
+}
+#synology-login p:last-child {
+  margin-bottom: 0;
+}
 .drive-bar {
   display: flex;
   flex: none;

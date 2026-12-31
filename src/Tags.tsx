@@ -39,6 +39,7 @@ export function Tags({ tags, edit }: { tags: string[]; edit: EditTag }) {
         ))}
       </div>
       <form
+        className="tag-form"
         onSubmit={(e) => {
           e.preventDefault();
           if (input.trim()) save("add", input);

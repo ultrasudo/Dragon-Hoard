@@ -7,6 +7,7 @@ import { selectVersion } from "./assetFiles";
 import { inlineLimit } from "./limits";
 import type { LinkedFile, ModelView } from "./modelPreview";
 import { SaveView, type PreviewOwner } from "./SaveView";
+import { BlendPreview } from "./BlendPreview";
 import {
   ModelChoices,
   ModelMaterials,
@@ -61,6 +62,8 @@ function Preview({
     />
   ) : null;
   if (!size) return <p>Empty file</p>;
+  if (extension(entry.name) === "blend")
+    return <BlendPreview path={entry.path} owner={owner} cover={cover} />;
   if (failed) {
     return cover ? (
       <>

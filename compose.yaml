@@ -14,6 +14,8 @@ services:
         bind:
           create_host_path: false
     read_only: true
+    tmpfs:
+      - /tmp:mode=1777
     restart: unless-stopped
 
 volumes:

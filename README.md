@@ -111,11 +111,19 @@ Source archives stay intact. To unpack a model, select its format and choose **E
 
 **Import asset** and the library scan preserve ordinary files regardless of extension. Unknown types appear under **Other**. Search by filename or extension, attach credits and previews, and use **Save a copy** or **Download** for the original. The same file can be kept offline.
 
-- Browser-compatible images, audio and video use the device’s decoders. Inline image and model previews have a 64 MiB limit.
+- Browser-compatible images, audio and video use the device’s decoders. Inline images and WebGL models have a 64 MiB limit.
 - With WebGL, orbit self-contained GLB and VRM meshes, OBJ geometry, STL, PLY, compatible FBX and glTF. A glTF can reference up to 64 relative buffers or images within the same 64 MiB total. External URLs and parent directory references are disabled. Some compression schemes, shaders and external FBX or OBJ materials require the original editor.
 - Orbit, pan and zoom in the 3D viewer, then click **Save view as preview**. The image uses the current framing and material selection. Save several angles to the same asset, even when viewing an alternate format or quality. Open **Previews** to choose which image is the cover.
 - TTF, OTF, WOFF and WOFF2 files up to 16 MiB can show a type specimen.
 - The inspector reads up to 64 KiB for a text preview, including source code, markup, UTF-8 and UTF-16 with a byte order mark. It displays the text without running it. For other binary files it shows the first 128 bytes in hex and ASCII. This helps identify proprietary formats while keeping the original available to its own editor.
+
+### Blender scenes
+
+Select a `.blend` file to render the current frame in headless Blender. The inspector shows a still from the active camera. If the scene has no camera, Dragon Hoard frames the model automatically. Click **Save view as preview** to keep the still in the asset's preview gallery. This leaves the scene untouched. Scanning and scrolling through the library do not start Blender.
+
+For desktop use, install a version of Blender with Cycles that can open your files. Dragon Hoard checks the usual Windows and macOS installation folders and then looks for `blender` on the system path. To choose a particular installation, set `HOARD_BLENDER` to the full path of the Blender executable before starting Dragon Hoard. With a mounted NAS drive, Blender runs on your computer. The Docker image includes Blender for the self-hosted web app.
+
+Only open scenes you trust. Automatic script execution is disabled, but Blender can still load referenced resources. Pack textures and linked files into the scene when possible. The preview uses CPU rendering, reduced samples and a 90-second timeout. Scenes that rely on scripts, the compositor or video editing may look different from the final render.
 
 ## Save credits, licenses and tags with an asset
 

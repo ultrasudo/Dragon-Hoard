@@ -18,3 +18,5 @@ for (const name of ["yazl", "buffer-crc32"]) {
     "dist/" + name + "-LICENSE",
   );
 }
+
+await copyFile("scripts/blend-preview.py", "dist/blend-preview.py");

@@ -1,4 +1,5 @@
-FROM node:24-bookworm-slim
+FROM node:24-trixie-slim
+RUN apt-get update && apt-get install -y --no-install-recommends blender && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --chown=node:node dist ./dist
 ENV HOARD_ROOT=/library HOARD_HOST=0.0.0.0

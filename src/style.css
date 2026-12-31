@@ -332,6 +332,11 @@ aside header {
   height: 290px;
   border: 0;
 }
+.blend-status {
+  padding: 14px;
+  text-align: center;
+  margin: 0;
+}
 .save-view {
   display: grid;
   justify-items: center;

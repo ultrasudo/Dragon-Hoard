@@ -57,7 +57,7 @@ The desktop app and the optional web server can read the same files. Each keeps 
 ### Use File Station through Twingate
 
 1. Connect Twingate and check that you can sign in to DSM and open File Station. Twingate must allow the DSM hostname and port. No SMB mount or extra NAS package is required.
-2. Choose **Settings → Connect to Synology** in the desktop app. Enter the direct DSM address and the File Station path (for example, `/Assets/Game Art`). Omit the internal `/volume1` prefix.
+2. Choose **Settings → Connect to Synology** in the desktop app. Enter the direct DSM address and the File Station path (for example, `/Assets/Game Art`). You can paste a DSM browser link that opens File Station under `/webman/`. Dragon Hoard keeps only the protocol, hostname and port. Omit the internal `/volume1` prefix from the folder path.
    - **HTTPS** is recommended. Use an address such as `https://nas.example.com:5001` with a trusted certificate that matches the hostname.
    - **HTTP** is available on trusted networks. Enter an address such as `http://nas:5000` and choose **Connect via HTTP**. HTTP sends your password, verification code, session and files without encryption. If DSM redirects to HTTPS, enter the HTTPS address directly. Dragon Hoard never switches protocols automatically.
 3. Enter a DSM account with File Station access, its password and a current two-factor code if enabled. Dragon Hoard remembers the address, folder and account. It keeps your DSM session in memory and discards the password and code after sign-in.

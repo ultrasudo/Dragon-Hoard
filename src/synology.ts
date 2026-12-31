@@ -4,6 +4,13 @@ import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { Readable } from "node:stream";
 import { metadataSuffix } from "./assetDetails";
+import {
+  SynologyError,
+  connectionError,
+  loginError,
+  redirectError,
+} from "./synologyErrors";
+export { SynologyError } from "./synologyErrors";
 
 export interface SynologyLocation {
   address: string;
@@ -14,15 +21,6 @@ export interface SynologyAuth {
   password: string;
   otp?: string;
 }
-export class SynologyError extends Error {
-  constructor(
-    message: string,
-    readonly status = 502,
-  ) {
-    super(message);
-  }
-}
-
 export function locationOf(input: SynologyLocation): SynologyLocation {
   let url: URL;
   try {
@@ -31,8 +29,7 @@ export function locationOf(input: SynologyLocation): SynologyLocation {
       !["https:", "http:"].includes(url.protocol) ||
       url.username ||
       url.password ||
-      !["/", "/webman/index.cgi"].includes(url.pathname) ||
-      url.search
+      !["/", "/webman", "/webman/", "/webman/index.cgi"].includes(url.pathname)
     )
       throw new Error();
   } catch {
@@ -51,6 +48,7 @@ export function locationOf(input: SynologyLocation): SynologyLocation {
     throw new SynologyError(
       "Enter the File Station path starting with the shared folder, such as /Assets/Models.",
     );
+  // Keep browser launch parameters and fragments out of saved settings and API calls.
   return { address: url.origin, folder, account };
 }
 
@@ -66,6 +64,7 @@ function validPart(part: string) {
 
 type Send = (url: string, options: RequestInit) => Promise<Response>;
 type Params = Record<string, string>;
+
 interface Item {
   name: string;
   path: string;
@@ -136,12 +135,19 @@ export class Synology {
         this.location.address + "/webapi/" + endpoint,
         {
           ...options,
-          redirect: "error",
+          // Inspect redirects only on the initial discovery request. Never
+          // forward credentials or session tokens to a redirect target.
+          redirect: options.method === "GET" ? "manual" : "error",
           cache: "no-store",
         },
       );
       if (!response.ok) {
         await response.body?.cancel();
+        if (response.status >= 300 && response.status < 400)
+          throw redirectError(
+            this.location.address,
+            response.headers.get("location"),
+          );
         throw new SynologyError(
           "DSM returned HTTP " +
             response.status +
@@ -150,13 +156,16 @@ export class Synology {
       }
       return response;
     } catch (error) {
+      if (
+        options.signal?.aborted &&
+        options.signal.reason?.name === "TimeoutError"
+      )
+        throw new SynologyError(
+          "DSM timed out. Check the connection and Twingate access to the DSM port.",
+        );
       options.signal?.throwIfAborted();
       if (error instanceof SynologyError) throw error;
-      throw new SynologyError(
-        this.location.address.startsWith("http://")
-          ? "Cannot reach DSM over HTTP. Check Twingate, the address and port. If DSM redirects to HTTPS, enter the HTTPS address directly."
-          : "Cannot reach DSM securely. Check Twingate, the HTTPS address, port and certificate.",
-      );
+      throw connectionError(this.location.address, error);
     }
   }
 
@@ -172,16 +181,9 @@ export class Synology {
       );
     }
     if (reply?.success === true) return reply.data;
-    const code = reply?.error?.code;
-    if (login) {
-      if (code === 403 || code === 404)
-        throw new SynologyError(
-          "Enter a current two-factor verification code.",
-        );
-      throw new SynologyError(
-        "DSM sign-in failed. Check your account, password and File Station access.",
-      );
-    }
+    const code =
+      typeof reply?.error?.code === "number" ? reply.error.code : undefined;
+    if (login) throw loginError(code);
     if ([106, 107, 119].includes(code ?? 0)) {
       this.#sid = this.#token = "";
       throw new SynologyError("DSM session expired. Sign in again.");

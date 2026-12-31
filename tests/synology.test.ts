@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import { once } from "node:events";
+import { createServer } from "node:http";
 import { mkdtemp, rm, readFile, writeFile, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -57,7 +58,10 @@ function station(address = location.address) {
   const send = async (url: string, options: RequestInit) => {
     const target = new URL(url);
     assert.equal(target.origin, address);
-    assert.equal(options.redirect, "error");
+    assert.equal(
+      options.redirect,
+      options.method === "GET" ? "manual" : "error",
+    );
     assert.ok(!url.includes(auth.password) && !url.includes("private-session"));
     if (!state.connected) throw new TypeError("offline");
     if (options.body instanceof FormData) {
@@ -223,6 +227,28 @@ test("an explicit HTTP address keeps the selected DSM origin through sign-in, do
   assert.equal(state.logouts, 1);
 });
 
+test("pasting a File Station launch URL strips the browser path and query before discovery and saving", async () => {
+  const address = "http://nas:5000";
+  const { send } = station(address);
+  for (const suffix of [
+    "/webman/",
+    "/?launchApp=SYNO.SDS.App.FileStation3",
+    "/webman/index.cgi?launchApp=SYNO.SDS.App.FileStation3&launchParam=private#more",
+  ]) {
+    const client = new Synology(
+      { ...location, address: address + suffix },
+      async (url, options) => {
+        assert.ok(url.startsWith(address + "/webapi/"));
+        assert.doesNotMatch(url, /launchApp|private|#more/);
+        return send(url, options);
+      },
+    );
+    assert.equal(client.location.address, address);
+    await client.login(auth);
+    await client.logout();
+  }
+});
+
 test("a failed HTTPS connection never retries over HTTP", async () => {
   const attempts: string[] = [];
   const dsm = new Synology(location, async (url) => {
@@ -231,6 +257,73 @@ test("a failed HTTPS connection never retries over HTTP", async () => {
   });
   await assert.rejects(dsm.login(auth), /HTTPS/);
   assert.deepEqual(attempts, [location.address]);
+});
+
+test("DSM discovery reports a same-host HTTPS redirect without sending credentials or following it", async (t) => {
+  const methods: string[] = [];
+  const server = createServer((req, res) => {
+    methods.push(req.method!);
+    res
+      .writeHead(302, {
+        Location: "https://127.0.0.1:5443/webapi/query.cgi?token=private",
+      })
+      .end();
+  }).listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => {
+    server.close();
+  });
+  const address = server.address();
+  assert.ok(address && typeof address !== "string");
+  const client = new Synology({
+    ...location,
+    address: "http://127.0.0.1:" + address.port,
+  });
+  await assert.rejects(client.login(auth), (error: Error) => {
+    assert.match(error.message, /https:\/\/127\.0\.0\.1:5443/);
+    assert.doesNotMatch(error.message, /private|query.cgi/);
+    return true;
+  });
+  assert.deepEqual(methods, ["GET"]);
+});
+
+test("DSM distinguishes name resolution, refused ports and timeouts without exposing raw errors", async () => {
+  for (const [code, expected] of [
+    ["ENOTFOUND", /hostname/],
+    ["ECONNREFUSED", /refused/],
+    ["UND_ERR_CONNECT_TIMEOUT", /timed out/],
+  ] as const) {
+    const dsm = new Synology(location, async () => {
+      throw new TypeError("private", { cause: { code } });
+    });
+    await assert.rejects(dsm.login(auth), (error: Error) => {
+      assert.match(error.message, expected);
+      assert.doesNotMatch(error.message, /private/);
+      return true;
+    });
+  }
+});
+
+test("DSM sign-in failures identify account and permission errors separately from bad credentials", async () => {
+  const { send } = station();
+  for (const [code, reason] of [
+    [401, /disabled/],
+    [402, /permission/],
+    [407, /blocked/],
+    [409, /expired/],
+    [104, /version/],
+  ] as const) {
+    const client = new Synology(location, (url, options) =>
+      options.method === "GET"
+        ? send(url, options)
+        : Promise.resolve(fail(code)),
+    );
+    await assert.rejects(client.login(auth), (error: Error) => {
+      assert.match(error.message, reason);
+      assert.ok(error.message.includes(String(code)));
+      return true;
+    });
+  }
 });
 
 async function setup(t: TestContext) {

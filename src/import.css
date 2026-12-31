@@ -548,3 +548,49 @@ dialog[open]:has(> .import-content) {
   border-radius: 6px;
   resize: vertical;
 }
+
+.tutorial-toggle {
+  cursor: pointer;
+  font-weight: 600;
+}
+.tutorial-toggle input {
+  margin: 0;
+  accent-color: var(--accent);
+}
+.learning-items,
+.resource-panel details div {
+  max-height: min(220px, 30dvh);
+  overflow: auto;
+}
+.learning-items {
+  margin-bottom: 10px;
+}
+.resource-panel {
+  margin: 0 0 12px;
+  padding: 12px;
+  font-size: 13px;
+  background: #14161a;
+  border-radius: 8px;
+}
+.resource-panel summary {
+  font-weight: 600;
+  cursor: pointer;
+}
+.resource-panel a,
+.resource-panel span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 9px;
+  overflow-wrap: anywhere;
+  color: #c4c8d1;
+  text-decoration: none;
+}
+.resource-panel > a,
+.resource-panel a:hover {
+  color: var(--accent);
+}
+.book-note {
+  padding: 12px;
+  text-align: center;
+}

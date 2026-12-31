@@ -11,6 +11,7 @@ import { bytes } from "./api";
 import { manifestHeader, manifestLimit } from "./assetFiles";
 import { Dialog } from "./Dialog";
 import {
+  fileEditorTitle,
   type FileChanges,
   type FileInventory,
   type StoredFile,
@@ -18,6 +19,8 @@ import {
 import { extension } from "./formats";
 import { MaterialFields, useModelImport, VariantFields } from "./ImportModel";
 import { Picker } from "./ImportPicker";
+import { LearningFields } from "./LearningFields";
+import { learningItems, learningNames, type LearningUpload } from "./learning";
 import { materialMetadata, suggestVariant, type Variant } from "./modelFiles";
 
 type Item = StoredFile | File;
@@ -102,7 +105,7 @@ export function EditFiles({ path, library, remove, close, done }: Props) {
 
   return (
     <Dialog
-      title={remove ? "Delete asset" : "Edit files & textures"}
+      title={remove ? "Delete asset" : fileEditorTitle(path)}
       subtitle={path}
       close={close}
       busy={busy}
@@ -187,7 +190,13 @@ function initialFiles({ items, files }: FileInventory) {
         : formats[files.formats.indexOf(row.name)];
     if (file) variants.set(file, { ...row, name: file.name });
   }
-  return { primary, formats, license, materials, variants };
+  let offset = materials.length;
+  const attach = (path: string) => ({ path, file: others[offset++] });
+  const learning = files.learning && {
+    lessons: files.learning.lessons.map(attach),
+    resources: files.learning.resources.map(attach),
+  };
+  return { primary, formats, license, materials, variants, learning };
 }
 
 function FileForm({
@@ -209,6 +218,9 @@ function FileForm({
   const { primary } = initial;
   const [formats, setFormats] = useState<Item[]>(initial.formats);
   const [license, setLicense] = useState<Item | undefined>(initial.license);
+  const [learning, setLearning] = useState<LearningUpload<Item> | undefined>(
+    initial.learning,
+  );
   const [replacements, setReplacements] = useState(new Map<StoredFile, File>());
   const model = useModelImport<Item>(
     primary,
@@ -222,6 +234,7 @@ function FileForm({
     ...formats,
     ...(license ? [license] : []),
     ...model.materials.map((m) => m.file),
+    ...learningItems(learning).map((item) => item.file),
   ];
   const items = selected.map((item) =>
     item instanceof File ? item : (replacements.get(item) ?? item),
@@ -229,6 +242,7 @@ function FileForm({
   const uploads = items.filter((item): item is File => item instanceof File);
   const removed = current.items.filter((item) => !selected.includes(item));
   const changed =
+    !!learning !== !!initial.learning ||
     uploads.length ||
     removed.length ||
     model.materials.some(
@@ -255,6 +269,7 @@ function FileForm({
       {
         formats: model.formats.map((f) => f.name),
         licenseFile: license?.name,
+        learning: learningNames(learning),
         model: model.upload && {
           variants: model.upload.variants,
           materials: model.materials.map(materialMetadata),
@@ -340,6 +355,13 @@ function FileForm({
             <>
               <b>Main file</b>
               {row(primary)}
+              <LearningFields
+                name={primary.name}
+                value={learning}
+                change={setLearning}
+                error={setError}
+                replace={replace}
+              />
             </>
           )}
           <div className="import-row">

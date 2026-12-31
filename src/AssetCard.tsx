@@ -2,6 +2,8 @@ import { assetArt } from "./artwork";
 import type { Pack } from "./packs";
 import { useState } from "react";
 import {
+  BookOpen,
+  GraduationCap,
   Box,
   Blend,
   Film,
@@ -36,6 +38,8 @@ export const icons = {
   HDRIs: Sun,
   Audio: FileAudio,
   Video: FileVideo,
+  Tutorials: GraduationCap,
+  Books: BookOpen,
   Documents: FileText,
   Archives: Archive,
   "Unity packages": PackageOpen,
@@ -44,6 +48,14 @@ export const icons = {
   Tools: Code,
   Other: File,
 };
+
+function cardLabel(asset: Asset) {
+  if (asset.kind === "Tutorials") {
+    const count = 1 + (asset.files?.learning?.lessons.length ?? 0);
+    return count + (count === 1 ? " lesson" : " lessons");
+  }
+  return asset.hdri ? "HDRI" : extension(asset.name) || asset.kind;
+}
 
 export function AssetCard({
   asset,
@@ -99,7 +111,7 @@ export function AssetCard({
             </div>
           )}
           <small>
-            {asset.hdri ? "HDRI" : extension(asset.name) || asset.kind}
+            {cardLabel(asset)}
             {!!asset.files?.formats.length && " +" + asset.files.formats.length}
           </small>
         </div>

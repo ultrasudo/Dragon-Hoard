@@ -1,3 +1,4 @@
+import { checkRelativePaths } from "./relativePaths";
 import type { ImportFile } from "./inboxFiles";
 import { generatedPath, unrealMember, unrealProject } from "./unreal";
 
@@ -33,26 +34,8 @@ export function checkUnrealPaths(
   paths: unknown,
   valid: (part: string) => boolean,
 ): string[] {
-  if (!Array.isArray(paths)) throw new Error("Invalid Unreal file list.");
-  const used = new Set<string>();
-  const folders = new Set<string>();
-  for (const path of paths) {
-    if (
-      typeof path !== "string" ||
-      path.length > 4096 ||
-      !unrealMember(primary, path)
-    )
-      throw new Error("Choose a project folder or matching Unreal companions.");
-    const parts = path.split("/");
-    let key = "";
-    for (const [i, part] of parts.entries()) {
-      if (!valid(part)) throw new Error("Invalid project path.");
-      key += "/" + part.normalize().toLowerCase();
-      if (used.has(key)) throw new Error("Duplicate project path.");
-      if (i < parts.length - 1) folders.add(key);
-    }
-    if (folders.has(key)) throw new Error("Conflicting Unreal project paths.");
-    used.add(key);
-  }
-  return paths;
+  const members = checkRelativePaths(paths, valid);
+  if (members.some((path) => !unrealMember(primary, path)))
+    throw new Error("Choose a project folder or matching Unreal companions.");
+  return members;
 }

@@ -10,6 +10,13 @@ import {
 } from "./modelFiles";
 import { mediaType } from "./formats";
 import { maxPreviews } from "./limits";
+import {
+  checkLearning,
+  learningItems,
+  learningNames,
+  type LearningFiles,
+  type LearningUpload,
+} from "./learning";
 
 // Only relative names are stored in JSON. A moved folder stays self-contained.
 export interface AssetFiles {
@@ -17,6 +24,7 @@ export interface AssetFiles {
   previews: string[];
   licenseFile?: string;
   model?: ModelFiles;
+  learning?: LearningFiles;
 }
 // A license, preview or material can be cached without its mesh. Only a
 // downloaded version should take over when the preferred file goes offline.
@@ -65,6 +73,10 @@ export function checkFiles(
   names(value.formats, variants);
   names(value.previews);
   if (value.licenseFile !== undefined) names([value.licenseFile]);
+  if (value.learning !== undefined) {
+    if (value.model) throw new Error("A model cannot also be a tutorial.");
+    checkLearning(value.learning, primary, valid);
+  }
   if (
     value.previews.length > maxPreviews ||
     value.previews.some((name) => !previewTypes.includes(mediaType(name)))
@@ -74,7 +86,10 @@ export function checkFiles(
     );
   if (
     Object.keys(value).some(
-      (key) => !["formats", "previews", "licenseFile", "model"].includes(key),
+      (key) =>
+        !["formats", "previews", "licenseFile", "model", "learning"].includes(
+          key,
+        ),
     )
   )
     throw new Error("Unknown attachment type.");
@@ -93,6 +108,12 @@ export function assetPaths(primary: string, files: AssetFiles): AssetFiles {
     formats: files.formats.map((name) => folder + "Formats/" + name),
     previews: files.previews.map((name) => folder + "Previews/" + name),
     licenseFile: files.licenseFile && folder + "License/" + files.licenseFile,
+    learning: files.learning && {
+      lessons: files.learning.lessons.map((path) => folder + "Lessons/" + path),
+      resources: files.learning.resources.map(
+        (path) => folder + "Resources/" + path,
+      ),
+    },
   };
 }
 
@@ -101,6 +122,7 @@ export function companions(files: AssetFiles) {
   if (files.licenseFile) paths.push(files.licenseFile);
   for (const material of files.model?.materials ?? [])
     paths.push(material.path);
+  for (const path of learningItems(files.learning)) paths.push(path);
   return paths;
 }
 
@@ -129,11 +151,13 @@ export function importBody(
   licenseFile?: File | SavedLicense,
   model?: ModelUpload,
   unreal: UnrealFile[] = [],
+  learning?: LearningUpload,
 ) {
   const files: AssetFiles = {
     formats: formats.map((file) => file.name),
     previews: previews.map((file) => file.name),
     licenseFile: licenseFile?.name,
+    learning: learningNames(learning),
     model: model && {
       variants: model.variants,
       materials: model.materials.map(materialMetadata),
@@ -150,6 +174,7 @@ export function importBody(
     licenseFile && "asset" in licenseFile ? licenseFile.asset : undefined;
   if (licenseFile instanceof File) parts.push(licenseFile);
   if (model) parts.push(...model.materials.map((item) => item.file));
+  for (const item of learningItems(learning)) parts.push(item.file);
   for (const item of unreal) parts.push(item.file);
   const downloads = parts.map((item) =>
     "inboxToken" in item ? item.inboxToken : null,

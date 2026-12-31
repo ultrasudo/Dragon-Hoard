@@ -1,3 +1,4 @@
+import { fileEditorTitle } from "./fileEdits";
 import type { ArchiveSummary } from "./archives/reader";
 import { ArchiveDetails } from "./archives/ArchiveDetails";
 import { UnrealDetails } from "./UnrealDetails";
@@ -14,12 +15,14 @@ import {
   useMaterialSelection,
 } from "./ModelChoices";
 import { MetadataEditor } from "./MetadataEditor";
+import { LearningPanel } from "./LearningPanel";
 import type { AssetDetails } from "./assetDetails";
 import { assetArt, coverId, previewUrl } from "./artwork";
 import type { Pack } from "./packs";
 import { lazy, Suspense, useEffect, useState } from "react";
 import {
   Archive,
+  BookOpen,
   Layers,
   Download,
   X,
@@ -44,6 +47,7 @@ import type { Asset as Entry } from "./catalog";
 import { Tags, type EditTag } from "./Tags";
 
 const Model = lazy(() => import("./Model"));
+const PdfBook = lazy(() => import("./PdfBook"));
 function Preview({
   entry,
   owner,
@@ -80,6 +84,25 @@ function Preview({
     />
   ) : null;
   if (!size) return <p>Empty file</p>;
+  if (entry.kind === "Books") {
+    if (extension(entry.name) === "pdf")
+      return (
+        <Suspense fallback={cover || "Opening PDF…"}>
+          <PdfBook url={url} name={entry.name} cover={cover} />
+        </Suspense>
+      );
+    return (
+      cover || (
+        <>
+          <BookOpen />
+          <p className="book-note">
+            Download the {extension(entry.name).toUpperCase()} to read it in
+            your preferred app.
+          </p>
+        </>
+      )
+    );
+  }
   if (entry.hdri)
     return (
       cover ?? (
@@ -206,10 +229,16 @@ export function Inspector({
   const cover = coverId(entry.previews);
   const [choice, choose] = useState(entry.path);
   const formats = entry.files?.formats ?? [];
+  const lessons = entry.files?.learning?.lessons ?? [];
+  const versionLabel = entry.hdri
+    ? "Resolution"
+    : lessons.length
+      ? "Lesson"
+      : "File format";
   const licenseFile = entry.files?.licenseFile;
   const { path, versions } = selectVersion(
     entry.path,
-    formats,
+    [...lessons, ...formats],
     choice,
     offline ? (entry.localFiles ?? []) : undefined,
   );
@@ -338,9 +367,9 @@ export function Inspector({
       ) : (
         versions.length > 1 && (
           <label className="field asset-formats">
-            {entry.hdri ? "Resolution" : "File format"}
+            {versionLabel}
             <select
-              aria-label={entry.hdri ? "Resolution" : "File format"}
+              aria-label={versionLabel}
               value={path}
               onChange={(e) => choose(e.target.value)}
             >
@@ -351,7 +380,11 @@ export function Inspector({
                       " · " +
                       extension(option).toUpperCase()
                     : option.split("/").pop() +
-                      (option === entry.path ? " (main)" : "")}
+                      (option === entry.path
+                        ? " (main)"
+                        : lessons.length && formats.includes(option)
+                          ? " (alternate)"
+                          : "")}
                 </option>
               ))}
             </select>
@@ -373,10 +406,11 @@ export function Inspector({
           <p>Shared with {entry.hdri.owner}</p>
         </>
       )}
+      <LearningPanel entry={entry} library={library} offline={offline} />
       <div className="asset-file-actions">
         <button disabled={offline} onClick={() => manageFiles(false)}>
           <FolderPen />
-          {entry.hdri ? "Edit on parent asset" : "Edit files & textures"}
+          {entry.hdri ? "Edit on parent asset" : fileEditorTitle(entry.name)}
         </button>
         {!entry.hdri && (
           <button

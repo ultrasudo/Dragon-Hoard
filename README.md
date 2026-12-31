@@ -123,6 +123,14 @@ Use **File format** in the inspector to switch the active preview and download. 
 
 A folder pack linked to the entire library automatically includes imported assets. Use **Rescan** for existing files. You can attach external materials at import or later from the inspector.
 
+### Video tutorials and books
+
+- **Tutorials**. Choose **Import asset** and select the first video. Check **Video tutorial**, then choose **Add lessons** to select more videos. The first video stays first. Each batch of additional lessons follows in filename order, with lesson 2 before lesson 10. Switch videos with **Lesson** in the inspector. Playback depends on the codecs available on your device. You can always download the selected video.
+- **Books**. Import a PDF, EPUB, MOBI, AZW, AZW3, DjVu, FB2, CBZ or CBR file. Use **Add formats** for other editions and **Add previews** for cover art. Select **Read PDF** to turn pages or enter a page number. For other formats and protected PDFs, download the file and open it in a compatible reader.
+- **Resources**. Choose **Add files** or **Add folder** to include exercises, example projects, references or archives. The inspector lists individual downloads and offers **Download resources (ZIP)** for multiple files. The ZIP preserves subfolders and excludes the lessons and book files.
+
+For a video or book already in the library, open **Edit files & resources**. You can turn a video into a tutorial here, add lessons or replace resource files. Resources and lessons are searchable on the parent card and travel with the asset when you make it available offline. Keep the `Lessons/` and `Resources/` folders alongside the main file and its metadata when moving the asset.
+
 ### Import a 3D model with several qualities
 
 ```mermaid

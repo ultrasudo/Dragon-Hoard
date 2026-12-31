@@ -20,6 +20,7 @@
     "electron": "^45.8.3",
     "esbuild": "^0.28.2",
     "lucide-react": "^1.97.0",
+    "pdfjs-dist": "^6.5.438",
     "prettier": "^3.10.3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

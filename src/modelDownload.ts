@@ -54,6 +54,32 @@ export async function downloadUnreal(
   );
 }
 
+export async function downloadResources(
+  res: ServerResponse,
+  params: URLSearchParams,
+  library: Library,
+  catalog: Catalog,
+  signal: AbortSignal,
+) {
+  if (params.get("library") !== library.id) throw new Error("Library changed");
+  const { entries } = await catalog.scan(library);
+  const entry = entries.find((e) => e.path === params.get("asset"));
+  const resources = entry?.files?.learning?.resources;
+  if (!entry || !resources?.length) throw new Error("Unknown resource bundle");
+  const prefix = entry.path.slice(0, -entry.name.length) + "Resources/";
+  const files = resources.map((path) => ({
+    path,
+    name: path.slice(prefix.length),
+  }));
+  await downloadZip(
+    res,
+    library,
+    signal,
+    basename(entry.name, extname(entry.name)) + "-resources.zip",
+    files,
+  );
+}
+
 async function downloadZip(
   res: ServerResponse,
   library: Library,

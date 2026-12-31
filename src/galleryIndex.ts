@@ -23,6 +23,24 @@ interface Row {
   text: string;
 }
 
+function galleryKind(entry: Entry, archive?: ArchiveSummary): Kind {
+  if (entry.hdri) return "HDRIs";
+  const primary = assetKind(entry.name);
+  if (primary === "Video" && entry.files?.learning) return "Tutorials";
+  const model = entry.files?.model;
+  if (
+    archive?.projects ||
+    model?.variants.some(
+      (v) => v.name === entry.name && v.format === "Unreal project",
+    )
+  )
+    return "Unreal projects";
+  if (archive?.assets || archive?.maps) return "Unreal assets";
+  if (model && !primary.startsWith("Unreal") && !substanceFormat(entry.name))
+    return "3D models";
+  return primary;
+}
+
 // Counts describe the whole scope, independent of the current search.
 // Keep only the last filter so paging and typing can reuse its matches.
 class Scope {
@@ -112,24 +130,8 @@ export class GalleryIndex {
       const pack = index.include(entry, previewOnly);
       const tags = tagsByPath.get(entry.path) ?? [];
       const model = entry.files?.model;
-      const primary = assetKind(entry.name);
       const archive = archives?.get(entry.path);
-      const projectArchive =
-        archive?.projects ||
-        model?.variants.some(
-          (v) => v.name === entry.name && v.format === "Unreal project",
-        );
-      const kind = entry.hdri
-        ? "HDRIs"
-        : projectArchive
-          ? "Unreal projects"
-          : archive?.assets || archive?.maps
-            ? "Unreal assets"
-            : model &&
-                !primary.startsWith("Unreal") &&
-                !substanceFormat(entry.name)
-              ? "3D models"
-              : primary;
+      const kind = galleryKind(entry, archive);
       // A NUL separates fields so a literal search cannot straddle two values.
       const credit = credits.get(entry.path);
       const text =
@@ -151,6 +153,8 @@ export class GalleryIndex {
               credit,
               ...tags,
               ...(entry.files?.formats ?? []),
+              ...(entry.files?.learning?.lessons ?? []),
+              ...(entry.files?.learning?.resources ?? []),
               ...(entry.unrealFiles ?? []),
               ...(model?.variants.map(
                 (v) => v.format + " " + (v.projection ?? v.quality),

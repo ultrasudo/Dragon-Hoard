@@ -18,6 +18,8 @@ import { Dialog } from "./Dialog";
 import { modelQualities } from "./modelFiles";
 import { isModelFile, mediaType } from "./formats";
 import { LicenseField } from "./LicensePicker";
+import { LearningFields } from "./LearningFields";
+import { learningItems, type LearningUpload } from "./learning";
 import { FileChip, Picker } from "./ImportPicker";
 import { MaterialFields, VariantFields, useModelImport } from "./ImportModel";
 import { ImportPreviews } from "./ImportPreviews";
@@ -160,6 +162,7 @@ function ImportDialog({
   });
   const [formats, setFormats] = useState<ImportFile[]>(batch?.formats ?? []);
   const [previews, setPreviews] = useState<File[]>([]);
+  const [learning, setLearning] = useState<LearningUpload>();
   const [licenseFile, setLicenseFile] = useState<File | SavedLicense>();
   const suggestedLicense = useRef(false);
   const [busy, setBusy] = useState(false);
@@ -174,6 +177,7 @@ function ImportDialog({
     model.changed ||
     model.materials.length ||
     licenseFile ||
+    learning ||
     formats.length ||
     previews.length ||
     Object.values(credits).some((value) => value.trim())
@@ -184,6 +188,7 @@ function ImportDialog({
     ...members.map((item) => item.file),
     ...previews,
     ...model.materials.map((m) => m.file),
+    ...learningItems(learning).map((item) => item.file),
     ...(licenseFile instanceof File ? [licenseFile] : []),
   ];
 
@@ -260,6 +265,7 @@ function ImportDialog({
             licenseFile,
             model.upload,
             members,
+            learning,
           )
         : undefined;
       const headers: Record<string, string> = {
@@ -316,6 +322,12 @@ function ImportDialog({
               onChange={(event) => setName(event.target.value)}
             />
           </label>
+          <LearningFields
+            name={file.name}
+            value={learning}
+            change={setLearning}
+            error={setError}
+          />
           {unreal && (
             <UnrealImportFields
               name={file.name}

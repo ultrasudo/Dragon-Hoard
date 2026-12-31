@@ -92,6 +92,165 @@ async function setup(t: TestContext) {
   return { base, catalog, library, root, tmp, send, get, gallery };
 }
 
+test("tutorial lessons and nested resources stay on one searchable card through transfer, edit and rescan", async (t) => {
+  const { send, gallery, get, library, catalog, root, base } = await setup(t);
+  const intro = new File(["lesson one"], "Sculpt.mp4");
+  const second = new File(["lesson two"], "02 - Detail.webm");
+  const learning = {
+    lessons: [{ file: second, path: second.name }],
+    resources: [
+      { file: primary, path: "Exercises/Tree.fbx" },
+      { file: alternate, path: "Exercises/Oak.obj" },
+    ],
+  };
+  const bundle = importBody(
+    credits,
+    intro,
+    [],
+    [image],
+    terms,
+    undefined,
+    [],
+    learning,
+  );
+  const result = await send(bundle, intro.name);
+  assert.equal(result.status, 201, result.ok ? "" : await result.text());
+  const { path } = await result.json();
+  const page = await gallery("kind=Tutorials&q=oak.obj");
+  assert.equal(page.total, 1);
+  assert.equal(page.matched, 1);
+  const [course] = page.assets;
+  const { lessons, resources } = course.files!.learning!;
+  assert.deepEqual(lessons, ["Sculpt/Lessons/02 - Detail.webm"]);
+  assert.equal(
+    await (
+      await get("/api/file?" + new URLSearchParams({ path: lessons[0] }))
+    ).text(),
+    await second.text(),
+  );
+  assert.equal(resources[0], "Sculpt/Resources/Exercises/Tree.fbx");
+  assert.equal((await gallery("kind=Tutorials&q=detail")).matched, 1);
+  const zip = await get(
+    "/api/resources?" +
+      new URLSearchParams({ asset: path, library: library.id }),
+  );
+  assert.equal(zip.headers.get("content-type"), "application/zip");
+  const bytes = Buffer.from(await zip.arrayBuffer());
+  assert.ok(
+    bytes.includes("Exercises/Tree.fbx") && bytes.includes("Exercises/Oak.obj"),
+  );
+  assert.ok(!bytes.includes("lesson one") && !bytes.includes("lesson two"));
+  assert.equal(
+    (await get("/api/resources?asset=" + encodeURIComponent(path))).status,
+    404,
+  );
+  await transfer(
+    catalog,
+    library,
+    { kind: "asset", path },
+    new AbortController().signal,
+    () => {},
+  );
+  for (const key of [path, ...lessons, ...resources])
+    assert.ok(library.drive!.copies.paths().has(key));
+  const { load, save } = fileEditor(base, library, path);
+  const { version, files, items } = await load();
+  assert.deepEqual(files.learning.resources, [
+    "Exercises/Tree.fbx",
+    "Exercises/Oak.obj",
+  ]);
+  files.learning.resources.pop();
+  const edit = await save({
+    version,
+    files,
+    sources: items.slice(0, -1).map((item: { path: string }) => item.path),
+  });
+  assert.equal(edit.status, 200, edit.ok ? "" : await edit.text());
+  const fresh = new Catalog();
+  t.after(() => fresh.close());
+  const restored = await fresh.gallery(
+    await Library.open(root),
+    new URLSearchParams("kind=Tutorials"),
+  );
+  assert.equal(restored.total, 1);
+  assert.deepEqual(restored.assets[0].files?.learning, {
+    lessons,
+    resources: [resources[0]],
+  });
+  assert.equal(restored.assets[0].previews.length, 1);
+});
+
+test("books keep editions and resources together while ordinary videos stay separate", async (t) => {
+  const { send, gallery, get } = await setup(t);
+  const pdf = new File(["pdf bytes"], "Anatomy.pdf");
+  const epub = new File(["epub bytes"], "Anatomy.epub");
+  const learning = {
+    lessons: [],
+    resources: [{ path: "References/Model.fbx", file: primary }],
+  };
+  const res = await send(
+    importBody(credits, pdf, [epub], [image], terms, undefined, [], learning),
+    pdf.name,
+  );
+  assert.equal(res.status, 201, res.ok ? "" : await res.text());
+  assert.equal(
+    (await send(importBody(credits, video, [], []), video.name)).status,
+    201,
+  );
+  const books = await gallery("kind=Books&q=references");
+  assert.equal(books.total, 2);
+  assert.equal(books.matched, 1);
+  assert.deepEqual(books.assets[0].files?.formats, [
+    "Anatomy/Formats/Anatomy.epub",
+  ]);
+  assert.equal((await gallery("kind=Video")).matched, 1);
+  assert.equal((await gallery("kind=Tutorials")).matched, 0);
+  assert.equal(
+    await (
+      await get(
+        "/api/file?path=Anatomy/Resources/References/Model.fbx&download",
+      )
+    ).text(),
+    await primary.text(),
+  );
+});
+
+test("lessons and resources reject traversal, invalid types and file or folder collisions", async (t) => {
+  const { send, root } = await setup(t);
+  const attempt = async (
+    name: string,
+    resources: string[],
+    lessons: string[] = [],
+  ) => {
+    const items = (paths: string[]) =>
+      paths.map((path) => ({ path, file: primary }));
+    const bundle = importBody(
+      credits,
+      new File(["main"], name),
+      [],
+      [],
+      undefined,
+      undefined,
+      [],
+      { lessons: items(lessons), resources: items(resources) },
+    );
+    assert.equal((await send(bundle, name)).status, 400);
+  };
+  for (const list of [
+    ["../bad"],
+    ["/abs.txt"],
+    ["foo\\bar.txt"],
+    ["data", "Data/file"],
+    ["x.txt", "X.txt"],
+    ["a.dragon-hoard.json"],
+  ])
+    await attempt("lesson.mp4", list);
+  await attempt("lesson.mp4", [], ["draft.exe"]);
+  await attempt("book.epub", [], ["lesson.mp4"]);
+  await attempt("tree.obj", ["file.txt"]);
+  assert.deepEqual(await readdir(root), []);
+});
+
 test("one import groups formats, preserves license and links images and clips across catalogs", async (t) => {
   const { catalog, library, root, tmp, send, get, gallery } = await setup(t);
   const data = importBody(credits, primary, [alternate], [video, image], terms);

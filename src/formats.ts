@@ -25,14 +25,16 @@ export const categories = {
   "Engine files":
     "uexp ubulk uptnl uplugin pak utoc ucas unity prefab asset meta asmdef asmref unityproj shadergraph vfx terrainlayer cubemap spriteatlas guiskin rendertexture playables playable lighting inputactions godot tscn tres res scn pck gdextension gdnlib gdns import uid remap translation tmx tmj tsj world yyp yy yyz gamemaker gmx gmk rbxm rbxl rbxmx rbxlx love tiled-project",
   Archives:
-    "zip rar 7z tar gz tgz bz2 tbz tbz2 xz txz zst tzst lz lz4 lzma br cab iso dmg jar war cbr cbz tarball",
+    "zip rar 7z tar gz tgz bz2 tbz tbz2 xz txz zst tzst lz lz4 lzma br cab iso dmg jar war tarball",
   Tools:
     "gd gdshader gdshaderinc cs csproj sln py pyw pyc pyd shader glsl hlsl cginc cg vert frag geom comp wgsl fx fxh metal vsh fsh js jsx ts tsx mjs cjs lua luau rb rs go java kt h hpp c cpp cc cxx mm sh bash zsh ps1 bat cmd wasm dll so dylib exe msi apk plugin addon",
+  Books:
+    "pdf epub mobi azw azw3 azw4 kfx fb2 fbz djvu djv cbz cbr cb7 ibooks lit lrf",
   Documents:
-    "txt text md markdown rst pdf rtf csv tsv log nfo json jsonc jsonl geojson ipynb plist xml yaml yml toml ini cfg conf config url webloc html htm css doc docx odt ppt pptx xls xlsx pages pur ps license",
+    "txt text md markdown rst rtf csv tsv log nfo json jsonc jsonl geojson ipynb plist xml yaml yml toml ini cfg conf config url webloc html htm css doc docx odt ppt pptx xls xlsx pages pur ps license",
 } as const;
 
-export type Kind = keyof typeof categories | "Other" | "HDRIs";
+export type Kind = keyof typeof categories | "Other" | "HDRIs" | "Tutorials";
 const kinds = new Map<string, Kind>();
 for (const [kind, extensions] of Object.entries(categories)) {
   for (const ext of extensions.split(" "))

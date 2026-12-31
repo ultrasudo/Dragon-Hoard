@@ -284,3 +284,41 @@ test("licenses are searchable, portable and preserved by tag edits and older cli
   });
   assert.equal(JSON.parse(await readFile(sidecar, "utf8")).license, undefined);
 });
+
+test("search and tag filters match equivalent Unicode from a mounted drive without changing the stored paths", async (t) => {
+  const { root, tag, library, catalog, credits, path, refresh } =
+    await fixture(t);
+  const filename = "Cafe\u0301.blend";
+  await writeFile(join(root, filename), "mesh");
+  await catalog.metadata.save(library, path, {
+    ...credits,
+    creator: "René",
+    license: "Café usage",
+  });
+  await tag("Façade");
+  await refresh();
+  const matches = async (params: Record<string, string>) =>
+    (await catalog.gallery(library, new URLSearchParams(params))).assets.map(
+      (entry) => entry.path,
+    );
+  assert.deepEqual(await matches({ q: "CAFÉ.blend" }), [filename]);
+  assert.deepEqual(await matches({ q: "rene\u0301" }), [path]);
+  assert.deepEqual(await matches({ q: "cafe\u0301 usage" }), [path]);
+  assert.deepEqual(await matches({ q: "fac\u0327ade" }), [path]);
+  assert.deepEqual(await matches({ tag: "FAC\u0327ADE" }), [path]);
+});
+
+test("a hashtag with spaces never becomes an unremovable tag after saving", async (t) => {
+  const { library, catalog, tag, path, refresh, credits, sidecar } =
+    await fixture(t);
+  await tag(" # #Props ");
+  await tag("props");
+  await catalog.metadata.save(library, path, credits);
+  assert.deepEqual(JSON.parse(await readFile(sidecar, "utf8")).tags, ["props"]);
+  await catalog.change(library, path, {
+    id: library.id,
+    action: "remove",
+    tag: "props",
+  });
+  assert.deepEqual((await refresh()).assets[0].tags, []);
+});

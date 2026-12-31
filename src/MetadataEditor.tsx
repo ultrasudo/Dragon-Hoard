@@ -4,6 +4,7 @@ import { Save } from "lucide-react";
 import {
   metadataSuffix,
   type AssetDetails,
+  type Credits,
   type MetadataStorage,
 } from "./assetDetails";
 import type { Asset } from "./catalog";
@@ -21,10 +22,15 @@ const messages: Record<MetadataStorage, string> = {
     "Saved in the catalog only. Another writer or a changed file prevented syncing. Compare both copies before retrying.",
 };
 
+const creditKeys = ["creator", "source", "license"] as const;
+type Draft = Partial<
+  Record<keyof Credits, { original: string; value: string }>
+>;
+
 // Session drafts survive inspector changes without persisting uncommitted
 // metadata in the library or mixing identical paths from different roots.
 function useDraftStore() {
-  const [drafts, setDrafts] = useState(new Map<string, AssetDetails>());
+  const [drafts, setDrafts] = useState(new Map<string, Draft>());
   return { drafts, setDrafts };
 }
 const DraftContext = createContext<ReturnType<typeof useDraftStore> | null>(
@@ -49,31 +55,47 @@ export function MetadataEditor({
   const { drafts, setDrafts } = useContext(DraftContext)!;
   const key = library + "/" + entry.path;
   const draft = drafts.get(key);
-  function setDraft(next?: AssetDetails) {
+  const { details } = entry;
+  // Keep changes to other fields and the new revision after a NAS rescan.
+  const fields = { ...details };
+  const conflicts = [];
+  for (const name of creditKeys) {
+    const edit = draft?.[name];
+    if (!edit) continue;
+    fields[name] = edit.value;
+    if (details[name] !== edit.original && details[name] !== edit.value)
+      conflicts.push(name);
+  }
+  function setDraft(next?: Credits) {
     setDrafts((current) => {
       // An older save finishing in the background must not discard a newer edit.
       if (!next && current.get(key) !== draft) return current;
       const updated = new Map(current);
-      if (
-        next &&
-        (next.source !== entry.details.source ||
-          next.creator !== entry.details.creator ||
-          next.license !== entry.details.license)
-      )
-        updated.set(key, next);
+      const edits = next ? { ...draft } : {};
+      if (next) {
+        for (const name of creditKeys) {
+          if (next[name] === fields[name]) continue;
+          if (next[name] === details[name]) delete edits[name];
+          else
+            edits[name] = {
+              original: draft?.[name]?.original ?? details[name],
+              value: next[name],
+            };
+        }
+      }
+      if (Object.keys(edits).length) updated.set(key, edits);
       else updated.delete(key);
       return updated;
     });
   }
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const { details } = entry;
-  const fields = draft ?? details;
   const dirty = !!draft;
   const { storage } = details;
   const canSave =
-    dirty ||
-    (storage !== "synced" && (storage !== "none" || entry.tags.length > 0));
+    !conflicts.length &&
+    (dirty ||
+      (storage !== "synced" && (storage !== "none" || entry.tags.length > 0)));
 
   async function submit() {
     setBusy(true);
@@ -118,7 +140,7 @@ export function MetadataEditor({
       <CreditFields
         fields={fields}
         disabled={busy}
-        change={(next) => setDraft({ ...fields, ...next })}
+        change={setDraft}
         onError={setError}
       />
       <div className="metadata-actions">
@@ -140,6 +162,12 @@ export function MetadataEditor({
         )}
       </div>
       {error && <p role="alert">{error}</p>}
+      {conflicts.length > 0 && (
+        <p role="alert">
+          The saved {conflicts.join(", ")} changed. Copy your edits and click
+          Cancel to load the saved values.
+        </p>
+      )}
       <p
         role="status"
         className={

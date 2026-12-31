@@ -91,6 +91,8 @@ export function useGallery() {
             setFilters(initial);
           else if (next && kind && !next.kinds.some(([name]) => name === kind))
             setFilters({ ...filters, kind: "", offset: 0 });
+          else if (next && tag && !next.tags.some(([name]) => name === tag))
+            setFilters({ ...filters, tag: "", offset: 0 });
           else if (next && offset && !next.assets.length)
             setFilters({ ...filters, offset: 0 });
         } catch {

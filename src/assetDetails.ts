@@ -31,7 +31,11 @@ export function sourceLink(source: string) {
 }
 
 export function normalizeTag(value: string) {
-  const tag = value.trim().replace(/^#+/, "").trim().normalize().toLowerCase();
+  const tag = value
+    .trim()
+    .replace(/^[#\s]+/, "")
+    .normalize()
+    .toLowerCase();
   if (!tag || tag.length > 48 || /[\x00-\x1f,]/.test(tag))
     throw new Error("Invalid tag");
   return tag;

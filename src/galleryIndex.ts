@@ -33,9 +33,9 @@ class Scope {
   }
 
   page(params: URLSearchParams) {
-    const query = params.get("q")?.trim().toLowerCase() ?? "";
+    const query = params.get("q")?.trim().normalize().toLowerCase() ?? "";
     const kind = params.get("kind") ?? "";
-    const tag = params.get("tag") ?? "";
+    const tag = params.get("tag")?.normalize().toLowerCase() ?? "";
     const offset = Math.max(0, Math.trunc(Number(params.get("offset"))) || 0);
     const previous = this.last;
     let rows = this.rows;
@@ -129,7 +129,7 @@ export class GalleryIndex {
         !entry.files &&
         !entry.unrealFiles &&
         !archive
-          ? entry.path.toLowerCase()
+          ? entry.path.normalize().toLowerCase()
           : [
               entry.path,
               archive?.project,
@@ -142,6 +142,7 @@ export class GalleryIndex {
               ...(model?.materials.map((m) => m.path) ?? []),
             ]
               .join("\0")
+              .normalize()
               .toLowerCase();
       const row: Row = {
         entry,
@@ -160,7 +161,7 @@ export class GalleryIndex {
       if (document)
         this.licenses.add({
           ...row,
-          text: text + "\0" + document.toLowerCase(),
+          text: text + "\0" + document.normalize().toLowerCase(),
         });
       this.all.add(row, artwork, local);
       if (pack) this.byPack.get(pack.id)!.add(row, artwork, local);

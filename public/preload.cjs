@@ -1,9 +1,19 @@
 const { contextBridge, ipcRenderer } = require("electron");
+// The startup notice can arrive before React mounts.
+let latestUpdate;
+let updateListener;
+ipcRenderer.on("update-ready", (_event, update) => {
+  latestUpdate = update;
+  updateListener?.(update);
+});
+
 contextBridge.exposeInMainWorld("desktop", {
   onUpdate: (notify) => {
-    const listener = () => notify();
-    ipcRenderer.on("update-ready", listener);
-    return () => ipcRenderer.removeListener("update-ready", listener);
+    updateListener = notify;
+    if (latestUpdate) notify(latestUpdate);
+    return () => {
+      if (updateListener === notify) updateListener = undefined;
+    };
   },
   restartForUpdate: () => ipcRenderer.invoke("restart-for-update"),
   downloadModel: (id, url) => ipcRenderer.invoke("download-model", id, url),

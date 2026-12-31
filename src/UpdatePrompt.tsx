@@ -1,13 +1,49 @@
 import { useEffect, useState } from "react";
+import { CircleCheck, X } from "lucide-react";
 import { Dialog } from "./Dialog";
 import { useHasDrafts } from "./MetadataEditor";
+import type { UpdateNotes } from "./updateNotes";
+import "./updates.css";
+
+function Changes({ notes }: { notes?: UpdateNotes }) {
+  if (!notes?.subjects.length)
+    return <p>Change details are unavailable for this update.</p>;
+  const { from, to, subjects, total } = notes;
+  return (
+    <section className="changes" aria-label="What’s new">
+      <div className="changes-heading">
+        <strong>What’s new</strong>
+        <small>
+          {total > subjects.length && "Latest " + subjects.length + " of "}
+          {total} {total === 1 ? "commit" : "commits"}
+        </small>
+        <code>
+          {from.slice(0, 8)} → {to.slice(0, 8)}
+        </code>
+      </div>
+      <ul tabIndex={0}>
+        {subjects.map((subject, index) => (
+          <li key={index}>{subject}</li>
+        ))}
+      </ul>
+    </section>
+  );
+}
 
 export function UpdatePrompt({ selecting }: { selecting: boolean }) {
   const drafts = useHasDrafts();
+  const [notes, setNotes] = useState<UpdateNotes>();
   const [state, setState] = useState<
-    "check" | "ask" | "later" | "closing" | "failed"
+    "installed" | "check" | "ask" | "later" | "details" | "closing" | "failed"
   >();
-  useEffect(() => window.desktop?.onUpdate(() => setState("check")), []);
+  useEffect(
+    () =>
+      window.desktop?.onUpdate((update) => {
+        setNotes(update.notes);
+        setState(update.status === "installed" ? "installed" : "check");
+      }),
+    [],
+  );
 
   function restart() {
     setState("closing");
@@ -31,9 +67,26 @@ export function UpdatePrompt({ selecting }: { selecting: boolean }) {
   }, [state, drafts, selecting]);
 
   const later = () => setState("later");
+  if (state === "installed")
+    return (
+      <div className="update-notice">
+        <div className="update-heading">
+          <CircleCheck />
+          <strong role="status">Dragon Hoard updated</strong>
+          <button
+            aria-label="Dismiss update notes"
+            onClick={() => setState(undefined)}
+          >
+            <X />
+          </button>
+        </div>
+        <Changes notes={notes} />
+      </div>
+    );
   if (state === "ask")
     return (
       <Dialog title="Update available" busy={false} close={later}>
+        <Changes notes={notes} />
         <p>
           You have unsaved changes or an open dialog. Restarting will discard
           unfinished work.
@@ -48,11 +101,20 @@ export function UpdatePrompt({ selecting }: { selecting: boolean }) {
         </footer>
       </Dialog>
     );
-  if (state === "later")
+  if (state === "later" || state === "details")
     return (
-      <div className="file-notice" role="status">
-        <span>Update ready. Save your changes before restarting.</span>
-        <button onClick={() => setState("check")}>Restart to update</button>
+      <div className="update-notice">
+        <div className="update-heading">
+          <strong role="status">Update ready</strong>
+          <button
+            aria-expanded={state === "details"}
+            onClick={() => setState(state === "later" ? "details" : "later")}
+          >
+            What’s new
+          </button>
+          <button onClick={() => setState("check")}>Restart to update</button>
+        </div>
+        {state === "details" && <Changes notes={notes} />}
       </div>
     );
   if (state === "failed")

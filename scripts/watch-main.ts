@@ -2,28 +2,36 @@
 // node_modules between runs. No Git commands are exposed to the renderer.
 import { execFile, spawn } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { setTimeout as delay } from "node:timers/promises";
 
-type Run = (command: "ci" | "start", request?: string) => Promise<void>;
+type Run = (
+  command: "ci" | "start",
+  request?: string,
+  previous?: string,
+) => Promise<void>;
 
-function runNpm(command: "ci" | "start", request?: string) {
+const runNpm: Run = (command, request, previous) => {
   const npm = process.env.npm_execpath;
   if (!npm) throw new Error("Start the launcher with npm run watch.");
   return new Promise<void>((done, reject) => {
     const child = spawn(process.execPath, [npm, command], {
       stdio: "inherit",
-      env: { ...process.env, HOARD_UPDATE_SIGNAL: request },
+      env: {
+        ...process.env,
+        HOARD_UPDATE_SIGNAL: request,
+        HOARD_UPDATED_FROM: previous,
+      },
     });
     child.once("error", reject);
     child.once("exit", (code) =>
       code === 0 ? done() : reject(new Error("npm " + command + " failed.")),
     );
   });
-}
+};
 
 export async function watch(cwd: string, run: Run, interval = 15000) {
   const git = async (...args: string[]) => {
@@ -84,12 +92,14 @@ export async function watch(cwd: string, run: Run, interval = 15000) {
     join(cwd, "node_modules", "electron", "package.json"),
   );
   for (;;) {
+    let previous: string | undefined;
     if (target) {
       if (!(await onMain()) || (await git("status", "--porcelain")))
         throw new Error(
           "Checkout changed. Resolve local edits before restarting.",
         );
       // Equivalent to a fast-forward-only pull of the revision we just fetched.
+      previous = await git("rev-parse", "HEAD");
       await git("merge", "--ff-only", target);
       console.log("Updated main to " + target.slice(0, 8));
       install = true;
@@ -105,7 +115,8 @@ export async function watch(cwd: string, run: Run, interval = 15000) {
         const next = await available();
         if (!next || signal.aborted) continue;
         console.log("Update available. Waiting for Dragon Hoard to finish.");
-        await writeFile(request, next);
+        await writeFile(request + ".tmp", next);
+        await rename(request + ".tmp", request);
         return next;
       }
     }
@@ -119,7 +130,7 @@ export async function watch(cwd: string, run: Run, interval = 15000) {
       return undefined;
     });
     try {
-      await run("start", request);
+      await run("start", request, previous);
     } finally {
       controller.abort();
       target = await pending;

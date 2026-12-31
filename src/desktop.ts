@@ -17,6 +17,11 @@ import { join } from "node:path";
 import { once } from "node:events";
 import { Library } from "./library";
 import { createApp } from "./http";
+import {
+  installedVersion,
+  updateNotes,
+  type DesktopUpdate,
+} from "./updateNotes";
 
 async function start() {
   const lastLibrary = join(app.getPath("userData"), "last-library.txt");
@@ -124,24 +129,46 @@ async function start() {
     app.quit();
   });
   await win.loadURL(origin);
-  const request = process.env.HOARD_UPDATE_SIGNAL;
-  if (request) watchForUpdate(win, request);
+  await watchForUpdate(win);
 }
 
-// Only the opt-in launcher supplies this per-run path. The renderer can
-// approve an outstanding restart, never select a command or checkout.
-function watchForUpdate(win: BrowserWindow, request: string) {
-  let notified = false;
-  const timer = setInterval(() => {
+async function watchForUpdate(win: BrowserWindow) {
+  const cwd = join(import.meta.dirname, "..");
+  const version = await installedVersion(
+    cwd,
+    join(app.getPath("userData"), "last-version.txt"),
+    process.env.HOARD_UPDATED_FROM,
+  );
+  if (win.isDestroyed()) return;
+  const notify = (update: DesktopUpdate) =>
+    win.webContents.send("update-ready", update);
+  if (version?.notes) notify({ status: "installed", notes: version.notes });
+
+  // Only the launcher supplies this per-run path. The renderer can approve
+  // an outstanding restart, never select a command or checkout.
+  const request = process.env.HOARD_UPDATE_SIGNAL;
+  if (!request) return;
+  let pending: DesktopUpdate | undefined;
+  const timer = setInterval(async () => {
     if (win.isDestroyed() || !existsSync(request)) return;
     clearInterval(timer);
-    notified = true;
-    win.webContents.send("update-ready");
+    const target = await readFile(request, "utf8").catch(() => "");
+    const notes = await updateNotes(
+      cwd,
+      version?.revision ?? "",
+      target.trim(),
+    );
+    if (win.isDestroyed()) return;
+    pending = { status: "available", notes };
+    notify(pending);
   }, 1000);
+  win.webContents.on("did-finish-load", () => {
+    if (pending) notify(pending);
+  });
   win.once("closed", () => clearInterval(timer));
   ipcMain.handle("restart-for-update", async (event) => {
     if (
-      !notified ||
+      !pending ||
       event.senderFrame !== win.webContents.mainFrame ||
       !existsSync(request)
     )

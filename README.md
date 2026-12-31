@@ -32,6 +32,8 @@ Leave the terminal open. The launcher checks `origin/main` every 15 seconds. Loc
 
 The app restarts automatically when idle. If you have unsaved work or an open dialog, choose **Keep editing** or **Discard and restart**. After saving, click **Restart to update**. Closing the app normally stops the launcher. Local Git edits or divergent commits pause updates. The launcher never stashes, resets or pushes your changes.
 
+**What’s new** lists the incoming commit titles in the restart prompt. If you choose **Keep editing**, you can reopen the list from **Update ready**. After a restart, the desktop shows a dismissible summary of the installed update. It also shows changes after a manual fast-forward on `main` once you’ve run this version. For large updates, the list shows the latest 50 titles and the total commit count.
+
 ![Update prompt offering to keep editing or discard changes and restart](docs/screenshots/update.png)
 
 Set `HOARD_WATCH_SECONDS` to an integer from 2 to 3600 to change the interval. Use `npm start` for a session without automatic updates.

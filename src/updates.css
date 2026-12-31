@@ -1,0 +1,59 @@
+.update-notice {
+  flex: none;
+  background: #1e2d29;
+  border-bottom: 1px solid #365148;
+  padding: 6px 18px;
+  font-size: 13px;
+}
+.update-heading,
+.changes-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.update-heading {
+  color: #b6e6cc;
+}
+.update-heading strong {
+  margin-right: auto;
+}
+.update-heading button {
+  padding: 6px;
+}
+.changes {
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.changes-heading small,
+.changes-heading code {
+  font-size: 11px;
+  color: #acb8bc;
+}
+.changes-heading code {
+  margin-left: auto;
+}
+.changes ul {
+  margin: 6px 0;
+  padding-left: 19px;
+  max-height: min(16dvh, 124px);
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.changes li + li {
+  margin-top: 5px;
+}
+.changes li::marker {
+  color: var(--accent);
+}
+dialog .changes {
+  background: #131518;
+  border-radius: 8px;
+  padding: 12px;
+  margin-bottom: 14px;
+}
+dialog .changes ul {
+  max-height: 32dvh;
+  margin-bottom: 0;
+}

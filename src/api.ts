@@ -1,11 +1,12 @@
 import type { Transfer, Progress } from "./transfer";
 import type { Layout } from "./layout";
 import type { PreviewTarget } from "./artwork";
+import type { DesktopUpdate } from "./updateNotes";
 
 declare global {
   interface Window {
     desktop?: {
-      onUpdate: (notify: () => void) => () => void;
+      onUpdate: (notify: (update: DesktopUpdate) => void) => () => void;
       restartForUpdate: () => Promise<void>;
       transfer: (
         id: string,

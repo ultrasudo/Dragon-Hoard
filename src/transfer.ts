@@ -20,9 +20,24 @@ export interface Progress {
 
 function releasePaths(entry: Entry, entries: Entry[], copies: Set<string>) {
   const paths = [];
+  const license = entry.files?.licenseFile;
   for (const path of ownedPaths(entry)) {
+    if (path === license) continue;
     if (copies.delete(path)) paths.push(path);
   }
+  // Ignore the document itself when deciding whether another cached asset
+  // still needs this shared license.
+  if (
+    license &&
+    copies.delete(license) &&
+    !entries.some(
+      (other) =>
+        other !== entry &&
+        other.files?.licenseFile === license &&
+        hasLocalFiles(other, copies),
+    )
+  )
+    paths.push(license);
   const cover = entry.cover;
   if (
     cover &&

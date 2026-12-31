@@ -88,7 +88,7 @@ async function inventory(
   if (entry.cover) owned.add(entry.cover);
   let sharedLicense: string | undefined;
   for (const other of entries) {
-    if (other === entry) continue;
+    if (other === entry || other.hdri?.inheritedLicense) continue;
     for (const item of ownedPaths(other)) {
       if (other.hdri && item !== other.files?.licenseFile) continue;
       if (entry.hdri?.owner === other.path && item === path) continue;

@@ -109,10 +109,16 @@ export class MetadataStore {
       else {
         const card = links.get(entry.path);
         if (card) {
-          // The parent supplies the resolutions. Credits and license belong
-          // to the HDRI's own sidecar, regardless of the order of the rows.
+          // Resolve after every sidecar has been read. Inheritance is a
+          // view of the parent, never a copy in the HDRI's sidecar.
           if (entry.files?.licenseFile)
             card.files!.licenseFile = entry.files.licenseFile;
+          else if (!this.get(library, entry.path).license) {
+            card.hdri!.inheritedLicense = true;
+            const owner = byPath.get(card.hdri!.owner);
+            if (owner?.files?.licenseFile)
+              card.files!.licenseFile = owner.files.licenseFile;
+          }
           visible.push(card);
         }
       }

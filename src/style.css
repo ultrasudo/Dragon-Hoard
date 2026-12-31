@@ -490,6 +490,10 @@ dd {
   line-height: 1.5;
   margin: 8px 0 0;
 }
+.metadata .inherited-license {
+  margin: 0 0 12px;
+  color: var(--accent);
+}
 .metadata .warning,
 .metadata [role="alert"] {
   color: #fcc286;

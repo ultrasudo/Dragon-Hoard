@@ -1,4 +1,5 @@
 import { serveFileEdits } from "./editFilesHttp";
+import { canBeHdri } from "./hdri";
 import { serveBlend } from "./blender";
 import { serveArchive } from "./archives/http";
 import { serveUnity } from "./unity/http";
@@ -176,6 +177,9 @@ export function createApp(
           }
           if (pathname === "/api/metadata") {
             const details = await catalog.metadata.save(library, path, value);
+            // An HDRI's first custom terms or clearing them changes which
+            // document belongs to the card, including for offline transfers.
+            if (canBeHdri(path)) catalog.invalidate(library);
             res
               .writeHead(200, { "Content-Type": "application/json" })
               .end(JSON.stringify(details));

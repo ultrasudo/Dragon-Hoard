@@ -515,6 +515,18 @@ test("a linked HDRI can attach and reuse a license for all its resolutions indep
     await send(importBody(credits, primary, [], [], terms, model))
   ).json();
   const [card] = (await gallery("kind=HDRIs")).assets;
+  assert.equal(card.details.license, credits.license);
+  assert.equal(card.files?.licenseFile, "Tree/License/Terms.txt");
+  assert.equal(card.hdri?.inheritedLicense, true);
+  assert.equal((await gallery("view=licenses")).total, 1);
+  const parentDetails = catalog.metadata.get(library.id, path);
+  await catalog.metadata.save(library, path, {
+    ...parentDetails,
+    id: library.id,
+    license: "Updated parent terms",
+  });
+  const [inherited] = (await gallery("kind=HDRIs&q=updated+parent")).assets;
+  assert.equal(inherited.details.license, "Updated parent terms");
   const { save } = fileEditor(base, library, card.path);
   const file = new File(["environment terms"], "Sky.txt");
   const data = {
@@ -556,7 +568,8 @@ test("a linked HDRI can attach and reuse a license for all its resolutions indep
     "Tree/Materials/Shared/License/Terms.txt",
   );
   const [parent] = (await gallery("q=Tree.fbx&kind=3D+models")).assets;
-  assert.equal(parent.details.license, credits.license);
+  assert.equal(parent.details.license, "Updated parent terms");
+  assert.ok(!updated.hdri?.inheritedLicense);
   assert.equal(parent.files?.licenseFile, "Tree/License/Terms.txt");
   assert.equal(parent.files?.model?.materials.length, 2);
   const variant = updated.files!.formats[0];

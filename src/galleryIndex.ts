@@ -174,7 +174,7 @@ export class GalleryIndex {
       const local = !!copies && hasLocalFiles(entry, copies);
       if (copies) row.local = local;
       const document = entry.files?.licenseFile;
-      if (document)
+      if (document && !entry.hdri?.inheritedLicense)
         this.licenses.add({
           ...row,
           text: text + "\0" + document.normalize().toLowerCase(),

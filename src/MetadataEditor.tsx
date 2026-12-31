@@ -67,7 +67,8 @@ export function MetadataEditor({
   const { drafts, setDrafts } = useContext(DraftContext)!;
   const key = library + "/" + entry.path;
   const draft = drafts.get(key);
-  const { details } = entry;
+  const inherited = entry.hdri?.inheritedLicense;
+  const details = inherited ? { ...entry.details, license: "" } : entry.details;
   // Keep changes to other fields and the new revision after a NAS rescan.
   const fields = { ...details };
   const conflicts = [];
@@ -170,10 +171,26 @@ export function MetadataEditor({
         change={setDraft}
         onError={setError}
       />
+      {inherited &&
+        !attachment &&
+        !fields.license &&
+        (entry.details.license || entry.files?.licenseFile) && (
+          <p className="inherited-license">
+            Using the model’s license
+            <code>
+              {[
+                entry.details.license,
+                entry.files?.licenseFile?.split("/").pop(),
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </code>
+          </p>
+        )}
       <LicenseField
         library={library}
         file={attachment?.file}
-        attached={entry.files?.licenseFile}
+        attached={inherited ? undefined : entry.files?.licenseFile}
         choose={chooseLicense}
         disabled={busy}
       />

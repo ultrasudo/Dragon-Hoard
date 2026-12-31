@@ -176,12 +176,19 @@ export class Catalog {
       list.push(String(row.tag));
       tagsByPath.set(path, list);
     }
+    const credits = this.metadata.searchFields(library.id);
+    for (const { path, hdri } of entries) {
+      if (!hdri?.inheritedLicense) continue;
+      const { license } = this.metadata.get(library.id, hdri.owner);
+      if (license)
+        credits.set(path, (credits.get(path) ?? "") + "\0" + license);
+    }
     const index = new GalleryIndex(
       entries,
       packs,
       this.previews.hiddenPaths(library.id),
       tagsByPath,
-      this.metadata.searchFields(library.id),
+      credits,
       library.drive?.copies.paths(),
       this.archives.summaries(library.id),
     );
@@ -216,6 +223,12 @@ export class Catalog {
         local,
       }) => {
         const { unrealFiles, ...entry } = original;
+        const details = this.metadata.get(library.id, entry.path);
+        if (entry.hdri?.inheritedLicense)
+          details.license = this.metadata.get(
+            library.id,
+            entry.hdri.owner,
+          ).license;
         return {
           ...entry,
           archive,
@@ -240,7 +253,7 @@ export class Catalog {
                   index.copies!.has(path),
                 )
               : undefined,
-          details: this.metadata.get(library.id, entry.path),
+          details,
           previews: this.previews.ids(library.id, { path: entry.path }),
         };
       },

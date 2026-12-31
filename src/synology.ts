@@ -28,7 +28,7 @@ export function locationOf(input: SynologyLocation): SynologyLocation {
   try {
     url = new URL(input.address.trim());
     if (
-      url.protocol !== "https:" ||
+      !["https:", "http:"].includes(url.protocol) ||
       url.username ||
       url.password ||
       !["/", "/webman/index.cgi"].includes(url.pathname) ||
@@ -37,7 +37,7 @@ export function locationOf(input: SynologyLocation): SynologyLocation {
       throw new Error();
   } catch {
     throw new SynologyError(
-      "Enter the direct DSM HTTPS address, including its port if needed.",
+      "Enter the direct DSM address starting with https:// or http:// and include the port if needed.",
     );
   }
   const folder = input.folder.trim().replace(/\/+$/, "");
@@ -153,7 +153,9 @@ export class Synology {
       options.signal?.throwIfAborted();
       if (error instanceof SynologyError) throw error;
       throw new SynologyError(
-        "Cannot reach DSM securely. Check Twingate, the HTTPS address, port and certificate.",
+        this.location.address.startsWith("http://")
+          ? "Cannot reach DSM over HTTP. Check Twingate, the address and port. If DSM redirects to HTTPS, enter the HTTPS address directly."
+          : "Cannot reach DSM securely. Check Twingate, the HTTPS address, port and certificate.",
       );
     }
   }

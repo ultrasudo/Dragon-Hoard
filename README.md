@@ -43,7 +43,7 @@ Set `HOARD_WATCH_SECONDS` to an integer from 2 to 3600 to change the interval. U
 ```mermaid
 flowchart LR
     NAS["Synology shared folder<br/>Assets and metadata files"] <-->|"Mounted drive"| Desktop["Dragon Hoard desktop"]
-    NAS <-->|"File Station HTTPS"| Desktop
+    NAS <-->|"File Station over HTTPS or HTTP"| Desktop
     Desktop -->|"Keep selection offline"| Copies["Local copies"]
     Copies -->|"Open offline"| Desktop
     Desktop --> Local["Desktop catalog"]
@@ -56,8 +56,10 @@ The desktop app and the optional web server can read the same files. Each keeps 
 
 ### Use File Station through Twingate
 
-1. Connect Twingate and check that you can sign in to DSM and open File Station. Twingate must allow the DSM hostname and HTTPS port (often 5001). Use a direct HTTPS address with a trusted certificate that matches the hostname. No SMB mount or extra NAS package is required.
-2. Choose **Settings → Connect to Synology** in the desktop app. Enter the DSM address (for example, `https://nas.example.com:5001`) and the File Station path (for example, `/Assets/Game Art`). Omit the internal `/volume1` prefix.
+1. Connect Twingate and check that you can sign in to DSM and open File Station. Twingate must allow the DSM hostname and port. No SMB mount or extra NAS package is required.
+2. Choose **Settings → Connect to Synology** in the desktop app. Enter the direct DSM address and the File Station path (for example, `/Assets/Game Art`). Omit the internal `/volume1` prefix.
+   - **HTTPS** is recommended. Use an address such as `https://nas.example.com:5001` with a trusted certificate that matches the hostname.
+   - **HTTP** is available on trusted networks. Enter an address such as `http://nas:5000` and choose **Connect via HTTP**. HTTP sends your password, verification code, session and files without encryption. If DSM redirects to HTTPS, enter the HTTPS address directly. Dragon Hoard never switches protocols automatically.
 3. Enter a DSM account with File Station access, its password and a current two-factor code if enabled. Dragon Hoard remembers the address, folder and account. It keeps your DSM session in memory and discards the password and code after sign-in.
 4. Browse the library, stream files, download a selection or keep assets, packs or the whole library offline. **Settings → Sign out of DSM** leaves the local index and offline copies available. After restarting, choose **Reconnect** to sign in again. Dragon Hoard reuses the saved index. Choose **Rescan** to pick up changes made in File Station or on another computer.
 

@@ -13,6 +13,8 @@ export function SynologyDialog({
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [address, setAddress] = useState(location?.address ?? "");
+  const http = URL.parse(address)?.protocol === "http:";
   async function signIn(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const fields = new FormData(event.currentTarget);
@@ -22,7 +24,7 @@ export function SynologyDialog({
     try {
       const message = await window.desktop!.connectSynology(
         {
-          address: value("address"),
+          address,
           folder: value("folder"),
           account: value("account"),
         },
@@ -39,7 +41,7 @@ export function SynologyDialog({
   return (
     <Dialog
       title="Connect to Synology"
-      subtitle="File Station over HTTPS"
+      subtitle={http ? "File Station over HTTP" : "File Station over HTTPS"}
       busy={busy}
       close={close}
     >
@@ -56,7 +58,8 @@ export function SynologyDialog({
               name="address"
               required
               placeholder="https://nas.example.com:5001"
-              defaultValue={location?.address}
+              value={address}
+              onChange={(event) => setAddress(event.target.value)}
             />
           </label>
           <label className="field">
@@ -90,6 +93,12 @@ export function SynologyDialog({
           and code are used only for sign-in.
         </p>
       </form>
+      {http && (
+        <p className="http-warning" role="status">
+          HTTP sends your password, verification code and files without
+          encryption. Use it only on a trusted network.
+        </p>
+      )}
       {error && <p role="alert">{error}</p>}
       <footer>
         <button
@@ -106,7 +115,7 @@ export function SynologyDialog({
           className="primary"
           disabled={busy}
         >
-          {busy ? "Connecting…" : "Connect"}
+          {busy ? "Connecting…" : http ? "Connect via HTTP" : "Connect"}
         </button>
       </footer>
     </Dialog>

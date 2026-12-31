@@ -249,6 +249,10 @@ dialog[open]:has(> #synology-login) {
 #synology-login p:last-child {
   margin-bottom: 0;
 }
+.http-warning {
+  margin: 12px 0 0;
+  color: var(--accent);
+}
 .drive-bar {
   display: flex;
   flex: none;

@@ -20,7 +20,7 @@ const ok = (data: unknown) => Response.json({ success: true, data });
 const fail = (code: number) =>
   Response.json({ success: false, error: { code } });
 
-function station() {
+function station(address = location.address) {
   const files = new Map<string, Buffer>([
     ["Tree/Tree.obj", Buffer.from("mesh data")],
     ["Tree/Formats/Oak.fbx", Buffer.from("alternate")],
@@ -56,7 +56,7 @@ function station() {
   });
   const send = async (url: string, options: RequestInit) => {
     const target = new URL(url);
-    assert.equal(target.origin, location.address);
+    assert.equal(target.origin, address);
     assert.equal(options.redirect, "error");
     assert.ok(!url.includes(auth.password) && !url.includes("private-session"));
     if (!state.connected) throw new TypeError("offline");
@@ -185,7 +185,9 @@ function station() {
 test("Synology validates the DSM location before sending credentials and keeps sessions private", async () => {
   const { send, state } = station();
   for (const change of [
-    { address: "http://nas:5000" },
+    { address: "ftp://nas:5000" },
+    { address: "nas:5000" },
+    { address: "http://user:pass@nas:5000" },
     { address: "https://user:pass@nas" },
     { address: "https://nas/path?token=x" },
     { folder: "/Assets/../private" },
@@ -203,6 +205,32 @@ test("Synology validates the DSM location before sending credentials and keeps s
   await dsm.logout();
   assert.equal(state.logouts, 1);
   assert.equal(await dsm.available(), false);
+});
+
+test("an explicit HTTP address keeps the selected DSM origin through sign-in, downloads and logout", async () => {
+  const address = "http://nas:5000";
+  const { send, state } = station(address);
+  const dsm = new Synology(
+    { ...location, address: "HTTP://NAS:5000/webman/index.cgi" },
+    send,
+  );
+  assert.equal(dsm.location.address, address);
+  await dsm.login(auth);
+  assert.equal(await dsm.available(), true);
+  const file = await dsm.open("Read me.txt", new AbortController().signal);
+  assert.equal((await file.toArray()).join(""), "hello world");
+  await dsm.logout();
+  assert.equal(state.logouts, 1);
+});
+
+test("a failed HTTPS connection never retries over HTTP", async () => {
+  const attempts: string[] = [];
+  const dsm = new Synology(location, async (url) => {
+    attempts.push(new URL(url).origin);
+    throw new TypeError("connection failed");
+  });
+  await assert.rejects(dsm.login(auth), /HTTPS/);
+  assert.deepEqual(attempts, [location.address]);
 });
 
 async function setup(t: TestContext) {

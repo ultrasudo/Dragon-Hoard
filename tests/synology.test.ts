@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import { once } from "node:events";
-import { mkdtemp, rm, readFile, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, readFile, writeFile, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Catalog } from "../src/catalog";
@@ -45,6 +45,7 @@ function station() {
     ignoreRange: false,
     downloads: [] as string[],
     logouts: 0,
+    failUpload: "",
   };
   const info = (path: string, dir = false) => ({
     path: location.folder + "/" + path,
@@ -58,6 +59,24 @@ function station() {
     assert.equal(options.redirect, "error");
     assert.ok(!url.includes(auth.password) && !url.includes("private-session"));
     if (!state.connected) throw new TypeError("offline");
+    if (options.body instanceof FormData) {
+      const body = options.body;
+      assert.equal(body.get("_sid"), "private-session");
+      assert.equal(body.get("api"), "SYNO.FileStation.Upload");
+      assert.equal(body.get("method"), "upload");
+      assert.equal(body.get("overwrite"), null);
+      assert.equal([...body.keys()].at(-1), "file");
+      const upload = body.get("file");
+      assert.ok(upload instanceof File);
+      if (upload.name === state.failUpload) return fail(115);
+      const path = (String(body.get("path")) + "/" + upload.name).slice(
+        location.folder.length + 1,
+      );
+      assert.match(path, /^\.hoard-upload-/);
+      assert.ok(!files.has(path));
+      files.set(path, Buffer.from(await upload.arrayBuffer()));
+      return ok({});
+    }
     const form =
       options.body instanceof URLSearchParams
         ? options.body
@@ -112,6 +131,25 @@ function station() {
     const [absolute] = JSON.parse(form.get("path")!);
     assert.ok(absolute.startsWith(location.folder + "/"));
     const path = absolute.slice(location.folder.length + 1);
+    if (method === "rename" || method === "delete") {
+      assert.match(path, /^\.hoard-upload-[a-f0-9-]+$/);
+      const sources = [...files.keys()].filter(
+        (k) => k === path || k.startsWith(path + "/"),
+      );
+      if (method === "rename") {
+        const [name] = JSON.parse(form.get("name")!);
+        if (
+          [...files.keys()].some((k) => k === name || k.startsWith(name + "/"))
+        )
+          return fail(414);
+        for (const k of sources)
+          files.set(name + k.slice(path.length), files.get(k)!);
+        for (const k of sources) files.delete(k);
+        return ok({ files: [info(name, !files.has(name))] });
+      }
+      for (const k of sources) files.delete(k);
+      return ok({});
+    }
     const file = files.get(path);
     if (!file) return fail(408);
     if (method === "getinfo") return ok({ files: [info(path)] });
@@ -263,4 +301,61 @@ test("DSM offline copies survive loss of Twingate and preserve local edits", asy
     /edits/,
   );
   assert.equal(await readFile(local!, "utf8"), "edited locally");
+});
+
+test("new File Station imports publish complete groups, keep licenses and refuse existing names", async (t) => {
+  const { gallery, files, request, root } = await setup(t);
+  await gallery();
+  const loose = () =>
+    request("/api/import?name=music.txt", { method: "POST", body: "notes" });
+  assert.equal((await loose()).status, 201);
+  assert.equal(files.get("music.txt")?.toString(), "notes");
+  assert.equal((await loose()).status, 409);
+  const bundle = async (name: string, licenseFrom?: string) => {
+    const prefix = JSON.stringify({
+      creator: "Example",
+      source: "Studio",
+      license: "Personal",
+      licenseFrom,
+      files: { formats: ["rock.glb"], previews: [], licenseFile: "terms.txt" },
+      sizes: licenseFrom ? [4, 3] : [4, 3, 5],
+    });
+    return request("/api/import?name=" + name, {
+      method: "POST",
+      headers: { "x-hoard-manifest-size": String(prefix.length) },
+      body: prefix + "meshglb" + (licenseFrom ? "" : "terms"),
+    });
+  };
+  const result = await bundle("Rock.fbx");
+  assert.equal(result.status, 201, await result.text());
+  assert.equal(files.get("Rock/Rock.fbx")?.toString(), "mesh");
+  assert.equal(files.get("Rock/Formats/rock.glb")?.toString(), "glb");
+  assert.equal(files.get("Rock/License/terms.txt")?.toString(), "terms");
+  assert.equal((await gallery("q=Example")).matched, 1);
+  assert.equal((await bundle("Rock.obj")).status, 409);
+  assert.equal((await bundle("Pebble.obj", "Rock/Rock.fbx")).status, 201);
+  assert.equal(files.get("Pebble/License/terms.txt")?.toString(), "terms");
+  assert.deepEqual(await readdir(join(root, "SynologyStaging")), []);
+});
+
+test("failed File Station uploads leave originals intact and never publish a partial group", async (t) => {
+  const { gallery, files, request, state } = await setup(t);
+  await gallery();
+  const before = new Map(files);
+  state.failUpload = "sample.obj";
+  const prefix = JSON.stringify({
+    creator: "Example",
+    source: "",
+    license: "",
+    files: { formats: ["alt.glb"], previews: [] },
+    sizes: [4, 3],
+  });
+  const result = await request("/api/import?name=sample.obj", {
+    method: "POST",
+    headers: { "x-hoard-manifest-size": String(prefix.length) },
+    body: prefix + "meshglb",
+  });
+  assert.equal(result.status, 403, await result.clone().text());
+  assert.match(await result.text(), /File Station denied access/);
+  assert.deepEqual(files, before);
 });

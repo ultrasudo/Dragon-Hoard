@@ -1,3 +1,4 @@
+import type { DriveStatus } from "./networkDrive";
 import type { InboxBatch, ImportFile } from "./inboxFiles";
 import { unrealPackage, unrealProject } from "./unreal";
 import { selectProject, type UnrealFile } from "./unrealImport";
@@ -30,7 +31,7 @@ import {
 import "./import.css";
 
 interface Props {
-  library: { id: string; root: string; drive?: unknown };
+  library: { id: string; root: string; drive?: DriveStatus };
   imported: (path: string) => void;
 }
 
@@ -90,17 +91,19 @@ export function ImportAsset(props: Props) {
           </footer>
         </Dialog>
       )}
-      {!!props.library.drive && window.desktop && (
-        <button
-          className="new-pack import-button"
-          title="Import from link"
-          aria-label="Import from link"
-          onClick={() => setInbox(true)}
-        >
-          <Link2 />
-          <span>From link</span>
-        </button>
-      )}
+      {!!props.library.drive &&
+        !props.library.drive.synology &&
+        window.desktop && (
+          <button
+            className="new-pack import-button"
+            title="Import from link"
+            aria-label="Import from link"
+            onClick={() => setInbox(true)}
+          >
+            <Link2 />
+            <span>From link</span>
+          </button>
+        )}
       {inbox && (
         <NetworkImport
           library={props.library.id}
@@ -467,9 +470,17 @@ function ImportDialog({
       )}
       {progress && (
         <UploadBar
-          progress={progress}
+          progress={
+            library.drive?.synology && progress.loaded === progress.total
+              ? { loaded: 0, total: 0 }
+              : progress
+          }
           finishing={
-            batch ? "Moving files on the network drive…" : "Finishing import…"
+            library.drive?.synology
+              ? "Uploading to Synology…"
+              : batch
+                ? "Moving files on the network drive…"
+                : "Finishing import…"
           }
         />
       )}

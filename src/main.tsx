@@ -160,7 +160,7 @@ function App() {
               onChange={(e) => filter({ q: e.target.value })}
             />
           </label>
-          {data && !offline && !synology && (
+          {data && !offline && (
             <ImportAsset library={data} imported={imported} />
           )}
           {data && !offline && (

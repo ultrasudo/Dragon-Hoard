@@ -1,3 +1,7 @@
+import { randomUUID } from "node:crypto";
+import { openAsBlob } from "node:fs";
+import { readdir } from "node:fs/promises";
+import { join } from "node:path";
 import { Readable } from "node:stream";
 import { metadataSuffix } from "./assetDetails";
 
@@ -10,7 +14,14 @@ export interface SynologyAuth {
   password: string;
   otp?: string;
 }
-export class SynologyError extends Error {}
+export class SynologyError extends Error {
+  constructor(
+    message: string,
+    readonly status = 502,
+  ) {
+    super(message);
+  }
+}
 
 export function locationOf(input: SynologyLocation): SynologyLocation {
   let url: URL;
@@ -173,12 +184,17 @@ export class Synology {
       this.#sid = this.#token = "";
       throw new SynologyError("DSM session expired. Sign in again.");
     }
+    if ([105, 115, 407].includes(code ?? 0))
+      throw new SynologyError(
+        "File Station denied access. Check the account’s shared folder permissions.",
+        403,
+      );
     if (code === 408)
       throw new SynologyError(
         "File Station could not find this file or shared folder.",
       );
     if (code === 414 || code === 1805)
-      throw new SynologyError("This file already exists on the NAS.");
+      throw new SynologyError("This file already exists on the NAS.", 409);
     throw new SynologyError(
       "File Station refused this request. Check the shared folder and account permissions (DSM " +
         (code ?? "unknown") +
@@ -310,7 +326,7 @@ export class Synology {
     return data;
   }
 
-  async children(path: string) {
+  async children(path: string, signal?: AbortSignal) {
     const folder = path ? this.absolute(path) : this.location.folder;
     const children = [];
     let offset = 0;
@@ -319,7 +335,9 @@ export class Synology {
         path,
         offset,
         500,
-        AbortSignal.timeout(30000),
+        signal
+          ? AbortSignal.any([signal, AbortSignal.timeout(30000)])
+          : AbortSignal.timeout(30000),
       );
       for (const item of page.files) {
         if (
@@ -423,6 +441,108 @@ export class Synology {
         ),
       );
     return Readable.from(response.body, { objectMode: false });
+  }
+
+  private async upload(
+    local: string,
+    folder: string,
+    name: string,
+    signal: AbortSignal,
+  ) {
+    if (!this.signedIn) throw new SynologyError("Sign in to DSM first.");
+    const body = new FormData();
+    body.set("api", "SYNO.FileStation.Upload");
+    body.set("version", "2");
+    body.set("method", "upload");
+    body.set("_sid", this.#sid);
+    if (this.#token) body.set("SynoToken", this.#token);
+    body.set("path", folder);
+    body.set("create_parents", "true");
+    // DSM requires the file to be last. Omitting overwrite makes collisions
+    // fail rather than silently skipping the file or replacing it.
+    body.set("file", await openAsBlob(local), name);
+    const response = await this.request("entry.cgi", {
+      method: "POST",
+      signal,
+      body,
+      headers: { Cookie: "id=" + encodeURIComponent(this.#sid) },
+    });
+    await this.result(response);
+  }
+
+  private async uploadFolder(
+    local: string,
+    folder: string,
+    signal: AbortSignal,
+  ) {
+    for (const entry of await readdir(local, { withFileTypes: true })) {
+      signal.throwIfAborted();
+      if (!validPart(entry.name))
+        throw new SynologyError("Invalid import filename.");
+      const file = join(local, entry.name);
+      if (entry.isDirectory())
+        await this.uploadFolder(file, folder + "/" + entry.name, signal);
+      else if (entry.isFile())
+        await this.upload(file, folder, entry.name, signal);
+      else throw new SynologyError("Only files and folders can be uploaded.");
+    }
+  }
+
+  // Only publish a new name. DSM's rename rejects a concurrent collision.
+  // Cleanup is confined to the random staging path, even after a lost response.
+  async publish(
+    local: string,
+    name: string,
+    grouped: boolean,
+    signal: AbortSignal,
+  ) {
+    if (!validPart(name) || name.includes("/"))
+      throw new SynologyError("Invalid import name.");
+    const temporary = ".hoard-upload-" + randomUUID();
+    const path = this.location.folder + "/" + temporary;
+    const source = { path: JSON.stringify([path]) };
+    const checkName = async () => {
+      const names = new Set(
+        [name, name + metadataSuffix].map((value) =>
+          value.normalize().toLowerCase(),
+        ),
+      );
+      for (const item of await this.children("", signal)) {
+        if (names.has(item.name.normalize().toLowerCase()))
+          throw new SynologyError(
+            "This name or its metadata already exists on the NAS.",
+            409,
+          );
+      }
+    };
+    await checkName();
+    try {
+      if (grouped) await this.uploadFolder(local, path, signal);
+      else await this.upload(local, this.location.folder, temporary, signal);
+      await checkName();
+      const result = await this.result<{ files: Item[] }>(
+        await this.post(
+          "SYNO.FileStation.Rename",
+          "rename",
+          { ...source, name: JSON.stringify([name]) },
+          signal,
+        ),
+      );
+      if (result?.files?.[0]?.path !== this.absolute(name))
+        throw new SynologyError(
+          "File Station did not confirm the new name. Rescan the library before retrying.",
+        );
+    } catch (error) {
+      await this.post(
+        "SYNO.FileStation.Delete",
+        "delete",
+        { ...source, recursive: "true" },
+        AbortSignal.timeout(5000),
+      )
+        .then((response) => this.result(response))
+        .catch(() => {});
+      throw error;
+    }
   }
 
   async sidecar(path: string, limit: number) {

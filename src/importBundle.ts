@@ -165,7 +165,7 @@ export async function importBundle(
         409,
       );
   }
-  await checkTarget();
+  if (!library.synology) await checkTarget();
   const input = reader(req);
   const chunks: Buffer[] = [];
   for await (const part of input.take(prefix)) chunks.push(part);
@@ -187,7 +187,7 @@ export async function importBundle(
           recursive: true,
         });
       if (file.token) {
-        if (!library.drive)
+        if (!library.drive || library.synology)
           throw new ImportError("Select a network drive first.");
         try {
           moved.push(await library.drive.inbox.copy(file.token, dest));
@@ -223,6 +223,10 @@ export async function importBundle(
       if (match) await stageLicense(library, match, staged, signal);
     }
     await writeSidecar(join(stage, name), metadata, null);
+    if (library.synology) {
+      await library.synology.publish(stage, folder, true, signal);
+      return folder + "/" + name;
+    }
     await checkTarget();
     signal.throwIfAborted();
     await rename(stage, target);

@@ -65,7 +65,6 @@ export function createApp(
               "/api/archive",
               "/api/metadata",
               "/api/tags",
-              "/api/import",
             ].includes(pathname)))
       ) {
         res

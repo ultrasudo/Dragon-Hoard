@@ -1,8 +1,9 @@
+import { SynologyError } from "./synology";
 import { isArchive } from "./formats";
 import { manifestHeader } from "./assetFiles";
 import { importBundle } from "./importBundle";
 import { ImportError, publishFile } from "./fileStorage";
-import { open, unlink } from "node:fs/promises";
+import { mkdir, open, unlink } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -15,8 +16,8 @@ import { metadataSuffix } from "./assetDetails";
 async function receive(
   req: IncomingMessage,
   root: string,
-  target: string,
   size: number,
+  publish: (temp: string) => Promise<void>,
 ) {
   const temp = join(root, ".hoard-" + randomUUID() + ".tmp");
   const handle = await open(temp, "wx");
@@ -29,7 +30,7 @@ async function receive(
     } finally {
       await handle.close();
     }
-    await publishFile(temp, target);
+    await publish(temp);
   } finally {
     await unlink(temp).catch(() =>
       console.warn("Could not remove temporary import", temp),
@@ -58,6 +59,9 @@ export async function importAsset(
     return;
   }
   try {
+    const remote = library.synology;
+    if (remote)
+      await mkdir(library.directory, { recursive: true, mode: 0o700 });
     const manifest = req.headers[manifestHeader];
     let path = name;
     if (manifest !== undefined) {
@@ -69,6 +73,10 @@ export async function importAsset(
         size,
         Number(manifest),
         signal,
+      );
+    } else if (remote) {
+      await receive(req, library.directory, size, (temp) =>
+        remote.publish(temp, name, false, signal),
       );
     } else {
       if (
@@ -82,11 +90,13 @@ export async function importAsset(
           );
         return;
       }
-      await receive(req, await library.resolve(""), target, size);
+      await receive(req, await library.resolve(""), size, (temp) =>
+        publishFile(temp, target),
+      );
     }
     // The original is already safely published. An unsupported or encrypted
     // archive remains a usable library file, with details in the inspector.
-    if (isArchive(name))
+    if (!remote && isArchive(name))
       await catalog.archives.inspect(library, path, signal).catch(() => {});
     catalog.invalidate(library);
     res
@@ -94,7 +104,7 @@ export async function importAsset(
       .end(JSON.stringify({ path }));
   } catch (error) {
     if (signal.aborted) return;
-    if (error instanceof ImportError) {
+    if (error instanceof ImportError || error instanceof SynologyError) {
       res.writeHead(error.status).end(error.message);
       return;
     }

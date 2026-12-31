@@ -1,8 +1,9 @@
+import { pipeline } from "node:stream/promises";
 import type { Catalog } from "./catalog";
 import type { Library } from "./library";
 import { basename, dirname } from "node:path";
 import { createHash } from "node:crypto";
-import { constants, createReadStream } from "node:fs";
+import { constants, createReadStream, createWriteStream } from "node:fs";
 import { copyFile, link, lstat, mkdir, unlink } from "node:fs/promises";
 
 export async function digest(file: string, signal: AbortSignal) {
@@ -46,6 +47,9 @@ export async function matchingLicense(
   asset: string | undefined,
   signal: AbortSignal,
 ) {
+  // File Station has no hard-link operation. Only fetch an explicitly
+  // selected document, never download the entire license collection.
+  if (library.synology && !asset) return;
   const { entries } = await catalog.scan(library);
   const paths = new Set<string>();
   for (const entry of entries) {
@@ -57,6 +61,8 @@ export async function matchingLicense(
   if (asset) {
     const path = entries.find((entry) => entry.path === asset)?.files
       ?.licenseFile;
+    if (library.synology && path && basename(path) === basename(target))
+      return { path };
     const source =
       path && basename(path) === basename(target)
         ? await library.assertFile(path).catch(() => undefined)
@@ -102,6 +108,18 @@ export async function stageLicense(
   staged: string,
   signal: AbortSignal,
 ) {
+  if (library.synology) {
+    const { size } = await library.synology.stat(match.path, signal);
+    await mkdir(dirname(staged), { recursive: true });
+    await pipeline(
+      await library.synology.open(match.path, signal),
+      createWriteStream(staged, { flags: "wx" }),
+      { signal },
+    );
+    if ((await lstat(staged)).size !== size)
+      throw new ImportError("Incomplete license file. Try again.", 409);
+    return;
+  }
   const source = await library.assertFile(match.path);
   if (match.hash) await unlink(staged);
   else await mkdir(dirname(staged), { recursive: true });

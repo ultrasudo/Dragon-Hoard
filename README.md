@@ -4,7 +4,7 @@ Explore a searchable gallery of game assets on your desktop or NAS. The library 
 
 ![Dragon Hoard on a mounted drive with tagged models, packs and a lantern open in the 3D inspector](docs/screenshots/library.png)
 
-[Desktop setup](#desktop) · [Network drive](#use-a-mounted-nas-in-the-desktop-app) · [Import](#import-a-single-asset) · [Edit files](#edit-files-and-textures) · [Synology](#synology-container-manager)
+[Desktop setup](#desktop) · [Network drive](#use-a-mounted-network-drive) · [Twingate](#use-file-station-through-twingate) · [Import](#import-a-single-asset) · [Edit files](#edit-files-and-textures) · [Synology](#synology-container-manager)
 
 The screenshots show a demonstration library using CC0 models from the [Khronos glTF Sample Assets collection](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models), including Microsoft's [Lantern](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/Lantern). The demo uses the glTF as the raw source and the GLB as the high-quality export.
 
@@ -60,6 +60,8 @@ The desktop app and the optional web server can read the same files. Each keeps 
 2. Choose **Settings → Connect to Synology** in the desktop app. Enter the DSM address (for example, `https://nas.example.com:5001`) and the File Station path (for example, `/Assets/Game Art`). Omit the internal `/volume1` prefix.
 3. Enter a DSM account with File Station access, its password and a current two-factor code if enabled. Dragon Hoard remembers the address, folder and account. It keeps your DSM session in memory and discards the password and code after sign-in.
 4. Browse the library, stream files, download a selection or keep assets, packs or the whole library offline. **Settings → Sign out of DSM** leaves the local index and offline copies available. After restarting, choose **Reconnect** to sign in again.
+
+With write access, **Import asset** adds new files or grouped assets, including alternate formats, previews, licenses and metadata. Allow temporary desktop space for the import. **Uploading to Synology** starts after local staging. The upload uses a hidden name until File Station publishes the completed file or folder. Existing names are refused. If the connection drops, rescan before retrying. A hidden `.hoard-upload-…` file or folder can remain if cleanup could not reach the NAS.
 
 File Station and mounted folders keep separate desktop catalogs and offline copies. Both read metadata saved next to the assets. For Blender previews and archive or Unity inspection over File Station, keep the asset offline first. Use the mounted drive for editing existing files and metadata, deleting originals, extracting packages and **From link** downloads.
 
@@ -119,7 +121,7 @@ For an asset with multiple files, use the same dialog.
 - Under **License file**, choose **Attach file** to upload a document or **Use existing** to search this library by filename, license, creator or asset. Check the source asset path when names match. Choosing a saved document fills an empty **License** field.
 - **Add previews** accepts multiple images and videos. The first image is the cover. Select the star on a different image to use it instead. Remove a file with × before importing.
 
-If you include details or attachments, Dragon Hoard shows the new folder name before you confirm. It copies everything into that folder and opens a single asset card. Imports need write access and never merge into an existing folder. If there is a conflict, change the main file name. For Synology, see the mount setting below.
+If you include details or attachments, Dragon Hoard shows the new folder name before you confirm. It copies everything into that folder and opens a single asset card. Imports need write access and never merge into an existing folder. If there is a conflict, change the main file name. For File Station, use a DSM account that can upload and rename files in the library folder.
 
 For example, an import of `Tree.fbx` with another format, a license and two previews creates this folder.
 

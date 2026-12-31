@@ -119,15 +119,17 @@ export class GalleryIndex {
         model?.variants.some(
           (v) => v.name === entry.name && v.format === "Unreal project",
         );
-      const kind = projectArchive
-        ? "Unreal projects"
-        : archive?.assets || archive?.maps
-          ? "Unreal assets"
-          : model &&
-              !primary.startsWith("Unreal") &&
-              !substanceFormat(entry.name)
-            ? "3D models"
-            : primary;
+      const kind = entry.hdri
+        ? "HDRIs"
+        : projectArchive
+          ? "Unreal projects"
+          : archive?.assets || archive?.maps
+            ? "Unreal assets"
+            : model &&
+                !primary.startsWith("Unreal") &&
+                !substanceFormat(entry.name)
+              ? "3D models"
+              : primary;
       // A NUL separates fields so a literal search cannot straddle two values.
       const credit = credits.get(entry.path);
       const text =
@@ -140,6 +142,10 @@ export class GalleryIndex {
           ? entry.path.normalize().toLowerCase()
           : [
               entry.path,
+              entry.hdri?.owner,
+              ...(entry.hdri
+                ? ["hdri", ...Object.values(entry.hdri.resolutions)]
+                : []),
               archive?.project,
               pack?.name,
               credit,

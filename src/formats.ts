@@ -32,7 +32,7 @@ export const categories = {
     "txt text md markdown rst pdf rtf csv tsv log nfo json jsonc jsonl geojson ipynb plist xml yaml yml toml ini cfg conf config url webloc html htm css doc docx odt ppt pptx xls xlsx pages pur ps license",
 } as const;
 
-export type Kind = keyof typeof categories | "Other";
+export type Kind = keyof typeof categories | "Other" | "HDRIs";
 const kinds = new Map<string, Kind>();
 for (const [kind, extensions] of Object.entries(categories)) {
   for (const ext of extensions.split(" "))

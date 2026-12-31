@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { materialQuality } from "../src/modelFiles";
+import { linkedHdris, separateHdriSizes } from "../src/hdri";
 import { prepareMaterials, readTextureSize } from "../src/textureSize";
 
 // Only the header is needed, even for a 16K texture.
@@ -98,6 +99,55 @@ test("a TIFF with its directory after the pixel data needs only a second small r
   );
   assert.deepEqual(size, { width: 4096, height: 2048 });
   assert.deepEqual(reads, [0, directory]);
+});
+
+test("panoramas are shared HDRIs while EXR texture maps and manual quality choices stay separate", async () => {
+  const header = Buffer.concat([
+    Buffer.from("762f310102000000", "hex"),
+    Buffer.from("dataWindow\0box2i\0\x10\0\0\0"),
+    Buffer.from("0000000000000000ff0f0000ff070000", "hex"),
+  ]);
+  const sky = new File([header], "Forest_4K.EXR");
+  const [environment, map] = await prepareMaterials(
+    [sky, new File([header], "Forest_roughness.exr")],
+    "Auto",
+  );
+  assert.equal(environment.quality, "Shared");
+  assert.deepEqual(environment.hdri, { width: 4096, height: 2048 });
+  assert.equal(map.quality, "4K");
+  assert.equal(map.hdri, undefined);
+  const [manual] = await prepareMaterials([sky], "High");
+  assert.equal(manual.quality, "High");
+  assert.equal(manual.hdri, undefined);
+  assert.ok((await prepareMaterials([sky], "Shared"))[0].hdri);
+});
+
+test("identically named HDRI resolutions keep their filenames and share one card", async () => {
+  const source = (width: number) => ({
+    path: "Sky.hdr",
+    quality: "Shared" as const,
+    hdri: { width, height: width / 2 },
+  });
+  const materials = separateHdriSizes([source(1024), source(4096)]);
+  assert.deepEqual(
+    materials.map((m) => m.path),
+    ["Sky.hdr", "4096x2048/Sky.hdr"],
+  );
+  const owner = {
+    path: "Studio.blend",
+    name: "Studio.blend",
+    files: { formats: [], previews: [], model: { variants: [], materials } },
+  };
+  const paths = new Map(
+    materials.map(({ path }) => [path, { path, name: "Sky.hdr" }]),
+  );
+  const cards = [...linkedHdris(owner, paths)];
+  assert.equal(cards.length, 1);
+  assert.deepEqual(cards[0].files.formats, ["4096x2048/Sky.hdr"]);
+  assert.equal(
+    separateHdriSizes([source(1024), source(1024)])[1].path,
+    "Sky.hdr",
+  );
 });
 
 test("game and HDR texture headers expose dimensions without decoding pixels", async () => {

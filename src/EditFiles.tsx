@@ -18,7 +18,7 @@ import {
 import { extension } from "./formats";
 import { MaterialFields, useModelImport, VariantFields } from "./ImportModel";
 import { Picker } from "./ImportPicker";
-import { suggestVariant, type Variant } from "./modelFiles";
+import { materialMetadata, suggestVariant, type Variant } from "./modelFiles";
 
 type Item = StoredFile | File;
 
@@ -174,7 +174,11 @@ function initialFiles({ items, files }: FileInventory) {
   const formats = others.splice(0, files.formats.length);
   const license = files.licenseFile ? others.shift() : undefined;
   const materials =
-    files.model?.materials.map((m, i) => ({ ...m, file: others[i] })) ?? [];
+    files.model?.materials.map((m, i) => ({
+      ...m,
+      file: others[i],
+      dimensions: m.hdri === true ? undefined : m.hdri,
+    })) ?? [];
   const variants = new Map<Item, Variant>();
   for (const row of files.model?.variants ?? []) {
     const file =
@@ -228,7 +232,9 @@ function FileForm({
     uploads.length ||
     removed.length ||
     model.materials.some(
-      (m, i) => m.quality !== initial.materials[i]?.quality,
+      (m, i) =>
+        m.quality !== initial.materials[i]?.quality ||
+        m.hdri !== initial.materials[i]?.hdri,
     ) ||
     model.variants.some(({ file, variant }) => {
       const original = initial.variants.get(file) ?? suggestVariant(file.name);
@@ -251,10 +257,7 @@ function FileForm({
         licenseFile: license?.name,
         model: model.upload && {
           variants: model.upload.variants,
-          materials: model.materials.map(({ path, quality }) => ({
-            path,
-            quality,
-          })),
+          materials: model.materials.map(materialMetadata),
         },
       },
       items,

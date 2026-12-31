@@ -391,6 +391,137 @@ test("the NAS download inbox groups finished files with no local transfer and pr
   assert.equal((await list()).status, 403);
 });
 
+test("shared HDRI resolutions use one linked card and download without the model", async (t) => {
+  const { base, catalog, library, root, send, get, gallery } = await setup(t);
+  const sky = (width: number) => {
+    const path = "Forest_" + width / 1024 + "K.exr";
+    return {
+      path,
+      quality: "Shared" as const,
+      hdri: { width, height: width / 2 },
+      file: new File(["sky " + width], path),
+    };
+  };
+  const model: ModelUpload = {
+    variants: [suggestVariant(primary.name)],
+    materials: [
+      sky(1024),
+      sky(4096),
+      { quality: "2K", path: "Bark.png", file: new File([png], "Bark.png") },
+      {
+        quality: "Shared",
+        path: "Normal.exr",
+        file: new File(["normal"], "Normal.exr"),
+      },
+    ],
+  };
+  const response = await send(
+    importBody(credits, primary, [], [], undefined, model),
+  );
+  assert.equal(response.status, 201, response.ok ? "" : await response.text());
+  const { path } = await response.json();
+  const data = await gallery("refresh=1&kind=HDRIs");
+  assert.equal(data.total, 2);
+  assert.equal(data.matched, 1);
+  const [hdri] = data.assets;
+  assert.equal(hdri.hdri?.owner, path);
+  assert.equal(hdri.path, "Tree/Materials/Shared/Forest_1K.exr");
+  const other = "Tree/Materials/Shared/Forest_4K.exr";
+  assert.deepEqual(hdri.files?.formats, [other]);
+  assert.equal(hdri.hdri?.resolutions[other], "4096 × 2048");
+  assert.equal(
+    await (
+      await get(
+        "/api/file?" + new URLSearchParams({ path: other }) + "&download",
+      )
+    ).text(),
+    "sky 4096",
+  );
+  const zip = await get(
+    "/api/model?" +
+      new URLSearchParams({
+        library: library.id,
+        asset: path,
+        variant: path,
+        quality: "2K",
+      }),
+  );
+  const bytes = Buffer.from(await zip.arrayBuffer());
+  assert.ok(bytes.includes("sky 4096") && bytes.includes("sky 1024"));
+  const inventory = (asset: string) =>
+    fetch(base + "/api/asset-files?" + new URLSearchParams({ path: asset }), {
+      headers: { authorization: "Bearer test", "x-hoard-library": library.id },
+    });
+  assert.equal((await inventory(path)).status, 200);
+  assert.equal((await inventory(hdri.path)).status, 409);
+  await transfer(
+    catalog,
+    library,
+    { kind: "variant", path: hdri.path, variant: other },
+    new AbortController().signal,
+    () => {},
+  );
+  assert.deepEqual(library.drive!.copies.paths(), new Set([other]));
+  const fresh = new Catalog();
+  t.after(() => fresh.close());
+  const reload = await fresh.gallery(
+    await Library.open(root),
+    new URLSearchParams("kind=HDRIs"),
+  );
+  assert.equal(reload.assets[0].hdri?.owner, path);
+  await rename(join(root, other), join(root, "old.exr"));
+  const after = await gallery("refresh=1&kind=HDRIs");
+  assert.deepEqual(after.assets[0].files?.formats, []);
+});
+
+test("linking and replacing an existing HDRI reads its current pixel dimensions", async (t) => {
+  const { base, library, send, gallery } = await setup(t);
+  const sky = (width: number) =>
+    new File(
+      ["#?RADIANCE\n\n-Y " + width / 2 + " +X " + width + "\n"],
+      "Sky.hdr",
+    );
+  const model: ModelUpload = {
+    variants: [suggestVariant(primary.name)],
+    materials: [{ path: "Sky.hdr", quality: "Shared", file: sky(1024) }],
+  };
+  const { path } = await (
+    await send(importBody(credits, primary, [], [], undefined, model))
+  ).json();
+  const { load, save } = fileEditor(base, library, path);
+  const { version, files, items } = await load();
+  const shared = items[1].path;
+  const material = files.model.materials[0];
+  material.hdri = true;
+  material.quality = "2K";
+  assert.equal(
+    (await save({ version, files, sources: [path, shared] })).status,
+    400,
+  );
+  material.quality = "Shared";
+  assert.equal(
+    (await save({ version, files, sources: [path, shared] })).status,
+    200,
+  );
+  const current = await load();
+  assert.deepEqual(current.files.model.materials[0].hdri, {
+    width: 1024,
+    height: 512,
+  });
+  const replacement = sky(4096);
+  const result = await save(
+    {
+      version: current.version,
+      files: current.files,
+      sources: [path, replacement.size],
+    },
+    [replacement],
+  );
+  assert.equal(result.status, 200, result.ok ? "" : await result.text());
+  const [card] = (await gallery("kind=HDRIs")).assets;
+  assert.equal(card.hdri?.resolutions[shared], "4096 × 2048");
+});
+
 test("Substance materials retain source, archive, projection and maps on one searchable card", async (t) => {
   const { library, root, send, get, gallery } = await setup(t);
   const source = new File(["source"], "Trim.sbs");

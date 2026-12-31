@@ -1,4 +1,5 @@
 import { assetPaths, companions, type AssetFiles } from "./assetFiles";
+import { linkedHdris } from "./hdri";
 import { transaction } from "./transaction";
 import type { DatabaseSync } from "node:sqlite";
 import type { Entry, Library, Listing } from "./library";
@@ -89,6 +90,7 @@ export class MetadataStore {
     if (!rows.length) return entries;
     const byPath = new Map(entries.map((entry) => [entry.path, entry]));
     const grouped = new Set<string>();
+    const links = new Map<string, Entry>();
     for (const row of rows) {
       const entry = byPath.get(String(row.path));
       if (!entry) continue;
@@ -97,8 +99,19 @@ export class MetadataStore {
         delete files.licenseFile;
       entry.files = files;
       for (const path of companions(files)) grouped.add(path);
+      if (files.model)
+        for (const card of linkedHdris(entry, byPath))
+          links.set(card.path, card);
     }
-    return entries.filter((entry) => !grouped.has(entry.path));
+    const visible: Entry[] = [];
+    for (const entry of entries) {
+      if (!grouped.has(entry.path)) visible.push(entry);
+      else {
+        const card = links.get(entry.path);
+        if (card) visible.push(card);
+      }
+    }
+    return visible;
   }
 
   creditsForCopy(library: string, path: string): PortableMetadata | undefined {

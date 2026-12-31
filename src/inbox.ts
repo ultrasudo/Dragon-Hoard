@@ -1,17 +1,10 @@
 import { randomUUID } from "node:crypto";
-import {
-  copyFile,
-  lstat,
-  mkdir,
-  open,
-  readdir,
-  unlink,
-} from "node:fs/promises";
+import { copyFile, lstat, mkdir, readdir, unlink } from "node:fs/promises";
 import { constants } from "node:fs";
 import { join } from "node:path";
 import type { InboxFile } from "./inboxFiles";
 import { validLibraryName } from "./library";
-import { readTextureSize } from "./textureSize";
+import { storedTextureSize } from "./storedTextureSize";
 
 interface Candidate extends InboxFile {
   stamp: string;
@@ -96,23 +89,9 @@ export class NetworkInbox {
       }
       // The inbox polls repeatedly. Check a completed file only once per stamp.
       if (!("dimensions" in candidate)) {
-        candidate.dimensions = await readTextureSize(
-          name,
-          async (limit, offset) => {
-            const handle = await open(
-              join(this.folder, name),
-              constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0),
-            );
-            try {
-              const header = Buffer.alloc(Math.min(limit, candidate.size));
-              const { bytesRead } = await handle.read(header, {
-                position: offset,
-              });
-              return header.subarray(0, bytesRead);
-            } finally {
-              await handle.close();
-            }
-          },
+        candidate.dimensions = await storedTextureSize(
+          join(this.folder, name),
+          candidate.size,
         );
       }
       files.push({

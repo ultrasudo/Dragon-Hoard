@@ -138,8 +138,8 @@ For a Fab download with four qualities each of FBX, GLB, glTF, USDZ and Unreal, 
 
 1. Choose a main file such as `onion_tlwmdcwiw_high.glb`. A self-contained GLB can be previewed in the inspector.
 2. Under **Model quality**, select **Auto quality** and use **Add models** to choose the remaining mesh files. Check each row, including the main model. Dragon Hoard recognizes Raw, High, Medium (including `_mid`) and Low. You can also select a quality before adding a batch. For a RAR, 7Z or ZIP containing a model, choose the 3D format inside it. The batch dropdown can label several unmarked archives together.
-3. Under **Materials & textures**, choose **Add files** for maps, material files or archives such as `onion_tlwmdcwiw_exr_raw.zip`. Use **Add folder** for a texture directory with subfolders. **Auto quality** reads image dimensions, including EXR, TIFF and HDR, and uses the longer side. A 2048 × 1024 map goes in **2K** even if its name says 4K. Sizes outside the available levels go in **Shared**. For archives and unreadable headers the app falls back to file and folder names. You can also pick a quality before adding a batch or change it afterwards. Use **Shared** for files every quality needs.
-4. Add credits, a license and previews, then click **Import**. One card represents the whole model. The JSON beside the main file records the variants and relative material paths. Material sets live in `Materials/<quality>/` inside the asset folder and stay out of the gallery.
+3. Under **Materials & textures**, choose **Add files** for maps, material files or archives such as `onion_tlwmdcwiw_exr_raw.zip`. Use **Add folder** for a texture directory with subfolders. **Auto quality** reads image dimensions, including EXR, TIFF and HDR, and uses the longer side for texture maps. A 2048 × 1024 roughness map goes in **2K** even if its name says 4K. Sizes outside the available levels go in **Shared**. For archives and unreadable headers the app falls back to file and folder names. You can also pick a quality before adding a batch or change it afterwards. Use **Shared** for files every quality needs.
+4. Add credits, a license and previews, then click **Import**. One card represents the whole model. The JSON beside the main file records the variants and relative material paths. Material sets live in `Materials/<quality>/` inside the asset folder. Only the files marked **HDRI card** also appear in the gallery.
 
 Choose **Add raw file** to keep the original model alongside High, Medium and Low. The new row starts at **Raw** even when the filename has no quality label. Each quality uses a file you supply. If several qualities share a filename like `Onion.fbx`, each alternate keeps its name under `Formats/<quality>/`. The main file stays at the top of the asset folder.
 
@@ -148,6 +148,14 @@ In the inspector, **Model quality** switches the mesh used for previews and down
 **Model + materials (ZIP)** contains the chosen model, that material set and shared files. A quality-specific file takes precedence over a shared file with the same relative path. The export restores the original folder structure beside the model. The ordinary download button saves just the chosen model. On a network drive, **Keep selection offline** copies the chosen model, its selected and shared materials and the license document. **Keep all versions offline** copies the entire asset. Both leave the originals on the NAS.
 
 Source archives stay intact. To unpack a model, select its format and choose **Extract archive** in the inspector. Attach separate downloads under **Materials & textures**. For glTF, keep the buffer and texture names and subfolders used in the model. The viewer looks in the selected material set first, then beside the model. Add these resources as materials if you want them copied with the model for offline use. Dragon Hoard leaves the original references untouched.
+
+### Shared HDRIs
+
+To use the same environment with a model and on its own, attach the EXR, HDR or TIFF under **Materials & textures** and check **HDRI card**. For an existing asset, open **Edit files & textures**, check the box beside the file and click **Save changes**. The file lives once in `Materials/Shared/`. The parent asset's JSON records the link so a fresh library scan can rebuild the card.
+
+**Auto quality** suggests HDRIs for HDR files, 2∶1 panoramas and names such as `Sky` or `Environment`. Common map names such as `Roughness` and `Normal` stay with the textures. Review the checkboxes before importing. Unchecking **HDRI card** removes the card link and keeps the file in **Shared**.
+
+Open **HDRIs** in the library. Files such as `Forest_1K.exr` and `Forest_4K.exr` attached to the same asset share one card. For matching filenames with different pixel sizes, Dragon Hoard puts the additional sizes in subfolders. Choose a **Resolution** and click **Download HDRI** to get just that file. On a network drive, **Keep this resolution offline** caches only that size. The parent model's ZIP still includes its shared files.
 
 ### Substance materials
 

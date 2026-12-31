@@ -1,5 +1,6 @@
 import { imageSize } from "image-size";
 import { assetKind } from "./formats";
+import { canBeHdri, suggestHdri } from "./hdri";
 import {
   materialQuality,
   type MaterialInput,
@@ -88,6 +89,29 @@ export async function readTextureSize(
   }
 }
 
+export function prepareMaterial<T>(
+  file: T,
+  path: string,
+  dimensions?: TextureSize,
+  choice: MaterialQuality | "Auto" = "Auto",
+): MaterialInput<T> {
+  if (suggestHdri(path, dimensions, choice)) {
+    return {
+      file,
+      path,
+      dimensions,
+      quality: "Shared",
+      hdri: dimensions ?? true,
+    };
+  }
+  return {
+    path,
+    file,
+    dimensions,
+    quality: choice === "Auto" ? materialQuality(path, dimensions) : choice,
+  };
+}
+
 export async function prepareMaterials(
   files: File[],
   choice: MaterialQuality | "Auto",
@@ -100,7 +124,8 @@ export async function prepareMaterials(
       files.slice(i, i + 8).map(async (file) => {
         const path = file.webkitRelativePath || file.name;
         if (path.split("/").some((part) => part.startsWith("."))) return;
-        if (choice !== "Auto") return { path, file, quality: choice };
+        if (choice !== "Auto" && !canBeHdri(path))
+          return { path, file, quality: choice };
         const dimensions = await readTextureSize(
           file.name,
           async (limit, offset) =>
@@ -108,12 +133,7 @@ export async function prepareMaterials(
               await file.slice(offset, offset + limit).arrayBuffer(),
             ),
         );
-        return {
-          path,
-          file,
-          dimensions,
-          quality: materialQuality(path, dimensions),
-        };
+        return prepareMaterial(file, path, dimensions, choice);
       }),
     );
     for (const item of batch) if (item) materials.push(item);

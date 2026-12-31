@@ -9,6 +9,7 @@ import { basename, join } from "node:path";
 export interface Entry {
   name: string;
   path: string;
+  hdri?: { owner: string; resolutions: Record<string, string> };
   cover?: string;
   files?: AssetFiles;
   unityMetadata?: string[];

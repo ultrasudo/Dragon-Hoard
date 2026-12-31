@@ -29,7 +29,7 @@ function material(name: string) {
 // Infer variants only for a shared basename, e.g. Oak_high.glb + Oak_gltf_mid.zip.
 const resolutions = resolutionLabels.flatMap(({ labels }) => labels).join("|");
 const modelSuffix = new RegExp(
-  `(?:[_ .-]+(?:raw|high|mid|medium|low|ue[45]?|unreal|gltf|glb|fbx|obj|usdz|blend|exr|sbs|sbsar|sbsrar|uv|triplanar|planar|maps?|textures?|materials?|${resolutions}|diffuse|albedo|normal|roughness|metallic|ao|basecolor))+$`,
+  `(?:[_ .-]+(?:raw|high|mid|medium|low|ue[45]?|unreal|gltf|glb|fbx|obj|usdz|blend|exr|hdri|environment|sbs|sbsar|sbsrar|uv|triplanar|planar|maps?|textures?|materials?|${resolutions}|diffuse|albedo|normal|roughness|metallic|ao|basecolor))+$`,
 );
 
 function modelKey(name: string) {

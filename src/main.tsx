@@ -457,7 +457,11 @@ function App() {
           offline={offline}
           entry={selected}
           manageFiles={(remove) =>
-            setFiles({ library: data.id, path: selected.path, remove })
+            setFiles({
+              library: data.id,
+              path: selected.hdri?.owner ?? selected.path,
+              remove,
+            })
           }
           library={data.id}
           visibilityChanged={reload}

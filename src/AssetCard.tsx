@@ -11,6 +11,7 @@ import {
   FileAudio,
   FileVideo,
   Image,
+  Sun,
   FileText,
   Archive,
   PackageOpen,
@@ -32,6 +33,7 @@ export const icons = {
   Fonts: Type,
   "Engine files": Puzzle,
   Images: Image,
+  HDRIs: Sun,
   Audio: FileAudio,
   Video: FileVideo,
   Documents: FileText,
@@ -97,7 +99,7 @@ export function AssetCard({
             </div>
           )}
           <small>
-            {extension(asset.name) || asset.kind}
+            {asset.hdri ? "HDRI" : extension(asset.name) || asset.kind}
             {!!asset.files?.formats.length && " +" + asset.files.formats.length}
           </small>
         </div>

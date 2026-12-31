@@ -201,13 +201,24 @@ export function OfflineAsset({
             : "Available offline"}
         </strong>
       )}
+      {asset.hdri && !!asset.files?.formats.length && (
+        <button
+          disabled={offline}
+          onClick={() =>
+            request({ kind: "variant", path: asset.path, variant })
+          }
+        >
+          <Download /> Keep this resolution offline
+        </button>
+      )}
       <button
         disabled={offline}
         onClick={() => request({ kind: "asset", path: asset.path })}
       >
         {asset.local ? <RefreshCw /> : <Download />}
-        {asset.files?.model &&
-        (asset.kind !== "Unreal projects" || asset.files.formats.length > 0)
+        {(asset.hdri && asset.files?.formats.length) ||
+        (asset.files?.model &&
+          (asset.kind !== "Unreal projects" || asset.files.formats.length > 0))
           ? "Keep all versions offline"
           : asset.local
             ? "Update local copy"

@@ -81,6 +81,10 @@ test("matching models and materials stay together without collecting unrelated d
 
 test("inbox groups small texture sets with their model", () => {
   assert.deepEqual(
+    plan(["Loft.blend", "Loft_hdri_2k.exr", "Other_environment.hdr"]),
+    ["Main", "Materials", "Skip"],
+  );
+  assert.deepEqual(
     plan([
       "Oak_high.glb",
       "Oak_128_albedo.png",

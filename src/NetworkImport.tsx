@@ -4,7 +4,7 @@ import { bytes } from "./api";
 import { sourceLink, sourceLimit } from "./assetDetails";
 import { Dialog } from "./Dialog";
 import { planInbox, type Role } from "./inboxSelection";
-import { materialQuality } from "./modelFiles";
+import { prepareMaterial } from "./textureSize";
 import type { InboxBatch, InboxFile } from "./inboxFiles";
 
 interface Listing {
@@ -187,12 +187,7 @@ export function NetworkImport({
       formats: files.filter((file) => role(file) === "Format"),
       materials: files
         .filter((f) => role(f) === "Materials")
-        .map((file) => ({
-          file,
-          dimensions: file.dimensions,
-          quality: materialQuality(file.name, file.dimensions),
-          path: file.name,
-        })),
+        .map((file) => prepareMaterial(file, file.name, file.dimensions)),
     });
   }
   return (

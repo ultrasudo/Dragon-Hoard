@@ -1,6 +1,7 @@
 import type { ImportFile } from "./inboxFiles";
 import type { Entry } from "./library";
 import type { TextureSize } from "./textureSize";
+import { validHdri } from "./hdri";
 import { assetKind, extension, isArchive, substanceFormat } from "./formats";
 
 export const modelQualities = [
@@ -58,6 +59,10 @@ export type MaterialQuality = (typeof materialQualities)[number];
 export interface Material {
   quality: MaterialQuality;
   path: string;
+  hdri?: true | TextureSize;
+}
+export function materialMetadata({ quality, path, hdri }: Material): Material {
+  return hdri ? { quality, path, hdri } : { quality, path };
 }
 export interface ModelFiles {
   variants: Variant[];
@@ -311,7 +316,8 @@ export function checkModel(
     if (
       !materialQualities.includes(quality) ||
       typeof path !== "string" ||
-      Object.keys(item).some((k) => k !== "quality" && k !== "path")
+      !validHdri(item) ||
+      Object.keys(item).some((k) => !["quality", "path", "hdri"].includes(k))
     )
       throw invalid;
     const parts = path.split("/");

@@ -356,6 +356,16 @@ dialog[open]:has(> .import-content) {
   font-size: 12px;
   padding-block: 3px;
 }
+.hdri-link {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.hdri-link input {
+  accent-color: var(--accent);
+}
 .material-item + .material-item {
   border-top: 1px solid var(--line);
 }

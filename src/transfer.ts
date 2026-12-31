@@ -78,6 +78,15 @@ export async function transfer(
       const entry = entries.find((e) => e.path === action.path);
       const files = entry?.files;
       if (
+        entry?.hdri &&
+        !action.quality &&
+        (entry.path === action.variant ||
+          files?.formats.includes(action.variant))
+      ) {
+        paths = [action.variant];
+        break;
+      }
+      if (
         !entry ||
         !files?.model ||
         (action.variant !== entry.path &&

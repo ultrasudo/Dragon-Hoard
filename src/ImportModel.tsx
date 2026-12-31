@@ -5,6 +5,7 @@ import { bytes } from "./api";
 import { isModelFile, extension, isArchive, substanceFormat } from "./formats";
 import { Picker } from "./ImportPicker";
 import { prepareMaterials } from "./textureSize";
+import { canBeHdri, separateHdriSizes } from "./hdri";
 import {
   archiveFormats,
   isModel,
@@ -248,7 +249,8 @@ export function MaterialFields<T extends FileInfo>({
   const [quality, setQuality] = useState<MaterialQuality | "Auto">("Auto");
   const scan = useRef<AbortController | null>(null);
   useEffect(() => () => scan.current?.abort(), []);
-  function update(next: Materials<T>) {
+  function update(proposed: Materials<T>) {
+    const next = separateHdriSizes(proposed);
     const paths = next.map(
       (m) => m.quality + "/" + m.path.normalize().toLowerCase(),
     );
@@ -329,7 +331,11 @@ export function MaterialFields<T extends FileInfo>({
                 update(
                   files.map((m) =>
                     m.quality === level
-                      ? { ...m, quality: event.target.value as MaterialQuality }
+                      ? {
+                          ...m,
+                          quality: event.target.value as MaterialQuality,
+                          hdri: undefined,
+                        }
                       : m,
                   ),
                 )
@@ -359,6 +365,31 @@ export function MaterialFields<T extends FileInfo>({
                     {m.dimensions.width} × {m.dimensions.height}
                   </small>
                 )}
+                {canBeHdri(m.path) && (
+                  <label
+                    className="hdri-link"
+                    title="Share this file with every quality and show it on an HDRI card"
+                  >
+                    <input
+                      type="checkbox"
+                      aria-label={"HDRI card for " + m.path}
+                      checked={!!m.hdri}
+                      onChange={(event) => {
+                        const hdri = event.target.checked
+                          ? (m.dimensions ?? true)
+                          : undefined;
+                        update(
+                          files.map((item) =>
+                            item === m
+                              ? { ...m, quality: "Shared", hdri }
+                              : item,
+                          ),
+                        );
+                      }}
+                    />
+                    HDRI card
+                  </label>
+                )}
                 {replace?.(m.file, level + " " + m.path)}
                 <button
                   title={"Remove " + m.path}
@@ -372,6 +403,12 @@ export function MaterialFields<T extends FileInfo>({
           </div>
         </div>
       ))}
+      {files.some((m) => m.hdri) && (
+        <small>
+          HDRIs stay in Shared and appear in the library for individual
+          download.
+        </small>
+      )}
     </section>
   );
 }

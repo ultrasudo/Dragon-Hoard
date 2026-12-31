@@ -2,7 +2,12 @@ import type { UnrealFile } from "./unrealImport";
 import { unrealProject } from "./unreal";
 import type { ImportFile } from "./inboxFiles";
 import { previewTypes } from "./artwork";
-import { checkModel, type ModelFiles, type ModelUpload } from "./modelFiles";
+import {
+  checkModel,
+  materialMetadata,
+  type ModelFiles,
+  type ModelUpload,
+} from "./modelFiles";
 import { mediaType } from "./formats";
 import { maxPreviews } from "./limits";
 
@@ -80,9 +85,9 @@ export function assetPaths(primary: string, files: AssetFiles): AssetFiles {
   return {
     model: files.model && {
       variants: files.model.variants,
-      materials: files.model.materials.map(({ quality, path }) => ({
-        quality,
-        path: folder + "Materials/" + quality + "/" + path,
+      materials: files.model.materials.map((item) => ({
+        ...item,
+        path: folder + "Materials/" + item.quality + "/" + item.path,
       })),
     },
     formats: files.formats.map((name) => folder + "Formats/" + name),
@@ -131,10 +136,7 @@ export function importBody(
     licenseFile: licenseFile?.name,
     model: model && {
       variants: model.variants,
-      materials: model.materials.map(({ quality, path }) => ({
-        quality,
-        path,
-      })),
+      materials: model.materials.map(materialMetadata),
     },
   };
   const parts = [

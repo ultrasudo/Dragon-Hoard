@@ -15,6 +15,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { basename, dirname, join } from "node:path";
 import { metadataSuffix } from "./assetDetails";
 import {
+  assetPaths,
   checkFiles,
   manifestHeader,
   manifestLimit,
@@ -32,6 +33,7 @@ import {
 } from "./library";
 import { ownedPaths } from "./offlineGroup";
 import { SidecarConflict } from "./sidecar";
+import { storedTextureSize } from "./storedTextureSize";
 
 const stale = () =>
   new ImportError(
@@ -65,6 +67,8 @@ async function inventory(
 ): Promise<FileInventory> {
   const entry = entries.find((e) => e.path === path);
   if (!entry) throw new ImportError("Select an existing asset.", 404);
+  if (entry.hdri)
+    throw new ImportError("Edit this HDRI on its parent asset.", 409);
   const metadata = catalog.metadata.portable(library.id, path);
   const files = metadata.files ?? { formats: [], previews: [] };
   const editable = editablePaths(path, files);
@@ -72,7 +76,7 @@ async function inventory(
   if (entry.unityMetadata?.includes(path + ".meta")) owned.add(path + ".meta");
   if (entry.cover) owned.add(entry.cover);
   for (const other of entries) {
-    if (other === entry) continue;
+    if (other === entry || other.hdri) continue;
     for (const item of ownedPaths(other)) {
       if (!owned.has(item)) continue;
       if (item === entry.cover) owned.delete(item);
@@ -220,6 +224,37 @@ async function receive(
     }
   await input.finish();
   return edit;
+}
+
+// A replacement keeps its old filename. Read the new header, or the existing
+// file's header when a previously unlisted environment gets its first card.
+async function refreshHdriSizes(
+  library: Library,
+  current: FileInventory,
+  edit: Plan,
+  stage: string,
+) {
+  const materials = edit.files.model?.materials;
+  if (!materials?.some((m) => m.hdri)) return;
+  const paths = assetPaths(current.items[0].path, edit.files).model!.materials;
+  const stored = new Map(current.items.map((item) => [item.path, item]));
+  for (const [i, material] of materials.entries()) {
+    if (!material.hdri) continue;
+    const path = paths[i].path;
+    const source = edit.changes.get(path) ?? path;
+    if (typeof source === "number") {
+      material.hdri =
+        (await storedTextureSize(join(stage, path), source)) ?? true;
+    } else if (material.hdri === true) {
+      const file = stored.get(source);
+      if (file && !file.missing)
+        material.hdri =
+          (await storedTextureSize(
+            await library.assertFile(source),
+            file.size,
+          )) ?? true;
+    }
+  }
 }
 
 // Never traverse an existing link, including one in a material subfolder.
@@ -389,6 +424,7 @@ export async function serveFileEdits(
         action === "delete",
         signal,
       );
+      if (edit) await refreshHdriSizes(library, current, edit, stage);
       const result = await apply(
         library,
         catalog,

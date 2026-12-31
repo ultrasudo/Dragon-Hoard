@@ -81,6 +81,12 @@ function Preview({
     />
   ) : null;
   if (!size) return <p>Empty file</p>;
+  if (entry.hdri)
+    return (
+      cover ?? (
+        <p>HDRI preview unavailable. The original file is still available.</p>
+      )
+    );
   const substance = substanceFormat(entry.name);
   if (substance)
     return (
@@ -284,7 +290,7 @@ export function Inspector({
           />
         )}
       </div>
-      <h3>{entry.name}</h3>
+      <h3>{entry.hdri ? name : entry.name}</h3>
       <p>{path}</p>
       {isArchive(name) ? (
         <ArchiveDetails
@@ -333,36 +339,57 @@ export function Inspector({
       ) : (
         versions.length > 1 && (
           <label className="field asset-formats">
-            File format
+            {entry.hdri ? "Resolution" : "File format"}
             <select
-              aria-label="File format"
+              aria-label={entry.hdri ? "Resolution" : "File format"}
               value={path}
               onChange={(e) => choose(e.target.value)}
             >
               {versions.map((option) => (
                 <option key={option} value={option}>
-                  {option.split("/").pop()}
-                  {option === entry.path ? " (main)" : ""}
+                  {entry.hdri
+                    ? entry.hdri.resolutions[option] +
+                      " · " +
+                      extension(option).toUpperCase()
+                    : option.split("/").pop() +
+                      (option === entry.path ? " (main)" : "")}
                 </option>
               ))}
             </select>
           </label>
         )
       )}
+      {entry.hdri && (
+        <>
+          {versions.length === 1 && <p>{entry.hdri.resolutions[path]}</p>}
+          {size !== undefined && size >= 0 && (
+            <a
+              className="primary"
+              download={name}
+              href={fileUrl(path) + "&download"}
+            >
+              <Download /> Download HDRI
+            </a>
+          )}
+          <p>Shared with {entry.hdri.owner}</p>
+        </>
+      )}
       <div className="asset-file-actions">
         <button disabled={offline} onClick={() => manageFiles(false)}>
           <FolderPen />
-          Edit files &amp; textures
+          {entry.hdri ? "Edit on parent asset" : "Edit files & textures"}
         </button>
-        <button
-          disabled={offline}
-          className="danger"
-          title="Delete asset"
-          aria-label="Delete asset"
-          onClick={() => manageFiles(true)}
-        >
-          <Trash2 />
-        </button>
+        {!entry.hdri && (
+          <button
+            disabled={offline}
+            className="danger"
+            title="Delete asset"
+            aria-label="Delete asset"
+            onClick={() => manageFiles(true)}
+          >
+            <Trash2 />
+          </button>
+        )}
       </div>
       {licenseFile &&
         (!offline ||
@@ -428,7 +455,7 @@ export function Inspector({
         <dt>File size</dt>
         <dd>{size != null && size >= 0 ? bytes(size) : "—"}</dd>
       </dl>
-      {(!offline || (size !== undefined && size >= 0)) && (
+      {!entry.hdri && (!offline || (size !== undefined && size >= 0)) && (
         <a
           className="primary"
           download={name}

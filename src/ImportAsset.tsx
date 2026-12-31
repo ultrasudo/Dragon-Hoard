@@ -378,6 +378,11 @@ function ImportDialog({
           {model.variants.length > 0 && (
             <VariantFields
               model={model}
+              error={setError}
+              addRaw={(file) => {
+                model.edit([file], { quality: "Raw" });
+                setFormats([...formats, file]);
+              }}
               remove={(item) => setFormats(formats.filter((f) => f !== item))}
             />
           )}

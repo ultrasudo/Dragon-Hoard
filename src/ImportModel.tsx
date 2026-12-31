@@ -84,10 +84,14 @@ export function VariantFields<T extends FileInfo>({
   model,
   remove,
   replace,
+  addRaw,
+  error,
 }: {
   model: ReturnType<typeof useModelImport<T>>;
   remove: (file: T) => void;
   replace?: Replace<T>;
+  addRaw: (file: File) => void;
+  error: (message: string) => void;
 }) {
   const { primary, variants, edit } = model;
   const unmarked = variants.filter(
@@ -170,6 +174,23 @@ export function VariantFields<T extends FileInfo>({
           </div>
         ))}
       </div>
+      {model.upload && (
+        <div className="raw-file">
+          <Picker
+            title="Add raw file"
+            inputLabel="Raw model file"
+            choose={([file]) => {
+              if (!isModelFile(file.name))
+                return error("Choose a model or archive for the raw file.");
+              error("");
+              addRaw(file);
+            }}
+          >
+            <Plus />
+          </Picker>
+          <small>Keep the source model alongside its quality levels.</small>
+        </div>
+      )}
       {!model.upload && (
         <small>
           Dragon Hoard checks for Unreal projects and assets after import.

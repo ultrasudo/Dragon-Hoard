@@ -353,7 +353,16 @@ function FileForm({
             </Picker>
           </div>
           {!!model.variants.length && (
-            <VariantFields model={model} remove={remove} replace={replace} />
+            <VariantFields
+              model={model}
+              remove={remove}
+              replace={replace}
+              error={setError}
+              addRaw={(file) => {
+                model.edit([file], { quality: "Raw" });
+                setFormats([...formats, file]);
+              }}
+            />
           )}
           {model.other.map((file) => row(file, () => remove(file)))}
           {(model.upload || model.materials.length > 0) && (

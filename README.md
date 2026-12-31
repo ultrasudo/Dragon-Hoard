@@ -2,6 +2,12 @@
 
 Explore a searchable gallery of game assets on your desktop or NAS. The library combines files from nested directories, preserving their original names and locations. It stores packs, previews and tags separately from the assets.
 
+![Dragon Hoard on a mounted drive with tagged models, packs and a lantern open in the 3D inspector](docs/screenshots/library.png)
+
+[Desktop setup](#desktop) · [Network drive](#use-a-mounted-nas-in-the-desktop-app) · [Import](#import-a-single-asset) · [Edit files](#edit-files-and-textures) · [Synology](#synology-container-manager)
+
+The screenshots show a demonstration library using CC0 models from the [Khronos glTF Sample Assets collection](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models), including Microsoft's [Lantern](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/Lantern). The demo uses the glTF as the raw source and the GLB as the high-quality export.
+
 ## Desktop
 
 Use Node.js 24 and npm on a computer with a desktop session.
@@ -14,6 +20,19 @@ npm start
 Choose **Open library** once. Dragon Hoard remembers the last directory you picked. Set `HOARD_ROOT` to override it at launch. Use **Refresh library** to rescan after adding or changing files.
 
 ## Use a mounted NAS in the desktop app
+
+```mermaid
+flowchart LR
+    NAS["Synology shared folder<br/>Assets and metadata files"] <-->|"Mounted drive"| Desktop["Dragon Hoard desktop"]
+    Desktop -->|"Keep selection offline"| Copies["Local copies"]
+    Copies -->|"Open offline"| Desktop
+    Desktop --> Local["Desktop catalog"]
+    NAS --- Server["Optional Docker server"]
+    Server --> Shared["Server catalog"]
+    Web["Browser"] --- Server
+```
+
+The desktop app and the optional web server can read the same files. Each keeps its own catalog for packs, saved previews and other library settings.
 
 1. Connect to the Synology shared folder in your operating system. Map a network drive in Windows, connect to an SMB share in Finder or mount the share on Linux.
 2. In Dragon Hoard, choose **Settings → Open network drive** and select the mounted asset folder. The desktop app uses your operating system's permissions. You can skip the Container Manager setup for this workflow.
@@ -83,9 +102,20 @@ Tree/
 
 Use **File format** in the inspector to switch the active preview and download. All formats share the main asset's credits, tags and gallery. **Make available offline** copies the files in the group, including the license document and original previews. The desktop catalog retains the metadata. To transfer the asset to another library, copy the complete original folder including the JSON file and refresh. This restores the initial preview selection. Later preview edits and cover changes stay in the catalog.
 
-A folder pack linked to the entire library automatically includes imported assets. Use **Refresh library** for existing files. Only files explicitly linked at import are grouped. Include external materials explicitly when importing a model.
+A folder pack linked to the entire library automatically includes imported assets. Use **Rescan** for existing files. You can attach external materials at import or later from the inspector.
 
 ### Import a 3D model with several qualities
+
+```mermaid
+flowchart LR
+    Card["One asset card"] --> Format["File format<br/>GLB, glTF, FBX…"]
+    Format --> Mesh["Model quality<br/>Raw, High, Medium or Low"]
+    Card --> Maps["Material quality<br/>2K, 4K, 8K…"]
+    Card --> Shared["Shared files"]
+    Mesh --> Export["Model + materials ZIP"]
+    Maps --> Export
+    Shared --> Export
+```
 
 For a Fab download with four qualities each of FBX, GLB, glTF, USDZ and Unreal, use a single **Import asset** dialog.
 
@@ -94,13 +124,31 @@ For a Fab download with four qualities each of FBX, GLB, glTF, USDZ and Unreal, 
 3. Under **Materials & textures**, choose **Add files** for maps, material files or archives such as `onion_tlwmdcwiw_exr_raw.zip`. Use **Add folder** for a texture directory with subfolders. **Auto quality** reads the file and folder names. You can also pick a quality or resolution before adding a batch, or change it on the group afterwards. Use **Shared** for files every quality needs.
 4. Add credits, a license and previews, then click **Import**. One card represents the whole model. The JSON beside the main file records the variants and relative material paths. Material sets live in `Materials/<quality>/` inside the asset folder and stay out of the gallery.
 
-Each model quality uses an actual file you supply. Dragon Hoard does not generate simplified meshes. If several qualities share a filename like `Onion.fbx`, each alternate keeps its name under `Formats/<quality>/`. The main file stays at the top of the asset folder.
+Choose **Add raw file** to keep the original model alongside High, Medium and Low. The new row starts at **Raw** even when the filename has no quality label. Each quality uses a file you supply. If several qualities share a filename like `Onion.fbx`, each alternate keeps its name under `Formats/<quality>/`. The main file stays at the top of the asset folder.
 
 In the inspector, **Model quality** switches the mesh used for previews and downloads. Changing **File format** keeps the same model level when available. **Material quality** follows the model until you choose a different material set. Choose **Match model quality** to restore automatic matching.
 
 **Model + materials (ZIP)** contains the chosen model, that material set and shared files. A quality-specific file takes precedence over a shared file with the same relative path. The export restores the original folder structure beside the model. The ordinary download button saves just the chosen model. On a network drive, **Keep selection offline** copies the chosen model, its selected and shared materials and the license document. **Keep all versions offline** copies the entire asset. Both leave the originals on the NAS.
 
 Source archives stay intact. To unpack a model, select its format and choose **Extract archive** in the inspector. Attach separate downloads under **Materials & textures**. For glTF, keep the buffer and texture names and subfolders used in the model. The viewer looks in the selected material set first, then beside the model. Add these resources as materials if you want them copied with the model for offline use. Dragon Hoard leaves the original references untouched.
+
+## Edit files and textures
+
+Select the asset and click **Edit files & textures** in the inspector. The library must be online and writable.
+
+1. Use **Replace** on the main file, an alternate format or a texture. Choose the same file type. Dragon Hoard keeps the original filename so references still resolve.
+2. Choose **Add formats** or **Add raw file** to keep another version. Under **Materials & textures**, add files or a folder, then set the quality of each group. Use × to remove one file or a whole group.
+3. Click **Save changes**. The app uploads only new and replacement files and updates the JSON beside the main file. Credits, tags, previews and pack membership stay with the asset. Update your offline selection to get the revised files.
+
+![Editing a lantern's high-quality GLB, raw glTF and 2K texture set](docs/screenshots/edit-files.png)
+
+### Delete an asset or recover files
+
+Click the trash icon beside **Edit files & textures**. Expand the file count to review the paths, then choose **Move to trash**. This affects the shared library. To remove only a local copy, use **Free up space** instead.
+
+![Delete confirmation with the nine files belonging to the lantern](docs/screenshots/delete-asset.png)
+
+Deleted, removed and replaced files move to a hidden `.hoard-trash-…` folder at the library root. The confirmation message gives the folder name. These files still use disk space. To recover a file, show hidden folders, copy the needed files back to their original relative paths and click **Rescan**. Check for newer versions before overwriting anything. Restoring the files does not restore catalog-only previews or pack assignments.
 
 ## Find, preview and tag assets
 

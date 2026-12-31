@@ -277,13 +277,15 @@ dialog[open]:has(> .import-content) {
   font-weight: 550;
 }
 .material-actions,
-.material-row {
+.material-row,
+.raw-file {
   display: flex;
   flex-wrap: wrap;
   gap: 7px;
   align-items: center;
 }
-.material-actions {
+.material-actions,
+.raw-file {
   margin-top: 10px;
 }
 .material-actions select {

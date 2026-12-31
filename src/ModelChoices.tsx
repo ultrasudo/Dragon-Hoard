@@ -189,7 +189,7 @@ export function ModelMaterials({
         )}
         <details>
           <summary>
-            {files.length} material {files.length === 1 ? "file" : "files"}
+            {files.length} {files.length === 1 ? "file" : "files"}
           </summary>
           {files.map((file) =>
             available ? (

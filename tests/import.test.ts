@@ -500,6 +500,79 @@ test("shared HDRI resolutions use one linked card and download without the model
   assert.deepEqual(after.assets[0].files?.formats, []);
 });
 
+test("a linked HDRI can attach and reuse a license for all its resolutions independently of the model", async (t) => {
+  const { base, catalog, library, root, send, gallery } = await setup(t);
+  const model: ModelUpload = {
+    variants: [suggestVariant(primary.name)],
+    materials: ["Sky_1K.exr", "Sky_4K.exr"].map((path) => ({
+      quality: "Shared",
+      path,
+      hdri: true,
+      file: new File(["sky"], path),
+    })),
+  };
+  const { path } = await (
+    await send(importBody(credits, primary, [], [], terms, model))
+  ).json();
+  const [card] = (await gallery("kind=HDRIs")).assets;
+  const { save } = fileEditor(base, library, card.path);
+  const file = new File(["environment terms"], "Sky.txt");
+  const data = {
+    ...credits,
+    license: "Sky agreement",
+    name: file.name,
+    revision: card.details.revision,
+  };
+  const upload = await save(data, [file], "license");
+  assert.equal(upload.status, 200, upload.ok ? "" : await upload.text());
+  const fresh = new Catalog();
+  t.after(() => fresh.close());
+  const [restored] = (
+    await fresh.gallery(
+      await Library.open(root),
+      new URLSearchParams("kind=HDRIs"),
+    )
+  ).assets;
+  assert.equal(restored.details.license, data.license);
+  assert.equal(
+    restored.files?.licenseFile,
+    "Tree/Materials/Shared/License/Sky.txt",
+  );
+  assert.deepEqual(restored.files?.formats, card.files?.formats);
+  const reuse = await save(
+    {
+      ...data,
+      name: terms.name,
+      licenseFrom: path,
+      revision: (await upload.json()).revision,
+    },
+    [],
+    "license",
+  );
+  assert.equal(reuse.status, 200, reuse.ok ? "" : await reuse.text());
+  const [updated] = (await gallery("kind=HDRIs")).assets;
+  assert.equal(
+    updated.files?.licenseFile,
+    "Tree/Materials/Shared/License/Terms.txt",
+  );
+  const [parent] = (await gallery("q=Tree.fbx&kind=3D+models")).assets;
+  assert.equal(parent.details.license, credits.license);
+  assert.equal(parent.files?.licenseFile, "Tree/License/Terms.txt");
+  assert.equal(parent.files?.model?.materials.length, 2);
+  const variant = updated.files!.formats[0];
+  await transfer(
+    catalog,
+    library,
+    { kind: "variant", path: card.path, variant },
+    new AbortController().signal,
+    () => {},
+  );
+  assert.deepEqual(
+    library.drive!.copies.paths(),
+    new Set([variant, updated.files!.licenseFile!]),
+  );
+});
+
 test("linking and replacing an existing HDRI reads its current pixel dimensions", async (t) => {
   const { base, library, send, gallery } = await setup(t);
   const sky = (width: number) =>

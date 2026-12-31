@@ -170,15 +170,13 @@ export function MetadataEditor({
         change={setDraft}
         onError={setError}
       />
-      {!entry.hdri && (
-        <LicenseField
-          library={library}
-          file={attachment?.file}
-          attached={entry.files?.licenseFile}
-          choose={chooseLicense}
-          disabled={busy}
-        />
-      )}
+      <LicenseField
+        library={library}
+        file={attachment?.file}
+        attached={entry.files?.licenseFile}
+        choose={chooseLicense}
+        disabled={busy}
+      />
       <div className="metadata-actions">
         <button type="submit" disabled={!canSave || busy}>
           <Save />

@@ -108,7 +108,13 @@ export class MetadataStore {
       if (!grouped.has(entry.path)) visible.push(entry);
       else {
         const card = links.get(entry.path);
-        if (card) visible.push(card);
+        if (card) {
+          // The parent supplies the resolutions. Credits and license belong
+          // to the HDRI's own sidecar, regardless of the order of the rows.
+          if (entry.files?.licenseFile)
+            card.files!.licenseFile = entry.files.licenseFile;
+          visible.push(card);
+        }
       }
     }
     return visible;

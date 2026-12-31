@@ -70,21 +70,28 @@ async function inventory(
   catalog: Catalog,
   path: string,
   entries: Entry[],
+  licenseOnly = false,
 ): Promise<FileInventory & { revision: number }> {
   const entry = entries.find((e) => e.path === path);
   if (!entry) throw new ImportError("Select an existing asset.", 404);
-  if (entry.hdri)
+  if (entry.hdri && !licenseOnly)
     throw new ImportError("Edit this HDRI on its parent asset.", 409);
   const metadata = catalog.metadata.portable(library.id, path);
   const files = metadata.files ?? { formats: [], previews: [] };
   const editable = editablePaths(path, files);
-  const owned = new Set([...ownedPaths(entry), ...editable]);
+  // Linked resolutions are managed on the model. A license-only edit
+  // operates on the HDRI's own metadata and document.
+  const owned = new Set(
+    entry.hdri ? editable : [...ownedPaths(entry), ...editable],
+  );
   if (entry.unityMetadata?.includes(path + ".meta")) owned.add(path + ".meta");
   if (entry.cover) owned.add(entry.cover);
   let sharedLicense: string | undefined;
   for (const other of entries) {
-    if (other === entry || other.hdri) continue;
+    if (other === entry) continue;
     for (const item of ownedPaths(other)) {
+      if (other.hdri && item !== other.files?.licenseFile) continue;
+      if (entry.hdri?.owner === other.path && item === path) continue;
       if (!owned.has(item)) continue;
       if (
         item === entry.files?.licenseFile &&
@@ -342,8 +349,8 @@ async function apply(
     const { entries } = await catalog.scan(library);
     await catalog.metadata.editFiles(library, path, async (save) => {
       if (
-        (await inventory(library, catalog, path, entries)).version !==
-        current.version
+        (await inventory(library, catalog, path, entries, !!edit?.credits))
+          .version !== current.version
       )
         throw stale();
       try {
@@ -459,14 +466,20 @@ export async function serveFileEdits(
   const path = params.get("path") ?? "";
   try {
     const { entries } = await catalog.scan(library);
-    const current = await inventory(library, catalog, path, entries);
+    const action = params.get("action");
+    const current = await inventory(
+      library,
+      catalog,
+      path,
+      entries,
+      req.method === "POST" && action === "license",
+    );
     if (req.method === "GET") {
       res
         .writeHead(200, { "Content-Type": "application/json" })
         .end(JSON.stringify(current));
       return;
     }
-    const action = params.get("action");
     if (
       req.method !== "POST" ||
       (action !== "save" && action !== "delete" && action !== "license")

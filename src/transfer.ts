@@ -84,6 +84,7 @@ export async function transfer(
           files?.formats.includes(action.variant))
       ) {
         paths = [action.variant];
+        if (files?.licenseFile) paths.push(files.licenseFile);
         break;
       }
       if (

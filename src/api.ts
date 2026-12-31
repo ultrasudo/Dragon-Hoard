@@ -36,6 +36,27 @@ export function bytes(n: number) {
   );
 }
 
+export async function editPreview(
+  library: string,
+  target: PreviewTarget,
+  change:
+    | { action: "add"; file: Blob; type: string }
+    | { action: "cover" | "remove"; image: string },
+) {
+  const params = new URLSearchParams({ ...target, action: change.action });
+  const headers: Record<string, string> = { "X-Hoard-Library": library };
+  if (change.action === "add") headers["Content-Type"] = change.type;
+  else params.set("image", change.image);
+  const response = await fetch("/api/previews?" + params, {
+    method: "POST",
+    headers,
+    body: change.action === "add" ? change.file : undefined,
+  });
+  if (!response.ok)
+    throw new Error((await response.text()) || "Could not update previews.");
+  return (await response.json()) as string[];
+}
+
 export async function saveMediaSelection(
   library: string,
   paths: Set<string>,

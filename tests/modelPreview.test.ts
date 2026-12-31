@@ -149,3 +149,41 @@ test("resizing the model view preserves the user's orbit and pan and restores zo
   resizeCamera(camera, target, 1.5);
   assert.deepEqual(camera.position.toArray(), [5, 4, -1]);
 });
+
+test("capturing a portrait view draws at preview resolution then restores the live canvas before encoding finishes", async () => {
+  const { captureView } = await import("../src/modelPreview");
+  const draws: number[][] = [];
+  let finish: BlobCallback | undefined;
+  const canvas = {
+    width: 180,
+    height: 360,
+    toBlob(callback: BlobCallback, type?: string) {
+      assert.equal(type, "image/png");
+      finish = callback;
+    },
+  };
+  const draw = (width: number, height: number) => {
+    draws.push([width, height]);
+  };
+  const saved = captureView(canvas, draw);
+  assert.deepEqual(draws, [
+    [640, 1280],
+    [180, 360],
+  ]);
+  const png = new Blob(["frame"]);
+  finish!(png);
+  assert.equal(await saved, png);
+  await assert.rejects(
+    captureView(
+      {
+        ...canvas,
+        toBlob: () => {
+          throw Error("Could not encode");
+        },
+      },
+      draw,
+    ),
+    /Could not encode/,
+  );
+  assert.deepEqual(draws.at(-1), [180, 360]);
+});

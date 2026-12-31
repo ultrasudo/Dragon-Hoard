@@ -113,6 +113,7 @@ Source archives stay intact. To unpack a model, select its format and choose **E
 
 - Browser-compatible images, audio and video use the device’s decoders. Inline image and model previews have a 64 MiB limit.
 - With WebGL, orbit self-contained GLB and VRM meshes, OBJ geometry, STL, PLY, compatible FBX and glTF. A glTF can reference up to 64 relative buffers or images within the same 64 MiB total. External URLs and parent directory references are disabled. Some compression schemes, shaders and external FBX or OBJ materials require the original editor.
+- Orbit, pan and zoom in the 3D viewer, then click **Save view as preview**. The image uses the current framing and material selection. Save several angles to the same asset, even when viewing an alternate format or quality. Open **Previews** to choose which image is the cover.
 - TTF, OTF, WOFF and WOFF2 files up to 16 MiB can show a type specimen.
 - The inspector reads up to 64 KiB for a text preview, including source code, markup, UTF-8 and UTF-16 with a byte order mark. It displays the text without running it. For other binary files it shows the first 128 bytes in hex and ASCII. This helps identify proprietary formats while keeping the original available to its own editor.
 

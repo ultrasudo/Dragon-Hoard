@@ -17,6 +17,38 @@ import { inlineLimit } from "./limits";
 
 export type LinkedFile = { name: string; path: string };
 
+export interface ModelView {
+  snapshot: () => Promise<Blob>;
+}
+
+export async function captureView(
+  canvas: Pick<HTMLCanvasElement, "width" | "height" | "toBlob">,
+  draw: (width: number, height: number) => void,
+) {
+  const { width, height } = canvas;
+  if (!width || !height) throw new Error("Wait for the model to load.");
+  const scale = 1280 / Math.max(width, height);
+  try {
+    draw(
+      Math.max(1, Math.round(width * scale)),
+      Math.max(1, Math.round(height * scale)),
+    );
+    // toBlob takes its snapshot synchronously. Restore the canvas immediately
+    // so the viewer stays interactive while the PNG is encoded.
+    return new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob(
+        (image) =>
+          image
+            ? resolve(image)
+            : reject(new Error("Could not capture this view.")),
+        "image/png",
+      );
+    });
+  } finally {
+    draw(width, height);
+  }
+}
+
 // Fit the narrower dimension without resetting orbit, pan or zoom.
 export function resizeCamera(
   camera: PerspectiveCamera,

@@ -5,7 +5,8 @@ import { UnityPreview } from "./unity/UnityPreview";
 import { OfflineAsset, type RequestTransfer } from "./OfflineControls";
 import { selectVersion } from "./assetFiles";
 import { inlineLimit } from "./limits";
-import type { LinkedFile } from "./modelPreview";
+import type { LinkedFile, ModelView } from "./modelPreview";
+import { SaveView, type PreviewOwner } from "./SaveView";
 import {
   ModelChoices,
   ModelMaterials,
@@ -27,11 +28,13 @@ import { Tags, type EditTag } from "./Tags";
 const Model = lazy(() => import("./Model"));
 function Preview({
   entry,
+  owner,
   materials,
   size,
   pack,
 }: {
   entry: Entry;
+  owner: PreviewOwner;
   materials: LinkedFile[];
   size: number;
   pack?: Pack;
@@ -40,6 +43,7 @@ function Preview({
   const model = /\.(glb|gltf|vrm|obj|stl|ply|fbx)$/i.test(entry.name);
   const family = mediaType(entry.name).split("/")[0];
   const [failed, setFailed] = useState("");
+  const [view, setView] = useState<ModelView>();
   const onError = () =>
     setFailed(
       family === "audio" || family === "video"
@@ -111,8 +115,10 @@ function Preview({
           path={entry.path}
           size={size}
           materials={materials}
+          onReady={setView}
           onError={setFailed}
         />
+        {view && <SaveView view={view} owner={owner} />}
       </Suspense>
     );
   return <FilePreview url={url} size={size} />;
@@ -217,6 +223,13 @@ export function Inspector({
             size={size}
             pack={pack}
             materials={materials.files}
+            owner={{
+              library,
+              path: entry.path,
+              count: entry.previews.length,
+              offline,
+              changed: visibilityChanged,
+            }}
           />
         )}
       </div>

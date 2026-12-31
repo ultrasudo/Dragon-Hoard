@@ -332,6 +332,23 @@ aside header {
   height: 290px;
   border: 0;
 }
+.save-view {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 8px 12px;
+  text-align: center;
+}
+.save-view button {
+  color: var(--accent);
+  border: 1px solid var(--line);
+}
+.save-view small {
+  color: #bfc4cc;
+}
+.save-view [role="alert"] {
+  color: #ffaaa0;
+}
 .file-preview {
   width: 100%;
   display: flex;

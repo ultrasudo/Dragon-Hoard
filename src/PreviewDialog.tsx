@@ -5,7 +5,7 @@ import {
   maxVideoBytes,
   videoLimit,
 } from "./limits";
-import { saveMediaSelection } from "./api";
+import { editPreview, saveMediaSelection } from "./api";
 import { PreviewGallery } from "./PreviewGallery";
 import { AssetPicker } from "./AssetPicker";
 import { useRef, useState } from "react";
@@ -83,10 +83,9 @@ export function PreviewDialog({
         stopPicking();
         return;
       }
-      for (const file of files ?? [undefined]) {
-        const type = file && mediaType(file.name);
-        const headers: Record<string, string> = { "X-Hoard-Library": library };
-        if (file && type) {
+      if (action === "add") {
+        for (const file of files ?? []) {
+          const type = mediaType(file.name);
           if (!previewTypes.includes(type))
             throw new Error("Choose a PNG, JPEG, WebP, MP4 or WebM file.");
           const video = videoTypes.includes(type);
@@ -96,21 +95,14 @@ export function PreviewDialog({
                 ? `For clips over ${videoLimit}, choose a video from the library.`
                 : `Choose images up to ${imageLimit} each.`,
             );
-          headers["Content-Type"] = type;
+          saved = await editPreview(library, target, { action, file, type });
+          setIds(saved);
+          choose(saved[saved.length - 1]);
         }
-        const params = new URLSearchParams({ ...target, action });
-        if (!file) params.set("image", current);
-        const res = await fetch("/api/previews?" + params, {
-          method: "POST",
-          headers,
-          body: file,
-        });
-        if (!res.ok)
-          throw new Error((await res.text()) || "Could not update previews.");
-        saved = (await res.json()) as string[];
+      } else {
+        saved = await editPreview(library, target, { action, image: current });
         setIds(saved);
-        if (file) choose(saved[saved.length - 1]);
-        else if (action === "remove")
+        if (action === "remove")
           choose(saved[ids.indexOf(current)] ?? saved[saved.length - 1]);
         else choose(saved[0]);
       }

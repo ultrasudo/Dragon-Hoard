@@ -14,7 +14,13 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { fileUrl } from "./api";
 import { readPrefix } from "./fileContents";
 import { inlineLimit } from "./limits";
-import { parseModel, resizeCamera, type LinkedFile } from "./modelPreview";
+import {
+  captureView,
+  parseModel,
+  resizeCamera,
+  type LinkedFile,
+  type ModelView,
+} from "./modelPreview";
 
 function dispose(model: Object3D) {
   model.traverse((node) => {
@@ -37,6 +43,7 @@ function view(
   container: HTMLDivElement,
   renderer: WebGLRenderer,
   model: Object3D,
+  onReady: (view?: ModelView) => void,
 ) {
   const scene = new Scene();
   const camera = new PerspectiveCamera(45, 1, 0.01, 100);
@@ -53,6 +60,13 @@ function view(
   const controls = new OrbitControls(camera, renderer.domElement);
   const draw = () => renderer.render(scene, camera);
   controls.addEventListener("change", draw);
+  const current = {
+    snapshot: () =>
+      captureView(renderer.domElement, (w, h) => {
+        renderer.setSize(w, h, false);
+        draw();
+      }),
+  };
   const observer = new ResizeObserver(() => {
     const { clientWidth: w, clientHeight: h } = container;
     if (!w || !h) return;
@@ -60,9 +74,11 @@ function view(
     resizeCamera(camera, controls.target, w / h);
     controls.update();
     draw();
+    onReady(current);
   });
   observer.observe(container);
   return () => {
+    onReady(undefined);
     observer.disconnect();
     controls.dispose();
   };
@@ -72,11 +88,13 @@ function Model({
   path,
   size,
   materials,
+  onReady,
   onError,
 }: {
   path: string;
   size: number;
   materials: LinkedFile[];
+  onReady: (view?: ModelView) => void;
   onError: (message: string) => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
@@ -109,7 +127,7 @@ function Model({
       );
       if (controller.signal.aborted) return dispose(result);
       model = result;
-      stop = view(container, renderer, model);
+      stop = view(container, renderer, model, onReady);
     }
     load().catch(() => {
       if (controller.signal.aborted) return;
@@ -123,7 +141,7 @@ function Model({
       controller.abort();
       cleanup();
     };
-  }, [path, size, materials, onError]);
+  }, [path, size, materials, onError, onReady]);
   return <div className="model" ref={host} aria-label="3D model preview" />;
 }
 
@@ -134,6 +152,7 @@ export default memo(
   (before, after) =>
     before.path === after.path &&
     before.size === after.size &&
+    before.onReady === after.onReady &&
     before.onError === after.onError &&
     before.materials.length === after.materials.length &&
     before.materials.every(

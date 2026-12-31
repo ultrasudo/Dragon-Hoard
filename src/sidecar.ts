@@ -94,7 +94,37 @@ export async function readSidecar(asset: string) {
   }
 }
 
-export async function writeSidecar(
+export async function withAssetLock<T>(asset: string, work: () => Promise<T>) {
+  const folder = dirname(asset);
+  // mkdir is atomic across cooperating clients on a shared filesystem.
+  // Protect the comparison AND rename, including the first write with no sidecar.
+  const lock = join(folder, "." + basename(asset) + ".hoard-lock");
+  try {
+    await mkdir(lock);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "EEXIST")
+      throw new SidecarConflict();
+    throw error;
+  }
+  try {
+    return await work();
+  } finally {
+    await rmdir(lock).catch(() =>
+      console.warn("Could not release metadata lock", lock),
+    );
+  }
+}
+
+export function writeSidecar(
+  asset: string,
+  metadata: PortableMetadata,
+  previous: string | null,
+) {
+  return withAssetLock(asset, () => publishSidecar(asset, metadata, previous));
+}
+
+// The caller holds the asset lock until the files and JSON agree.
+export async function publishSidecar(
   asset: string,
   metadata: PortableMetadata,
   previous: string | null,
@@ -111,26 +141,10 @@ export async function writeSidecar(
     } finally {
       await handle.close();
     }
-    // mkdir is atomic across cooperating clients on a shared filesystem.
-    // Protect the comparison AND rename, including the first write with no sidecar.
-    const lock = join(folder, "." + basename(asset) + ".hoard-lock");
-    try {
-      await mkdir(lock);
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "EEXIST")
-        throw new SidecarConflict();
-      throw error;
-    }
-    try {
-      const existing = await readSidecar(asset);
-      if (existing && existing.digest !== previous) throw new SidecarConflict();
-      await rename(temp, asset + metadataSuffix);
-      return digest(text);
-    } finally {
-      await rmdir(lock).catch(() =>
-        console.warn("Could not release metadata lock", lock),
-      );
-    }
+    const existing = await readSidecar(asset);
+    if (existing && existing.digest !== previous) throw new SidecarConflict();
+    await rename(temp, asset + metadataSuffix);
+    return digest(text);
   } catch (error) {
     await unlink(temp).catch(() => {});
     throw error;

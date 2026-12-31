@@ -101,7 +101,7 @@ export async function transfer(
       break;
     }
     case "sync":
-      paths = [...drive.copies.paths()];
+      paths = [...drive.copies.paths(true)];
       break;
     case "all":
       paths = groupPaths(entries);

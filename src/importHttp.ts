@@ -10,6 +10,21 @@ import { occupied, type Library } from "./library";
 import type { Catalog } from "./catalog";
 import { metadataSuffix } from "./assetDetails";
 
+export async function publishFile(temp: string, target: string) {
+  try {
+    await link(temp, target);
+  } catch (error) {
+    // Some SMB shares do not support hard links.
+    if (
+      !["ENOTSUP", "EOPNOTSUPP", "EPERM", "ENOSYS"].includes(
+        (error as NodeJS.ErrnoException).code ?? "",
+      )
+    )
+      throw error;
+    await copyFile(temp, target, constants.COPYFILE_EXCL);
+  }
+}
+
 // Stage in the destination directory so a failed transfer never appears in
 // a scan. Both publication methods refuse an existing file or link.
 async function receive(
@@ -29,18 +44,7 @@ async function receive(
     } finally {
       await handle.close();
     }
-    try {
-      await link(temp, target);
-    } catch (error) {
-      // Some SMB shares do not support hard links.
-      if (
-        !["ENOTSUP", "EOPNOTSUPP", "EPERM", "ENOSYS"].includes(
-          (error as NodeJS.ErrnoException).code ?? "",
-        )
-      )
-        throw error;
-      await copyFile(temp, target, constants.COPYFILE_EXCL);
-    }
+    await publishFile(temp, target);
   } finally {
     await unlink(temp).catch(() =>
       console.warn("Could not remove temporary import", temp),

@@ -1,4 +1,4 @@
-import { assetPaths, companions } from "./assetFiles";
+import { assetPaths, companions, type AssetFiles } from "./assetFiles";
 import { transaction } from "./transaction";
 import type { DatabaseSync } from "node:sqlite";
 import type { Entry, Library, Listing } from "./library";
@@ -13,6 +13,8 @@ import {
   field,
   MetadataError,
   readSidecar,
+  withAssetLock,
+  publishSidecar,
   SidecarConflict,
   writeSidecar,
   type PortableMetadata,
@@ -218,18 +220,7 @@ export class MetadataStore {
       edit();
       this.status(library, path, "catalog", previous);
     });
-    const { source, creator, license } = this.get(library, path);
-    const files = this.db
-      .prepare("SELECT files FROM asset_files WHERE library=? AND path=?")
-      .get(library, path)?.files;
-    const data: PortableMetadata = {
-      files: files ? JSON.parse(String(files)) : undefined,
-      version: 1,
-      source,
-      creator,
-      license: license || undefined,
-      tags: this.tags(library, path),
-    };
+    const data = this.portable(library, path);
     let digest: string;
     try {
       digest = await writeSidecar(file, data, previous);
@@ -239,6 +230,50 @@ export class MetadataStore {
       return;
     }
     this.status(library, path, "synced", digest);
+  }
+
+  portable(library: string, path: string): PortableMetadata {
+    const { source, creator, license } = this.get(library, path);
+    const files = this.db
+      .prepare("SELECT files FROM asset_files WHERE library=? AND path=?")
+      .get(library, path)?.files;
+    return {
+      files: files ? JSON.parse(String(files)) : undefined,
+      version: 1,
+      source,
+      creator,
+      license: license || undefined,
+      tags: this.tags(library, path),
+    };
+  }
+
+  // Stage uploads before entering this section. Serialize the final file moves
+  // with metadata edits here and with other clients via the sidecar lock.
+  editFiles<T>(
+    library: Library,
+    path: string,
+    work: (save: (files: AssetFiles) => Promise<void>) => Promise<T>,
+  ) {
+    return this.serial(async () => {
+      const file = await library.assertFile(path);
+      const id = library.id;
+      return withAssetLock(file, async () => {
+        const disk = await readSidecar(file);
+        const previous = this.digest(id, path);
+        if ((disk?.digest ?? null) !== previous) throw new SidecarConflict();
+        return work(async (files) => {
+          const data = { ...this.portable(id, path), files };
+          const digest = await publishSidecar(file, data, previous);
+          transaction(this.db, () => {
+            this.credits(id, path, data.source, data.creator, data.license);
+            this.db
+              .prepare("INSERT OR REPLACE INTO asset_files VALUES(?,?,?)")
+              .run(id, path, JSON.stringify(files));
+            this.status(id, path, "synced", digest);
+          });
+        });
+      });
+    });
   }
 
   restore(library: Library, listing: Listing) {

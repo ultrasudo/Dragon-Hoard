@@ -1,3 +1,4 @@
+import { serveFileEdits } from "./editFilesHttp";
 import { serveBlend } from "./blender";
 import { serveArchive } from "./archives/http";
 import { serveUnity } from "./unity/http";
@@ -85,6 +86,15 @@ export function createApp(
         }
       } else if (pathname === "/api/blend" && library && req.method === "GET") {
         await serveBlend(
+          res,
+          searchParams,
+          library,
+          catalog,
+          controller.signal,
+        );
+      } else if (pathname === "/api/asset-files" && library) {
+        await serveFileEdits(
+          req,
           res,
           searchParams,
           library,

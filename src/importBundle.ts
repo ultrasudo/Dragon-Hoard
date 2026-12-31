@@ -39,7 +39,7 @@ export class ImportError extends Error {
 
 // A request chunk can span multiple files. Pass bounded slices through to
 // the filesystem, retaining only the remainder of the current chunk.
-function reader(req: IncomingMessage) {
+export function reader(req: IncomingMessage) {
   const stream = req[Symbol.asyncIterator]();
   let pending: Buffer = Buffer.alloc(0);
   async function* take(size: number) {

@@ -1,4 +1,5 @@
 import { partialCopy } from "./offlineGroup";
+import { transaction } from "./transaction";
 import { ArchiveStore } from "./archives/store";
 import type { ArchiveSummary } from "./archives/reader";
 import { groupUnreal, unrealSummary } from "./unreal";
@@ -99,6 +100,32 @@ export class Catalog {
   invalidate(library: Library) {
     library.drive?.invalidate();
     if (this.snapshot?.library === library) this.snapshot = undefined;
+  }
+
+  forgetAsset(id: string, path: string) {
+    transaction(this.db, () => {
+      for (const table of [
+        "tags",
+        "asset_files",
+        "asset_metadata",
+        "metadata_files",
+        "preview_only",
+        "pack_members",
+        "archives",
+        "unity_packages",
+      ])
+        this.db
+          .prepare("DELETE FROM " + table + " WHERE library=? AND path=?")
+          .run(id, path);
+      this.db
+        .prepare("DELETE FROM imported_previews WHERE library=? AND owner=?")
+        .run(id, path);
+      this.db
+        .prepare(
+          "DELETE FROM previews WHERE library=? AND kind='asset' AND owner=?",
+        )
+        .run(id, path);
+    });
   }
 
   scan(library: Library, refresh = false) {

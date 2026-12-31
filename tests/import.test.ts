@@ -1088,3 +1088,261 @@ test("a network disconnect selects a downloaded version and never uses an attach
   assert.equal(selectVersion(primary, formats, low, [primary, low]).path, low);
   assert.equal(selectVersion(primary, formats, primary).path, primary);
 });
+
+function fileEditor(base: string, library: Library, path: string) {
+  const url = base + "/api/asset-files?" + new URLSearchParams({ path });
+  const headers = {
+    authorization: "Bearer test",
+    "x-hoard-library": library.id,
+  };
+  const load = async () => {
+    const response = await fetch(url, { headers });
+    if (!response.ok)
+      assert.fail(response.status + " " + (await response.text()));
+    return response.json();
+  };
+  const save = (data: object, uploads: File[] = [], action = "save") => {
+    const prefix = new Blob([JSON.stringify(data)]);
+    return fetch(url + "&action=" + action, {
+      method: "POST",
+      headers: { ...headers, [manifestHeader]: String(prefix.size) },
+      body: new Blob([prefix, ...uploads]),
+    });
+  };
+  return { load, save, url };
+}
+
+test("edit an imported asset in place, keep credits and previews and recover replaced files", async (t) => {
+  const { base, library, root, send, catalog, gallery, get } = await setup(t);
+  const imported = await send(
+    importBody(credits, primary, [alternate], [image], terms),
+  );
+  const { path } = await imported.json();
+  await gallery();
+  await catalog.change(library, path, {
+    id: library.id,
+    tag: "Oak",
+    action: "add",
+  });
+  const before = (await gallery()).assets[0];
+  await transfer(
+    catalog,
+    library,
+    { kind: "asset", path },
+    new AbortController().signal,
+    () => {},
+  );
+  const { load, save } = fileEditor(base, library, path);
+  const start = await load();
+  const texture = new File(["texture"], "bark.png");
+  const files = {
+    formats: ["Tree.glb"],
+    licenseFile: "Terms.txt",
+    model: {
+      variants: [suggestVariant("Tree.fbx"), suggestVariant("Tree.glb")],
+      materials: [{ quality: "High", path: "Bark/bark.png" }],
+    },
+  };
+  const main = new File(["new mesh"], "Tree.fbx"),
+    format = new File(["glb"], "Tree.glb");
+  const changes = {
+    version: start.version,
+    files,
+    sources: [main.size, format.size, "Tree/License/Terms.txt", texture.size],
+  };
+  const result = await save(changes, [main, format, texture]);
+  assert.equal(result.status, 200, result.ok ? "" : await result.text());
+  assert.equal((await save(changes, [main, format, texture])).status, 409);
+  const { trash } = await result.json();
+  assert.equal(
+    await readFile(join(root, trash, path), "utf8"),
+    "primary model",
+  );
+  assert.equal(
+    await readFile(join(root, trash, "Tree/Formats/Oak.obj"), "utf8"),
+    "second format",
+  );
+  assert.equal(await (await get("/api/file?path=" + path)).text(), "new mesh");
+  const after = await gallery();
+  assert.equal(after.total, 1);
+  const entry = after.assets[0];
+  assert.equal(entry.path, path);
+  assert.deepEqual(entry.tags, ["oak"]);
+  assert.equal(entry.details.creator, credits.creator);
+  assert.equal(entry.details.license, credits.license);
+  assert.deepEqual(entry.previews, before.previews);
+  const map = "Tree/Materials/High/Bark/bark.png";
+  assert.equal(await readFile(join(root, map), "utf8"), "texture");
+  const next = await load();
+  const updated = {
+    ...files,
+    model: {
+      ...files.model,
+      materials: [{ quality: "Low", path: "Bark/bark.png" }],
+    },
+  };
+  const moved = await save({
+    version: next.version,
+    files: updated,
+    sources: [path, "Tree/Formats/Tree.glb", "Tree/License/Terms.txt", map],
+  });
+  assert.equal(moved.status, 200, moved.ok ? "" : await moved.text());
+  const fresh = new Catalog();
+  t.after(() => fresh.close());
+  const restored = await fresh.gallery(
+    await Library.open(root),
+    new URLSearchParams(),
+  );
+  assert.equal(restored.total, 1);
+  assert.equal(restored.assets[0].files?.model?.materials[0].quality, "Low");
+  assert.equal(
+    await readFile(join(root, map.replace("High", "Low")), "utf8"),
+    "texture",
+  );
+  assert.deepEqual(restored.assets[0].tags, ["oak"]);
+  assert.deepEqual(restored.assets[0].files?.previews, [
+    "Tree/Previews/Hero.PNG",
+  ]);
+});
+
+test("add textures to a loose model and refuse collisions, stale revisions and foreign paths", async (t) => {
+  const { base, library, root, gallery } = await setup(t);
+  await writeFile(join(root, "Rock.blend"), "original");
+  await mkdir(join(root, "Formats"));
+  await writeFile(join(root, "Formats", "Other.obj"), "unrelated");
+  await gallery("refresh=1");
+  const { load, save, url } = fileEditor(base, library, "Rock.blend");
+  assert.equal((await fetch(url)).status, 401);
+  const { version } = await load();
+  assert.equal(
+    (
+      await save(
+        {
+          version,
+          files: { formats: ["Other.obj"] },
+          sources: ["Rock.blend", 3],
+        },
+        [new File(["new"], "Other.obj")],
+      )
+    ).status,
+    409,
+  );
+  assert.equal(
+    await readFile(join(root, "Formats", "Other.obj"), "utf8"),
+    "unrelated",
+  );
+  for (const name of ["../bad", "X.obj"]) {
+    assert.equal(
+      (
+        await save({
+          version,
+          files: { formats: [name] },
+          sources: ["Rock.blend", "Formats/Other.obj"],
+        })
+      ).status,
+      400,
+    );
+  }
+  const texture = new File(["pixels"], "diff.png");
+  const changes = {
+    version,
+    files: {
+      formats: [],
+      model: {
+        variants: [suggestVariant("Rock.blend")],
+        materials: [{ path: "diff.png", quality: "Shared" }],
+      },
+    },
+    sources: ["Rock.blend", texture.size],
+  };
+  const response = await save(changes, [texture]);
+  assert.equal(response.status, 200, response.ok ? "" : await response.text());
+  const { version: latest } = await load();
+  await writeFile(join(root, "Rock.blend"), "edited elsewhere");
+  assert.equal((await save({ version: latest }, [], "delete")).status, 409);
+  assert.equal(
+    await readFile(join(root, "Rock.blend"), "utf8"),
+    "edited elsewhere",
+  );
+});
+
+test("delete a grouped asset into recovery storage without touching neighbors or leaking metadata on reimport", async (t) => {
+  const { base, library, root, send, gallery } = await setup(t);
+  const { path } = await (
+    await send(importBody(credits, primary, [alternate], [image], terms))
+  ).json();
+  await writeFile(join(root, "Tree", "notes.txt"), "leave me");
+  await gallery();
+  const { load, save } = fileEditor(base, library, path);
+  const { version } = await load();
+  const response = await save({ version }, [], "delete");
+  assert.equal(response.status, 200, response.ok ? "" : await response.text());
+  const { trash } = await response.json();
+  assert.deepEqual(
+    (await gallery()).assets.map((asset) => asset.name),
+    ["notes.txt"],
+  );
+  for (const item of [
+    path,
+    path + ".dragon-hoard.json",
+    "Tree/Formats/Oak.obj",
+    "Tree/License/Terms.txt",
+    "Tree/Previews/Hero.PNG",
+  ])
+    assert.ok((await readFile(join(root, trash, item))).length);
+  await writeFile(join(root, path), "brand new");
+  const next = (await gallery("refresh=1")).assets.find(
+    (a) => a.path === path,
+  )!;
+  assert.equal(next.details.creator, "");
+  assert.equal(next.files, undefined);
+  assert.deepEqual(next.previews, []);
+});
+
+test("a failed edit restores already replaced files and protects changed sidecars and symlinks", async (t) => {
+  const { base, root, library, send, gallery } = await setup(t);
+  const { path } = await (
+    await send(importBody(credits, primary, [alternate], []))
+  ).json();
+  await gallery();
+  const { load, save } = fileEditor(base, library, path);
+  const file = join(root, path),
+    metadata = file + ".dragon-hoard.json";
+  const original = await readFile(metadata, "utf8");
+  await writeFile(join(root, "Tree", "Formats", "occupied.obj"), "other asset");
+  const update = async () => {
+    const { version } = await load();
+    return save(
+      { version, files: { formats: ["occupied.obj"] }, sources: [3, 3] },
+      [new File(["new"], "Tree.fbx"), new File(["foo"], "occupied.obj")],
+    );
+  };
+  assert.equal((await update()).status, 409);
+  assert.equal(await readFile(file, "utf8"), "primary model");
+  assert.equal(await readFile(metadata, "utf8"), original);
+  assert.equal(
+    await readFile(join(root, "Tree", "Formats", "Oak.obj"), "utf8"),
+    "second format",
+  );
+  const { version } = await load();
+  await writeFile(metadata, original + "\n");
+  assert.equal((await save({ version }, [], "delete")).status, 409);
+  await writeFile(metadata, original);
+  await symlink(root, join(root, "Tree", "Materials"), "dir");
+  const result = await save(
+    {
+      version,
+      files: {
+        formats: ["Oak.obj"],
+        model: {
+          variants: [suggestVariant(primary.name)],
+          materials: [{ quality: "High", path: "map.png" }],
+        },
+      },
+      sources: [path, "Tree/Formats/Oak.obj", 3],
+    },
+    [new File(["new"], "map.png")],
+  );
+  assert.equal(result.status, 409);
+  assert.deepEqual(await readdir(root), ["Tree"]);
+});

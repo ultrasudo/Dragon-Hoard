@@ -45,10 +45,23 @@ export class OfflineFiles {
     );
   }
 
-  paths() {
+  // Keep the digest so a later sync can still protect local edits. A replaced
+  // source must not be shadowed by the old offline file in the inspector.
+  invalidate(paths: Iterable<string>) {
+    const mark = this.db.prepare(
+      "UPDATE copies SET sourceTime=-1 WHERE path=?",
+    );
+    for (const path of paths) if (mark.run(path).changes) this.revision++;
+  }
+
+  paths(includeStale = false) {
     return new Set(
       this.db
-        .prepare("SELECT path FROM copies")
+        .prepare(
+          includeStale
+            ? "SELECT path FROM copies"
+            : "SELECT path FROM copies WHERE sourceTime != -1",
+        )
         .all()
         .map((row) => String(row.path)),
     );
@@ -87,7 +100,8 @@ export class OfflineFiles {
   }
 
   async find(path: string) {
-    if (!this.record.get(path)) return;
+    const record = this.record.get(path);
+    if (!record || record.sourceTime === -1) return;
     try {
       const file = await this.destination(path);
       if (await inspect(file)) return file;

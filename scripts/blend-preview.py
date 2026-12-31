@@ -164,6 +164,32 @@ def frame_model(scene):
     scene.camera = camera
 
 
+def configure_sampling(scene):
+    cycles = scene.cycles
+    cycles.device = "CPU"
+    cycles.use_adaptive_sampling = True
+    cycles.adaptive_min_samples = 8
+    cycles.adaptive_threshold = 0.02
+    # Leave room for loading, scene setup and denoising under the host timeout.
+    cycles.time_limit = 55
+    cycles.max_bounces = 4
+    try:
+        cycles.denoiser = "OPENIMAGEDENOISE"
+    except (TypeError, ValueError):
+        # Some distribution builds omit OpenImageDenoise entirely.
+        cycles.use_denoising = False
+        cycles.samples = 64
+    else:
+        cycles.use_denoising = True
+        cycles.denoising_input_passes = "RGB_ALBEDO_NORMAL"
+        if hasattr(cycles, "denoising_use_gpu"):
+            cycles.denoising_use_gpu = False
+        cycles.samples = 32
+    for layer in scene.view_layers:
+        layer.samples = 0
+        layer.cycles.use_denoising = cycles.use_denoising
+
+
 def preview(source, output, manifest, report):
     with open(manifest, encoding="utf8") as stream:
         textures = {key: texture_index(files) for key, files in json.load(stream).items()}
@@ -192,10 +218,7 @@ def preview(source, output, manifest, report):
     render.resolution_x = max(4, round(960 * min(1, aspect)))
     render.resolution_y = max(4, round(960 * min(1, 1 / aspect)))
     render.engine = "CYCLES"
-    scene.cycles.device = "CPU"
-    scene.cycles.samples = 6
-    scene.cycles.use_denoising = False
-    scene.cycles.max_bounces = 4
+    configure_sampling(scene)
     render.film_transparent = True
     render.image_settings.file_format = "PNG"
     render.image_settings.color_mode = "RGBA"
@@ -217,4 +240,5 @@ def preview(source, output, manifest, report):
         json.dump({"missing": len(missing), "names": [name[:96] for name in missing[:4]]}, stream)
 
 
-preview(*sys.argv[-4:])
+if __name__ == "__main__":
+    preview(*sys.argv[-4:])

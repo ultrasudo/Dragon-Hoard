@@ -103,13 +103,25 @@ test(
       "1",
       "--python-expr",
       `
-import bpy, sys
+import bpy, sys, runpy
 scene = bpy.context.scene
+scene.cycles.samples = 1
+scene.view_layers[0].samples = 1
+scene.cycles.use_denoising = False
 scene.render.resolution_x = 400
 scene.render.resolution_y = 800
 bpy.ops.wm.save_as_mainfile(filepath=sys.argv[-2])
 bpy.data.objects.remove(scene.camera, do_unlink=True)
 bpy.ops.wm.save_as_mainfile(filepath=sys.argv[-1])
+runpy.run_path("scripts/blend-preview.py")["configure_sampling"](scene)
+assert scene.view_layers[0].samples == 0
+assert scene.cycles.use_adaptive_sampling
+assert 0 < scene.cycles.time_limit < 90
+if scene.cycles.use_denoising:
+    assert scene.cycles.denoiser == "OPENIMAGEDENOISE"
+    assert scene.cycles.samples >= 32
+else:
+    assert scene.cycles.samples >= 64
 `,
       "--",
       original,

@@ -5,6 +5,7 @@ import { join } from "node:path";
 import type { InboxFile } from "./inboxFiles";
 import { validLibraryName } from "./library";
 import { storedTextureSize } from "./storedTextureSize";
+import { canBeHdri } from "./hdri";
 
 interface Candidate extends InboxFile {
   stamp: string;
@@ -129,10 +130,13 @@ export class NetworkInbox {
     return { source, file, unchanged };
   }
 
-  async packageSource(token: string) {
+  async previewSource(token: string) {
     const { source, file } = await this.resolve(token);
-    if (!/\.(unitypackage|uasset|umap)$/i.test(file.name))
-      throw new Error("Expected package");
+    if (
+      !/\.(unitypackage|uasset|umap)$/i.test(file.name) &&
+      !canBeHdri(file.name)
+    )
+      throw new Error("Unsupported preview");
     return source;
   }
 

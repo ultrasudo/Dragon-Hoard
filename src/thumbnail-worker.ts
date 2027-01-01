@@ -1,6 +1,9 @@
 import type { ThumbnailSource } from "./thumbnails";
 import { parentPort } from "node:worker_threads";
-import { readFileSync } from "node:fs";
+import { openAsBlob, readFileSync } from "node:fs";
+import { canBeHdri, suggestHdri } from "./hdri";
+import { hdriDimensions, hdriImage } from "./hdriImage";
+import { inlineLimit } from "./limits";
 import {
   ImageMagick,
   MagickFormat,
@@ -20,9 +23,40 @@ await initializeImageMagick(
   ),
 );
 
-parentPort!.on("message", (source: ThumbnailSource) => {
+// Cache a single panorama for the card, inspector and enlarged view. Texture
+// maps must still go through the ordinary thumbnail path, without tone mapping.
+async function panorama(file: string) {
+  const blob = await openAsBlob(file);
+  const size = await hdriDimensions(file, blob);
+  if (size && suggestHdri(file, size, "Auto")) {
+    try {
+      const { rgba, width, height } = await hdriImage(file, blob);
+      const settings = new MagickReadSettings({
+        width,
+        height,
+        depth: 8,
+        format: MagickFormat.Rgba,
+      });
+      return ImageMagick.read(new Uint8Array(rgba.buffer), settings, (image) =>
+        image.write(MagickFormat.WebP, (data) => Buffer.from(data)),
+      );
+    } catch {
+      // Some image variants are only supported by ImageMagick.
+    }
+  }
+  if (blob.size > inlineLimit) throw new Error("Unsupported thumbnail");
+}
+
+parentPort!.on("message", async (source: ThumbnailSource) => {
   try {
     const upload = source instanceof Uint8Array;
+    if (!upload && canBeHdri(source.file)) {
+      const image = await panorama(source.file);
+      if (image) {
+        parentPort!.postMessage({ thumb: image, image });
+        return;
+      }
+    }
     const data = upload ? source : readFileSync(source.file);
     const settings = new MagickReadSettings({
       format: upload ? undefined : source.format,

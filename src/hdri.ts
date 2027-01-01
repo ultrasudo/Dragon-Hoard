@@ -74,7 +74,8 @@ function environmentKey(path: string) {
 // Link only listed files that are still on disk. The owner's sidecar remains
 // the source of truth and all downloads use the original library paths.
 export function linkedHdris(owner: Entry, byPath: Map<string, Entry>) {
-  type Card = Required<Pick<Entry, "path" | "name" | "files" | "hdri">>;
+  type Card = Required<Pick<Entry, "path" | "name" | "files" | "hdri">> &
+    Pick<Entry, "cover" | "savedViews">;
   const cards = new Map<string, Card>();
   for (const { path, hdri } of owner.files?.model?.materials ?? []) {
     if (!hdri) continue;
@@ -88,6 +89,8 @@ export function linkedHdris(owner: Entry, byPath: Map<string, Entry>) {
       card.hdri.resolutions[path] = label;
     } else {
       cards.set(key, {
+        cover: file.cover,
+        savedViews: file.savedViews,
         name: file.name,
         path,
         files: { formats: [], previews: [] },

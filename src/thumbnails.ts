@@ -2,7 +2,8 @@ import type { PreviewBytes } from "./artwork";
 import { Worker } from "node:worker_threads";
 import { stat } from "node:fs/promises";
 import { rasterFormat } from "./formats";
-import { inlineLimit } from "./limits";
+import { hdriPreviewLimit, inlineLimit } from "./limits";
+import { canBeHdri } from "./hdri";
 import type { MagickFormat } from "@imagemagick/magick-wasm";
 
 // Serialize image decodes away from the desktop event loop.
@@ -67,7 +68,11 @@ export function thumbnail(file: string, signal: AbortSignal) {
     signal.throwIfAborted();
     const { size, mtimeMs } = await stat(file);
     const format = rasterFormat(file);
-    if (!format || !size || size > inlineLimit)
+    if (
+      !format ||
+      !size ||
+      size > (canBeHdri(file) ? hdriPreviewLimit : inlineLimit)
+    )
       throw new Error("Unsupported thumbnail");
     const key = JSON.stringify([file, mtimeMs, size]);
     const cached = cache.get(key);

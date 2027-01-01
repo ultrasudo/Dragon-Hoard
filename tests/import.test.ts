@@ -31,6 +31,8 @@ import {
   type ModelUpload,
 } from "../src/modelFiles";
 import { Catalog } from "../src/catalog";
+import { imageSize } from "image-size";
+import { preparePreview } from "../src/thumbnails";
 import { createApp } from "../src/http";
 import { Library } from "../src/library";
 import { transfer } from "../src/transfer";
@@ -649,6 +651,15 @@ test("shared HDRI resolutions use one linked card and download without the model
     () => {},
   );
   assert.deepEqual(library.drive!.copies.paths(), new Set([other]));
+  // An HDRI view stored alongside the original must follow its virtual card
+  // when another computer builds the library from scratch.
+  const saved =
+    hdri.path + ".dragon-hoard-view-00000000-0000-0000-0000-000000000001.webp";
+  const { image: view } = await preparePreview(
+    png,
+    new AbortController().signal,
+  );
+  await writeFile(join(root, saved), view);
   const fresh = new Catalog();
   t.after(() => fresh.close());
   const reload = await fresh.gallery(
@@ -656,6 +667,11 @@ test("shared HDRI resolutions use one linked card and download without the model
     new URLSearchParams("kind=HDRIs"),
   );
   assert.equal(reload.assets[0].hdri?.owner, path);
+  assert.equal(reload.assets[0].previews.length, 1);
+  assert.equal(
+    fresh.previews.imageSource(library.id, reload.assets[0].previews[0]),
+    saved,
+  );
   await rename(join(root, other), join(root, "old.exr"));
   const after = await gallery("refresh=1&kind=HDRIs");
   assert.deepEqual(after.assets[0].files?.formats, []);
@@ -1463,6 +1479,43 @@ test("a labeled Unreal project archive keeps its ZIP and library classification"
     await readFile(join(root, "Canyon_UE5_project", zip.name), "utf8"),
     "original archive",
   );
+});
+
+test("reviewing an inbox HDRI returns a display copy and leaves the original in place", async (t) => {
+  const { library, base } = await setup(t);
+  const inbox = library.drive!.inbox;
+  const { folder } = await inbox.list();
+  const source = join(folder, "Forest.hdr");
+  const bytes = Buffer.concat([
+    Buffer.from("#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 1 +X 2\n"),
+    Buffer.from([255, 0, 0, 128, 0, 255, 0, 128]),
+  ]);
+  await writeFile(source, bytes);
+  await inbox.list();
+  await delay(1550);
+  const [file] = (await inbox.list()).files;
+  const request = () =>
+    fetch(
+      base +
+        "/api/inbox-preview?" +
+        new URLSearchParams({ token: file.inboxToken }),
+      {
+        headers: {
+          authorization: "Bearer test",
+          "x-hoard-library": library.id,
+        },
+      },
+    );
+  const preview = await request();
+  assert.equal(preview.status, 200);
+  assert.equal(preview.headers.get("content-type"), "image/webp");
+  const { width, height } = imageSize(
+    new Uint8Array(await preview.arrayBuffer()),
+  );
+  assert.deepEqual([width, height], [2, 1]);
+  assert.deepEqual(await readFile(source), bytes);
+  await writeFile(source, "replaced");
+  assert.equal((await request()).status, 404);
 });
 
 test("Unreal downloads move matching payloads from the network inbox and leave other files alone", async (t) => {

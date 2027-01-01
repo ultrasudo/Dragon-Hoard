@@ -87,9 +87,14 @@ export function createApp(
           res.writeHead(409).end();
           return;
         }
-        const file = await library.drive.inbox.packageSource(
+        const file = await library.drive.inbox.previewSource(
           searchParams.get("token") ?? "",
         );
+        if (canBeHdri(file)) {
+          const image = await thumbnail(file, controller.signal);
+          res.writeHead(200, { "Content-Type": "image/webp" }).end(image);
+          return;
+        }
         res.setHeader("Content-Type", "application/octet-stream");
         await sendLocalFile(res, file);
         return;

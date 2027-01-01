@@ -23,6 +23,8 @@ import { learningItems, type LearningUpload } from "./learning";
 import { FileChip, Picker } from "./ImportPicker";
 import { MaterialFields, VariantFields, useModelImport } from "./ImportModel";
 import { ImportPreviews } from "./ImportPreviews";
+import { HdriReview } from "./HdriReview";
+import { hdriCandidate } from "./hdri";
 import {
   imageLimit,
   maxPreviews,
@@ -428,6 +430,11 @@ function ImportDialog({
             change={setLearning}
             error={setError}
           />
+          <HdriReview
+            files={[file, ...formats].filter((f) => hdriCandidate(f.name))}
+            library={library.id}
+            save={(image) => add([image], "previews")}
+          />
           {inspection.unity && (
             <UnityImport
               name={file.name}
@@ -525,6 +532,10 @@ function ImportDialog({
           {(model.upload || model.materials.length > 0) && (
             <MaterialFields model={model} error={setError} />
           )}
+          <HdriReview
+            files={model.materials.filter((m) => m.hdri).map((m) => m.file)}
+            library={library.id}
+          />
           <div className="import-credits">
             <CreditFields
               fields={credits}

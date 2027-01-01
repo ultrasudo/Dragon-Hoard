@@ -4,7 +4,7 @@ import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
 import { TIFFLoader } from "three/addons/loaders/TIFFLoader.js";
 import { rasterFormat } from "./formats";
 import { hdriPixelLimit, hdriPreviewLimit } from "./limits";
-import { readTextureSize } from "./textureSize";
+import { readTextureSize, type TextureSize } from "./textureSize";
 
 export async function hdriDimensions(name: string, file: Blob) {
   if (!file.size || file.size > hdriPreviewLimit) return;
@@ -30,8 +30,12 @@ function display(value: number) {
 }
 
 /** Decode one bounded, upright display copy. Never change the source pixels. */
-export async function hdriImage(name: string, file: Blob) {
-  const size = await hdriDimensions(name, file);
+export async function hdriImage(
+  name: string,
+  file: Blob,
+  dimensions?: TextureSize,
+) {
+  const size = dimensions ?? (await hdriDimensions(name, file));
   if (!size) throw new Error("Unsupported HDRI size");
   const format = rasterFormat(name);
   const loader =

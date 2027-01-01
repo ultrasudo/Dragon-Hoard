@@ -1,0 +1,74 @@
+.hdri-review {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 7px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+.hdri-review > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+.hdri-review small {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.hdri-review select {
+  width: 100%;
+}
+.preview:has(> .hdri-image) {
+  min-height: 0;
+}
+.hdri-image {
+  position: relative;
+  padding: 0;
+  justify-content: center;
+  overflow: hidden;
+  background: var(--canvas);
+  width: 100%;
+  cursor: zoom-in;
+}
+.hdri-image img {
+  display: block;
+  width: 100%;
+  max-height: 34dvh;
+  object-fit: contain;
+}
+.hdri-image span {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  background: #070a10bf;
+  color: white;
+  font-size: 12px;
+  border-radius: var(--radius);
+}
+.hdri-image:enabled:hover span {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+dialog[open]:has(> .hdri-stage) {
+  width: min(1120px, 94vw);
+}
+.hdri-stage > :is(img, canvas) {
+  display: block;
+  width: 100%;
+  max-height: 62dvh;
+  object-fit: contain;
+  border-radius: var(--radius);
+}
+.hdri-stage canvas {
+  aspect-ratio: 2;
+  cursor: grab;
+}
+.hdri-stage canvas:active {
+  cursor: grabbing;
+}

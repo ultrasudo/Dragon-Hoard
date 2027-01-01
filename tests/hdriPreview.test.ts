@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { hdriImage } from "../src/hdriImage";
+import { hdriCandidate } from "../src/hdri";
 import { hdriPreviewLimit } from "../src/limits";
 
 function radiance(width: number, height: number, pixels: number[] = []) {
@@ -27,6 +28,26 @@ test("Radiance samples retain orientation and compress highlights into display r
   assert.deepEqual([width, height], [2, 2]);
   assert.ok(180 < rgba[0] && rgba[0] < rgba[4] && rgba[4] < 255);
   assert.deepEqual([...rgba.slice(8)], [0, 0, rgba[0], 255, 0, 0, 0, 255]);
+});
+
+test("the viewer excludes named material maps and keeps HDRI formats", () => {
+  for (const name of ["Sunrise.hdr", "Sunset.EXR", "Env.tif", "Forest.tiff"])
+    assert.ok(hdriCandidate(name));
+  for (const name of [
+    "Studio_Normal.exr",
+    "Sky/Roughness_2K.tif",
+    "Sunrise.png",
+  ])
+    assert.ok(!hdriCandidate(name));
+});
+
+test("the display copy averages scene light before tone mapping and preserves aspect", async () => {
+  const pair = [0, 0, 0, 0, 255, 0, 0, 129];
+  const file = radiance(3200, 2, Array(3200).fill(pair).flat());
+  const { width, height, size, rgba } = await hdriImage(file.name, file);
+  assert.deepEqual(size, { width: 3200, height: 2 });
+  assert.deepEqual([width, height], [1600, 1]);
+  assert.deepEqual([...rgba.slice(0, 4)], [188, 0, 0, 255]);
 });
 
 test("HDRI previews reject oversized headers before reading pixels, invalid files and truncated data", async () => {

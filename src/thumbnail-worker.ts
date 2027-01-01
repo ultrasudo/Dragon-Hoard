@@ -30,7 +30,7 @@ async function panorama(file: string) {
   const size = await hdriDimensions(file, blob);
   if (size && suggestHdri(file, size, "Auto")) {
     try {
-      const { rgba, width, height } = await hdriImage(file, blob);
+      const { rgba, width, height } = await hdriImage(file, blob, size);
       const settings = new MagickReadSettings({
         width,
         height,

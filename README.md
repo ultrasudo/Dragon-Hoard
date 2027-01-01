@@ -218,11 +218,17 @@ Drop the same folders again and choose **Import**. Dragon Hoard checks matching 
 
 If a file at the same path has changed, that material stays in the dialog for review. Other materials continue importing. Use **Edit files & textures** to replace a file deliberately, or rename the material to keep a separate version. With Synology File Station, you can skip duplicates and import new cards. Mount the drive to update existing cards.
 
-### Shared HDRIs
+### HDRI previews and shared files
+
+Choose **Import asset** and select an EXR, Radiance HDR or TIFF file. The dialog shows a preview and the original dimensions before upload. Use **Add formats** for other resolutions, then switch between them in the preview. Click the image to enlarge it. For a 2∶1 panorama, choose **View 360°** and drag to look around. The flat view works without WebGL.
+
+Choose **Add to previews** in the enlarged flat view to include a display copy with a standalone import. For an existing HDRI, enlarge the image in the inspector and choose **Save view as preview** to share it beside the asset. A saved cover appears first when you reopen the card. **Open HDRI preview** shows the environment again.
+
+The preview decoder accepts files up to 256 MiB and 33,554,432 pixels (8192 × 4096). It reduces the longest edge to at most 1600 pixels and tone maps EXR and HDR brightness for standard displays. Larger or unsupported files can still be imported and downloaded unchanged.
 
 To use the same environment with a model and on its own, attach the EXR, HDR or TIFF under **Materials & textures** and check **HDRI card**. For an existing asset, open **Edit files & textures**, check the box beside the file and click **Save changes**. The file lives once in `Materials/Shared/`. The parent asset's JSON records the link so a fresh library scan can rebuild the card.
 
-**Auto quality** suggests HDRIs for HDR files, 2∶1 panoramas and names such as `Sky` or `Environment`. Common map names such as `Roughness` and `Normal` stay with the textures. Review the checkboxes before importing. Unchecking **HDRI card** removes the card link and keeps the file in **Shared**.
+**Auto quality** suggests HDRIs for HDR files, 2∶1 panoramas and names such as `Sky` or `Environment`. Common map names such as `Roughness` and `Normal` stay with the textures. Check the preview below the material list before importing. Unchecking **HDRI card** removes the card link and keeps the file in **Shared**.
 
 Open **HDRIs** in the library. Files such as `Forest_1K.exr` and `Forest_4K.exr` attached to the same asset share one card. For matching filenames with different pixel sizes, Dragon Hoard puts the additional sizes in subfolders. Choose a **Resolution** and click **Download HDRI** to get just that file. On a network drive, **Keep this resolution offline** caches only that size. The parent model's ZIP still includes its shared files.
 
@@ -259,7 +265,7 @@ Deleted, removed and replaced files move to a hidden `.hoard-trash-…` folder a
 
 - Browse **All assets**, filter by type, or search across names, alternate filenames, relative paths, tags, publishers, creators, sources and licenses. Combine a type and a tag to narrow the gallery. Results are paginated in groups of 60.
 - Open an asset and type a tag in the inspector. Press Enter or + to save. Remove a tag with its × button. Tags are case-insensitive and support spaces.
-- Image cards load reduced WebP previews on demand. The worker also tries the first frame or composite of Aseprite, PSD, PSB, XCF, TIFF, TGA, DDS, EXR, HDR, HEIF, QOI and other supported raster originals up to 64 MiB and 67,108,864 pixels. Layer editing and high dynamic range display still require the source application. Supply an optional cover by placing `Knight.preview.png` next to `Knight.blend` and `Knight.fbx`. Both cards use that cover. JPEG and WebP covers also work. An unmatched cover stays visible as a regular image.
+- Image cards load reduced WebP previews on demand. [HDRI previews](#hdri-previews-and-shared-files) have their own size limits. For other images the worker tries the first frame or composite of Aseprite, PSD, PSB, XCF, TIFF, TGA, DDS, EXR, HDR, HEIF, QOI and other supported raster originals up to 64 MiB and 67,108,864 pixels. Layer editing and high dynamic range display still require the source application. Supply an optional cover by placing `Knight.preview.png` next to `Knight.blend` and `Knight.fbx`. Both cards use that cover. JPEG and WebP covers also work. An unmatched cover stays visible as a regular image.
 - Play supported audio from its card. Select a card for the full preview or a download. Unsupported assets show a type icon.
 
 **Import asset** and the library scan preserve ordinary files regardless of extension. Unknown types appear under **Other**. Search by filename or extension, attach credits and previews, and use **Save a copy** or **Download** for the original. The same file can be kept offline.

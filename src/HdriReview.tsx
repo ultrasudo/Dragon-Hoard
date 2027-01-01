@@ -1,0 +1,149 @@
+import { useEffect, useState } from "react";
+import { bytes } from "./api";
+import { HdriPreview } from "./HdriPreview";
+import type { ImportFile } from "./inboxFiles";
+import type { TextureSize } from "./textureSize";
+import { hdriPreviewLimit } from "./limits";
+
+type Result = { image: Blob; size?: TextureSize };
+
+// Switching resolutions or closing the dialog releases the decoder's buffers.
+function review(
+  file: ImportFile,
+  library: string,
+  finish: (result?: Result) => void,
+) {
+  if ("inboxToken" in file) {
+    const controller = new AbortController();
+    fetch(
+      "/api/inbox-preview?" + new URLSearchParams({ token: file.inboxToken }),
+      {
+        headers: { "X-Hoard-Library": library },
+        signal: controller.signal,
+      },
+    )
+      .then(async (response) => {
+        if (!response.ok) throw new Error();
+        finish({ image: await response.blob(), size: file.dimensions });
+      })
+      .catch(() => finish());
+    return () => controller.abort();
+  }
+  const worker = new Worker(new URL("./hdri-worker.ts", import.meta.url), {
+    type: "module",
+  });
+  function dispose() {
+    clearTimeout(timeout);
+    worker.terminate();
+  }
+  function failed() {
+    dispose();
+    finish();
+  }
+  const timeout = setTimeout(failed, 30000);
+  worker.onmessage = ({ data }) => {
+    dispose();
+    finish(data);
+  };
+  worker.onerror = failed;
+  worker.postMessage(file);
+  return dispose;
+}
+
+type Review = {
+  file: ImportFile;
+  preview?: Result & { src: string };
+};
+
+export function HdriReview({
+  files: candidates,
+  library = "",
+  save,
+}: {
+  files: ImportFile[];
+  library?: string;
+  save?: (file: File) => void;
+}) {
+  const [cache] = useState(() => new WeakMap<ImportFile, Result>());
+  const [selected, select] = useState<ImportFile>();
+  const file =
+    selected && candidates.includes(selected) ? selected : candidates[0];
+  const [result, setResult] = useState<Review>();
+  useEffect(() => {
+    setResult(undefined);
+    if (!file || file.size > hdriPreviewLimit) return;
+    let active = true;
+    let src: string | undefined;
+    function show(data?: Result) {
+      if (!active) return;
+      if (!data) return setResult({ file });
+      cache.set(file, data);
+      src = URL.createObjectURL(data.image);
+      setResult({ file, preview: { ...data, src } });
+    }
+    let stop: (() => void) | undefined;
+    const cached = cache.get(file);
+    if (cached) show(cached);
+    else stop = review(file, library, show);
+    return () => {
+      active = false;
+      stop?.();
+      if (src) URL.revokeObjectURL(src);
+    };
+  }, [cache, file, library]);
+  if (!file) return null;
+  const current = result?.file === file ? result : undefined;
+  const preview = current?.preview;
+  const size = preview?.size;
+  function add() {
+    if (!save || !preview) return;
+    const { image } = preview;
+    const ext = image.type === "image/png" ? "png" : "webp";
+    save(
+      new File([image], file.name + " preview." + ext, { type: image.type }),
+    );
+  }
+  return (
+    <section className="hdri-review" aria-label="HDRI preview">
+      <div>
+        <b>HDRI preview</b>
+        {size && (
+          <small>
+            {size.width} × {size.height}
+          </small>
+        )}
+      </div>
+      {candidates.length > 1 ? (
+        <select
+          aria-label="HDRI file"
+          value={candidates.indexOf(file)}
+          onChange={(event) => select(candidates[Number(event.target.value)])}
+        >
+          {candidates.map((item, index) => (
+            <option key={index} value={index}>
+              {item.name} · {bytes(item.size)}
+            </option>
+          ))}
+        </select>
+      ) : (
+        <small>{file.name}</small>
+      )}
+      {preview ? (
+        <HdriPreview
+          key={preview.src}
+          src={preview.src}
+          name={file.name}
+          save={save && add}
+        />
+      ) : (
+        <small role="status">
+          {file.size > hdriPreviewLimit
+            ? "This file exceeds the 256 MiB preview limit. You can still import it."
+            : current
+              ? "Preview unavailable. You can still import the original file."
+              : "Reading HDRI…"}
+        </small>
+      )}
+    </section>
+  );
+}

@@ -12,6 +12,8 @@ import { inlineLimit } from "./limits";
 import type { LinkedFile, ModelView } from "./modelPreview";
 import { SaveView, type PreviewOwner } from "./SaveView";
 import { BlendPreview } from "./BlendPreview";
+import { hdriCandidate } from "./hdri";
+import { HdriPreview } from "./HdriPreview";
 import {
   ModelChoices,
   ModelMaterials,
@@ -20,7 +22,7 @@ import {
 import { MetadataEditor } from "./MetadataEditor";
 import { LearningPanel } from "./LearningPanel";
 import type { AssetDetails } from "./assetDetails";
-import { assetArt, coverId, previewUrl } from "./artwork";
+import { assetArt, coverId, previewUrl, thumbnailUrl } from "./artwork";
 import type { Pack } from "./packs";
 import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import {
@@ -115,6 +117,7 @@ function Preview({
         : "This device could not display the image.",
     );
   const [coverFailed, setCoverFailed] = useState(false);
+  const [openHdri, setOpenHdri] = useState(false);
   const artwork = !coverFailed && assetArt(entry, pack, materials);
   const cover = artwork ? (
     <img
@@ -147,12 +150,26 @@ function Preview({
       )
     );
   }
-  if (entry.hdri)
+  if (entry.hdri || hdriCandidate(entry.name)) {
+    if (entry.path === owner.path && savedStill(entry) && cover && !openHdri)
+      return (
+        <>
+          {cover}
+          <div className="save-view">
+            <button type="button" onClick={() => setOpenHdri(true)}>
+              Open HDRI preview
+            </button>
+          </div>
+        </>
+      );
     return (
-      cover ?? (
-        <p>HDRI preview unavailable. The original file is still available.</p>
-      )
+      <HdriPreview
+        name={entry.name}
+        src={thumbnailUrl(entry.path)}
+        owner={owner}
+      />
     );
+  }
   const substance = substanceFormat(entry.name);
   if (substance)
     return (

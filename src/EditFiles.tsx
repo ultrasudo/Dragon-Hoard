@@ -12,6 +12,8 @@ import { manifestLimit } from "./assetFiles";
 import { postAssetFiles, type UploadProgress } from "./upload";
 import { UploadBar } from "./UploadBar";
 import { Dialog } from "./Dialog";
+import { HdriReview } from "./HdriReview";
+import { hdriCandidate } from "./hdri";
 import {
   fileEditorTitle,
   editBody,
@@ -398,6 +400,14 @@ function FileForm({
           {(model.upload || model.materials.length > 0) && (
             <MaterialFields model={model} error={setError} replace={replace} />
           )}
+          <HdriReview
+            files={[
+              ...[primary, ...formats].filter((f) => hdriCandidate(f.name)),
+              ...model.materials.filter((m) => m.hdri).map((m) => m.file),
+            ].flatMap((item) =>
+              item instanceof File ? [item] : (replacements.get(item) ?? []),
+            )}
+          />
           <div className="import-row">
             <b>License file</b>
             {!license && (

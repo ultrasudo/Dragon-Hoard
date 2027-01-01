@@ -7,15 +7,18 @@ export const canBeHdri = (path: string) => /\.(exr|hdr|tiff?)$/i.test(path);
 
 // EXR is also common for individual PBR maps. Let clear map names override
 // environment hints, including when the user picked Shared.
+export function hdriCandidate(path: string) {
+  return canBeHdri(path) && identifyMap(path).map === "Other";
+}
+
 export function suggestHdri(
   path: string,
   dimensions: TextureSize | undefined,
   choice: MaterialQuality | "Auto",
 ) {
-  if (!canBeHdri(path) || (choice !== "Auto" && choice !== "Shared"))
+  if (!hdriCandidate(path) || (choice !== "Auto" && choice !== "Shared"))
     return false;
   const name = path.slice(path.lastIndexOf("/") + 1);
-  if (identifyMap(name).map !== "Other") return false;
   return (
     /\.hdr$/i.test(name) ||
     /(^|[/_. -])(hdri|environment|env|sky|skybox|panorama)([/_. -]|$)/i.test(

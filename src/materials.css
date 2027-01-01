@@ -17,27 +17,50 @@ dialog[open]:has(> .texture-batch) {
 .texture-set {
   margin-bottom: 16px;
 }
+.texture-set + .texture-set {
+  border-top: 1px solid #41444b;
+  padding-top: 16px;
+}
 .texture-title,
+.texture-head,
 .texture-row {
   display: grid;
   align-items: center;
   gap: 8px;
 }
 .texture-title {
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto 28px;
   margin-bottom: 6px;
 }
+.texture-title input {
+  padding: 8px 10px;
+  border: 1px solid #41444b;
+  border-radius: 7px;
+  background: #15171a;
+  font-weight: 550;
+}
+.texture-title input:focus {
+  border-color: var(--accent);
+}
+.texture-head,
 .texture-row {
-  grid-template-columns: minmax(0, 1fr) 155px 88px 84px 26px;
+  grid-template-columns: minmax(0, 1fr) 155px 88px 84px 28px;
+}
+.texture-head {
+  color: #abb0ba;
+  font-size: 12px;
+  padding-block: 4px 8px;
+}
+.texture-row {
   border-top: 1px solid var(--line);
   font-size: 13px;
   padding: 7px 0;
 }
-.texture-row span {
+.texture-row span,
+.texture-row small {
   display: block;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  overflow: hidden;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .texture-row > *,
 .texture-title input,
@@ -49,10 +72,7 @@ dialog[open]:has(> .texture-batch) {
   font-size: 12px;
   padding: 6px;
 }
-.texture-row button {
-  padding: 4px;
-}
-.texture-batch summary {
+.texture-batch fieldset > details > summary {
   cursor: pointer;
   font-size: 13px;
   padding: 8px 0;
@@ -61,8 +81,11 @@ dialog[open]:has(> .texture-batch) {
   overflow-wrap: anywhere;
 }
 @media (max-width: 650px) {
+  .texture-head span {
+    display: none;
+  }
   .texture-row {
-    grid-template-columns: minmax(0, 1fr) 80px 78px 26px;
+    grid-template-columns: minmax(0, 1fr) 80px 78px 28px;
     gap: 5px;
   }
   .texture-row > div {
@@ -101,29 +124,192 @@ dialog[open]:has(> .texture-batch) {
   font-size: 13px;
   padding: 7px;
 }
-.substance-inputs {
-  padding: 10px 12px;
-  margin: 8px 0 14px;
-  border: 1px dashed #505762;
-  border-radius: 8px;
-  font-size: 13px;
-  overflow-wrap: anywhere;
-}
-.substance-inputs .material-actions {
-  margin: 8px 0 0;
-  flex-wrap: wrap;
-}
-.substance-inputs .material-list {
-  max-height: 150px;
-}
-.substance-inputs .missing-inputs {
-  color: #edbd7a;
-}
 .substance-files {
   display: flex;
-  gap: 8px;
-  align-items: center;
-  justify-content: space-between;
+  gap: 6px 12px;
+  align-items: baseline;
+  padding-block: 4px 12px;
   font-size: 13px;
+}
+.substance-files b {
+  flex: none;
+  font-weight: 550;
+}
+.substance-files span {
+  color: #b4bac4;
+  white-space: normal;
   overflow-wrap: anywhere;
+}
+.substance-inputs {
+  padding-block: 12px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.texture-set .substance-inputs {
+  border-top: 1px solid var(--line);
+}
+.materials:has(.substance-inputs) {
+  padding-top: 0;
+}
+.substance-inputs[data-dragging] {
+  outline: 1px dashed var(--accent);
+  outline-offset: -1px;
+  background: #f8bd720a;
+}
+.material-toolbar,
+.material-toolbar h3 {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+.material-toolbar {
+  justify-content: space-between;
+}
+.material-toolbar h3,
+.texture-head h3 {
+  color: #e7e9ed;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+.material-toolbar h3 span {
+  font-size: 12px;
+  font-weight: 400;
+  color: #abb0ba;
+}
+.material-toolbar .material-actions {
+  margin: 0;
+}
+.material-toolbar .import-pick,
+.material-toolbar .material-actions select {
+  font-size: 12px;
+  height: 32px;
+  padding: 6px 9px;
+  gap: 6px;
+}
+.material-toolbar svg {
+  width: 15px;
+  height: 15px;
+}
+.dependency-folder {
+  margin-top: 10px;
+  border-radius: 8px;
+  background: #14161a;
+}
+.dependency-folder summary {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+  padding: 9px 11px;
+  font-size: 12px;
+  font-weight: 550;
+  color: #ccd0d8;
+}
+.dependency-folder summary:hover {
+  color: var(--accent);
+}
+.dependency-folder summary::-webkit-details-marker {
+  display: none;
+}
+.dependency-folder summary span {
+  white-space: normal;
+}
+.dependency-folder summary svg {
+  height: 15px;
+  width: 15px;
+}
+.dependency-folder[open] .disclosure {
+  transform: rotate(90deg);
+}
+.dependency-folder summary small {
+  margin: 0 0 0 auto;
+  font-weight: 400;
+  flex: none;
+}
+.dependency-folder .material-list {
+  margin: 0;
+  padding: 0 8px 3px 33px;
+  max-height: none;
+  overflow: visible;
+}
+.dependency-folder .material-item {
+  border-top: 1px solid var(--line);
+  padding-block: 3px;
+  font-variant-numeric: tabular-nums;
+}
+.dependency-folder .material-item > span {
+  white-space: normal;
+}
+.dependency-folder .dependency-size {
+  margin: 0;
+  flex: none;
+}
+.import-content .remove-file {
+  width: 28px;
+  height: 28px;
+  padding: 6px;
+  justify-content: center;
+  color: #abb0ba;
+  flex: none;
+}
+.import-content .remove-file svg {
+  height: 15px;
+  width: 15px;
+  color: inherit;
+}
+.import-content .remove-file:hover {
+  color: #ff9f94;
+  background: #ff9f9414;
+}
+.missing-inputs {
+  display: flex;
+  gap: 9px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 7px;
+  background: #f8bd7210;
+  color: var(--accent);
+}
+.missing-inputs small {
+  color: #ced1d7;
+}
+.missing-inputs ul {
+  padding: 0;
+  margin: 5px 0 0;
+  font-size: 12px;
+  line-height: 1.6;
+  list-style: none;
+}
+.missing-inputs ul + b {
+  display: block;
+  margin-top: 10px;
+}
+@media (max-width: 520px) {
+  .texture-title {
+    grid-template-columns: minmax(0, 1fr) 28px;
+    row-gap: 0;
+  }
+  .texture-title small {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  .material-toolbar .material-actions {
+    width: 100%;
+  }
+  .material-toolbar .import-pick {
+    flex: 1;
+  }
+  .dependency-folder .material-list {
+    padding-left: 10px;
+  }
+  .dependency-folder .dependency-size {
+    display: none;
+  }
+  .substance-files {
+    flex-direction: column;
+  }
 }

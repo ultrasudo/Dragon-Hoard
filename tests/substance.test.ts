@@ -14,6 +14,7 @@ import {
   materialGroups,
   groupUpload,
   references,
+  dependencyStatus,
 } from "../src/substanceImport";
 import { readTextureDrop } from "../src/textureDrop";
 
@@ -390,5 +391,28 @@ test("Substance package self references never request a file, even inside depend
     "dependencies/Variation.sbs",
     "dependencies/himself.sbs",
     "dependencies/Missing.sbs",
+  ]);
+});
+
+test("dependency review distinguishes files to add from paths to relink", () => {
+  const links = [
+    "./dependencies/Noise.sbs",
+    "Dependencies/Noise.sbs",
+    "./Inputs/mask.png",
+    "../Outside.sbs",
+    "C:/Art/Other.sbs",
+  ];
+  const inputs = [{ path: "dependencies/noise.sbs" }];
+  assert.deepEqual(dependencyStatus(links, inputs), {
+    missing: ["Inputs/mask.png"],
+    external: ["../Outside.sbs", "C:/Art/Other.sbs"],
+  });
+  assert.deepEqual(
+    dependencyStatus(links, [...inputs, { path: "Inputs/mask.png" }]).missing,
+    [],
+  );
+  assert.deepEqual(dependencyStatus(links, []).missing, [
+    "dependencies/Noise.sbs",
+    "Inputs/mask.png",
   ]);
 });

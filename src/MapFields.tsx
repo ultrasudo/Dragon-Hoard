@@ -1,3 +1,6 @@
+import { FolderPlus, Plus } from "lucide-react";
+import type { ReactNode } from "react";
+import { Picker } from "./ImportPicker";
 import { mapRoles, type MapRole } from "./materialMaps";
 import { materialQualities, type MaterialQuality } from "./modelFiles";
 
@@ -44,5 +47,49 @@ export function QualityField({
         <option key={level}>{level}</option>
       ))}
     </select>
+  );
+}
+
+export function MaterialToolbar({
+  title,
+  kind,
+  choose,
+  children,
+}: {
+  title: ReactNode;
+  kind: "Dependency" | "Material";
+  choose: (files: File[]) => void;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="material-toolbar">
+      <h3>{title}</h3>
+      <div
+        className="material-actions"
+        role="group"
+        aria-label={
+          kind === "Dependency" ? "Add dependencies" : "Add material files"
+        }
+      >
+        {children}
+        <Picker
+          title="Add files"
+          inputLabel={kind + " files"}
+          choose={choose}
+          multiple
+        >
+          <Plus />
+        </Picker>
+        <Picker
+          title="Add folder"
+          inputLabel={kind + " folder"}
+          choose={choose}
+          directory
+          multiple
+        >
+          <FolderPlus />
+        </Picker>
+      </div>
+    </div>
   );
 }

@@ -23,6 +23,19 @@ import { groupUpload, type MaterialGroup as Group } from "./substanceImport";
 import { addMaterialDrop, checkMaterial } from "./materialReimport";
 import "./materials.css";
 
+function TextureName({ row }: { row: TextureRow }) {
+  const folder = row.path.slice(0, row.path.lastIndexOf("/") + 1);
+  const size =
+    row.dimensions && row.dimensions.width + " × " + row.dimensions.height;
+  const details = [folder, size].filter(Boolean).join(" · ");
+  return (
+    <div title={row.path}>
+      <span>{row.file.name}</span>
+      {details && <small>{details}</small>}
+    </div>
+  );
+}
+
 function groupFiles({ rows, project }: Group) {
   return [
     ...(project
@@ -300,23 +313,30 @@ export function ImportMaterials({
                     {members.length} {members.length === 1 ? "file" : "files"} ·{" "}
                     {bytes(members.reduce((sum, file) => sum + file.size, 0))}
                   </small>
+                  <button
+                    className="remove-file"
+                    title="Remove material from this import"
+                    aria-label={"Remove material " + name}
+                    onClick={() =>
+                      setGroups(groups.filter((other) => other !== group))
+                    }
+                  >
+                    <X />
+                  </button>
                 </div>
                 {project && (
                   <>
                     <div className="substance-files">
+                      <b>
+                        {project.formats.length
+                          ? "Source files"
+                          : "Source file"}
+                      </b>
                       <span>
                         {[project.primary, ...project.formats]
                           .map((file) => file.name)
                           .join(" · ")}
                       </span>
-                      <button
-                        aria-label={"Remove material " + name}
-                        onClick={() =>
-                          setGroups(groups.filter((other) => other !== group))
-                        }
-                      >
-                        <X />
-                      </button>
                     </div>
                     {substanceFormat(project.primary.name) && (
                       <DependencyFields<File>
@@ -343,16 +363,17 @@ export function ImportMaterials({
                     )}
                   </>
                 )}
+                {rows.length > 0 && (
+                  <div className="texture-head">
+                    <h3>Texture maps</h3>
+                    <span>Map type</span>
+                    <span>Quality</span>
+                    <span>Move to</span>
+                  </div>
+                )}
                 {rows.map((row, j) => (
                   <div className="texture-row" key={j}>
-                    <div title={row.path}>
-                      <span>{row.path}</span>
-                      {row.dimensions && (
-                        <small>
-                          {row.dimensions.width} × {row.dimensions.height}
-                        </small>
-                      )}
-                    </div>
+                    <TextureName row={row} />
                     <MapField
                       name={row.path}
                       value={row.map}
@@ -385,6 +406,8 @@ export function ImportMaterials({
                       <option value={groups.length}>New material</option>
                     </select>
                     <button
+                      className="remove-file"
+                      title={"Remove " + row.path}
                       aria-label={"Remove " + row.path}
                       onClick={() => move(row)}
                     >
@@ -398,7 +421,7 @@ export function ImportMaterials({
           <div className="import-row">
             <span>
               {reading
-                ? "Reading texture dimensions…"
+                ? "Checking files…"
                 : "Drop maps, Substance files or folders here"}
             </span>
             <Picker

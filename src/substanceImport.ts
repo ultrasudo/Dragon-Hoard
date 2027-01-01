@@ -76,6 +76,26 @@ function resolveLink(from: string, ref: string) {
   return parts.join("/");
 }
 
+// Match the same paths as the folder importer. Absolute links and links
+// outside the project cannot be fixed by attaching another file here.
+export function dependencyStatus(
+  required: string[],
+  items: { path: string }[],
+) {
+  const seen = new Set(items.map((item) => key(item.path)));
+  const missing: string[] = [];
+  const external: string[] = [];
+  for (const ref of required) {
+    const path = resolveLink("", ref);
+    const id = key(path || ref);
+    if (seen.has(id)) continue;
+    seen.add(id);
+    if (path) missing.push(path);
+    else external.push(ref);
+  }
+  return { missing, external };
+}
+
 async function projectsFor({ files, paths }: TextureDrop, signal: AbortSignal) {
   const pathOf = (file: File) => paths.get(file) ?? file.name;
   const byPath = new Map<string, File>();

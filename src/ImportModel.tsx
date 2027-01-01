@@ -1,6 +1,6 @@
 import { usdLayer } from "./materialLayout";
 import type { ReactNode } from "react";
-import { FolderPlus, Plus, X } from "lucide-react";
+import { Plus, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { bytes } from "./api";
 import {
@@ -14,7 +14,7 @@ import {
 import { DependencyFields } from "./DependencyFields";
 import { Picker } from "./ImportPicker";
 import { identifyMap } from "./materialMaps";
-import { MapField, QualityField } from "./MapFields";
+import { MapField, MaterialToolbar, QualityField } from "./MapFields";
 import { prepareMaterials } from "./textureSize";
 import { canBeHdri, separateHdriSizes } from "./hdri";
 import {
@@ -361,16 +361,31 @@ export function MaterialFields<T extends FileInfo>({
           replace={replace}
         />
       )}
-      <b>
-        {model.substance
-          ? "Exported texture maps"
-          : model.standalone
-            ? "Texture maps"
-            : "Materials & textures"}
-      </b>
+      <MaterialToolbar
+        kind="Material"
+        choose={add}
+        title={
+          model.substance
+            ? "Exported texture maps"
+            : model.standalone
+              ? "Texture maps"
+              : "Materials & textures"
+        }
+      >
+        <select
+          aria-label="Quality for new materials"
+          value={quality}
+          onChange={(e) => setQuality(e.target.value as typeof quality)}
+        >
+          <option value="Auto">Auto quality</option>
+          {materialQualities.map((q) => (
+            <option key={q}>{q}</option>
+          ))}
+        </select>
+      </MaterialToolbar>
       <small role="status">
         {readingTextures
-          ? "Reading texture dimensions…"
+          ? "Checking files…"
           : "Drop files here to sort by map type and image size. Shared files go with every set."}
       </small>
       {primaryMap && (
@@ -388,35 +403,6 @@ export function MaterialFields<T extends FileInfo>({
           />
         </div>
       )}
-      <div className="material-actions">
-        <select
-          aria-label="Quality for new materials"
-          value={quality}
-          onChange={(e) => setQuality(e.target.value as typeof quality)}
-        >
-          <option value="Auto">Auto quality</option>
-          {materialQualities.map((q) => (
-            <option key={q}>{q}</option>
-          ))}
-        </select>
-        <Picker
-          inputLabel="Material files"
-          title="Add files"
-          multiple
-          choose={add}
-        >
-          <Plus />
-        </Picker>
-        <Picker
-          inputLabel="Material folder"
-          title="Add folder"
-          directory
-          multiple
-          choose={add}
-        >
-          <FolderPlus />
-        </Picker>
-      </div>
       {[...groups].map(([level, items]) => (
         <div className="material-group" key={level}>
           <div className="material-row">

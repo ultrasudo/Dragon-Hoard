@@ -1952,3 +1952,85 @@ test("a failed edit restores already replaced files and protects changed sidecar
   assert.equal(result.status, 409);
   assert.deepEqual(await readdir(root), ["Tree"]);
 });
+
+test("standalone map sets rescan as one material, export only the chosen resolution and keep their license offline", async (t) => {
+  const { library, root, send, get, gallery, catalog } = await setup(t);
+  const color = new File(["4k"], "Brick_COL.png");
+  const model: ModelUpload = {
+    primaryMap: { name: "Brick", map: "Base color", quality: "4K" },
+    variants: [],
+    materials: [
+      {
+        path: color.name,
+        file: new File(["2k"], color.name),
+        quality: "2K",
+        map: "Base color",
+      },
+      {
+        path: "Brick_N.exr",
+        file: new File(["n"], "Brick_N.exr"),
+        quality: "2K",
+        map: "Normal DX",
+      },
+      {
+        path: "AO.png",
+        file: new File(["ao"], "AO.png"),
+        quality: "Shared",
+        map: "Ambient occlusion",
+      },
+    ],
+  };
+  const response = await send(
+    importBody(credits, color, [], [], terms, model),
+    color.name,
+  );
+  assert.equal(response.status, 201, response.ok ? "" : await response.text());
+  const { path } = await response.json();
+  assert.equal(path, "Brick/Brick_COL.png");
+  const data = await gallery("refresh=1&kind=Materials&q=normal+dx");
+  assert.equal(data.total, 1);
+  assert.equal(data.matched, 1);
+  const fresh = new Catalog();
+  t.after(() => fresh.close());
+  const { assets } = await fresh.gallery(
+    await Library.open(root),
+    new URLSearchParams(),
+  );
+  assert.equal(assets.length, 1);
+  assert.equal(assets[0].kind, "Materials");
+  assert.deepEqual(assets[0].files?.model?.primaryMap, model.primaryMap);
+  assert.equal(assets[0].files?.model?.materials[1].map, "Normal DX");
+  const res = await get(
+    "/api/model?" +
+      new URLSearchParams({
+        asset: path,
+        variant: path,
+        quality: "2K",
+        library: library.id,
+      }),
+  );
+  assert.equal(res.status, 200);
+  const zip = Buffer.from(await res.arrayBuffer());
+  assert.ok(
+    zip.includes("2k") &&
+      !zip.includes("4k") &&
+      zip.includes("Brick_N.exr") &&
+      zip.includes("AO.png"),
+  );
+  await transfer(
+    catalog,
+    library,
+    { kind: "variant", path, variant: path, quality: "2K" },
+    new AbortController().signal,
+    () => {},
+  );
+  assert.deepEqual(
+    library.drive!.copies.paths(),
+    new Set([
+      "Brick/Materials/2K/Brick_COL.png",
+      "Brick/Materials/2K/Brick_N.exr",
+      "Brick/Materials/Shared/AO.png",
+      "Brick/License/Terms.txt",
+    ]),
+  );
+});

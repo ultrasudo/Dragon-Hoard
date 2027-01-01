@@ -145,11 +145,6 @@ export async function importBundle(
   prefix: number,
   signal: AbortSignal,
 ) {
-  const folder = assetFolder(name);
-  if (!validLibraryName(folder))
-    throw new ImportError(
-      "Choose a file name that can also name the asset folder.",
-    );
   if (
     !Number.isSafeInteger(prefix) ||
     prefix <= 0 ||
@@ -157,6 +152,19 @@ export async function importBundle(
     prefix > size
   )
     throw new ImportError("Invalid import details.");
+  const input = reader(req);
+  const chunks: Buffer[] = [];
+  for await (const part of input.take(prefix)) chunks.push(part);
+  const { metadata, files, licenseFrom } = parseManifest(
+    Buffer.concat(chunks).toString("utf8"),
+    name,
+    size - prefix,
+  );
+  const folder = metadata.files?.model?.primaryMap?.name ?? assetFolder(name);
+  if (!validLibraryName(folder))
+    throw new ImportError(
+      "Choose a file name that can also name the asset folder.",
+    );
   const target = join(library.directory, folder);
   async function checkTarget() {
     if (await occupied(target))
@@ -166,14 +174,6 @@ export async function importBundle(
       );
   }
   if (!library.synology) await checkTarget();
-  const input = reader(req);
-  const chunks: Buffer[] = [];
-  for await (const part of input.take(prefix)) chunks.push(part);
-  const { metadata, files, licenseFrom } = parseManifest(
-    Buffer.concat(chunks).toString("utf8"),
-    name,
-    size - prefix,
-  );
   const stage = await mkdtemp(join(library.directory, ".hoard-import-"));
   let published = false;
   const moved: (() => Promise<void>)[] = [];

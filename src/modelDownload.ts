@@ -24,8 +24,10 @@ export async function downloadModel(
   const quality = params.get("quality");
   const materials = variantMaterials(entry, variant, quality);
   const name = basename(variant);
-  const files = [{ path: variant, name }, ...materials];
-  const download = basename(name, extname(name)) + "-" + quality + ".zip";
+  const material = entry?.files?.model?.primaryMap;
+  const files = material ? materials : [{ path: variant, name }, ...materials];
+  const download =
+    (material?.name ?? basename(name, extname(name))) + "-" + quality + ".zip";
   await downloadZip(res, library, signal, download, files);
 }
 

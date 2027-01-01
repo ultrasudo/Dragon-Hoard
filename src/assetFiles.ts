@@ -99,7 +99,7 @@ export function assetPaths(primary: string, files: AssetFiles): AssetFiles {
   const folder = primary.slice(0, primary.lastIndexOf("/") + 1);
   return {
     model: files.model && {
-      variants: files.model.variants,
+      ...files.model,
       materials: files.model.materials.map((item) => ({
         ...item,
         path: folder + "Materials/" + item.quality + "/" + item.path,
@@ -159,7 +159,7 @@ export function importBody(
     licenseFile: licenseFile?.name,
     learning: learningNames(learning),
     model: model && {
-      variants: model.variants,
+      ...model,
       materials: model.materials.map(materialMetadata),
     },
   };

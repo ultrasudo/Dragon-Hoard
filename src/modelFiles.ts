@@ -2,7 +2,14 @@ import type { ImportFile } from "./inboxFiles";
 import type { Entry } from "./library";
 import type { TextureSize } from "./textureSize";
 import { validHdri } from "./hdri";
-import { assetKind, extension, isArchive, substanceFormat } from "./formats";
+import {
+  assetKind,
+  extension,
+  isArchive,
+  rasterFormat,
+  substanceFormat,
+} from "./formats";
+import { mapRoles, type MapRole } from "./materialMaps";
 
 export const modelQualities = [
   "Default",
@@ -29,13 +36,14 @@ export const materialQualities = [
   "Low",
   ...materialResolutions,
 ] as const;
-export const resolutionLabels = materialResolutions.map((quality) => ({
-  quality,
-  pixels: parseInt(quality, 10) * (quality.endsWith("K") ? 1024 : 1),
-  labels: quality.endsWith("K")
-    ? [quality.toLowerCase()]
-    : [quality, `${quality}x${quality}`],
-}));
+export const resolutionLabels = materialResolutions.map((quality) => {
+  const pixels = parseInt(quality, 10) * (quality.endsWith("K") ? 1024 : 1);
+  return {
+    quality,
+    pixels,
+    labels: [quality.toLowerCase(), String(pixels), `${pixels}x${pixels}`],
+  };
+});
 export const archiveFormats = [
   "FBX",
   "glTF",
@@ -60,11 +68,18 @@ export interface Material {
   quality: MaterialQuality;
   path: string;
   hdri?: true | TextureSize;
+  map?: MapRole;
 }
-export function materialMetadata({ quality, path, hdri }: Material): Material {
-  return hdri ? { quality, path, hdri } : { quality, path };
+export function materialMetadata({
+  quality,
+  path,
+  hdri,
+  map,
+}: Material): Material {
+  return { quality, path, ...(hdri && { hdri }), ...(map && { map }) };
 }
 export interface ModelFiles {
+  primaryMap?: { name: string; quality: MaterialQuality; map: MapRole };
   variants: Variant[];
   materials: Material[];
 }
@@ -210,9 +225,22 @@ export function materialsFor(
   model: ModelFiles,
   level: string | null,
 ) {
-  if (!model.materials.some((m) => m.quality === level)) return [];
+  const primary = model.primaryMap;
+  if (
+    primary?.quality !== level &&
+    !model.materials.some((m) => m.quality === level)
+  )
+    return [];
   const root = asset.slice(0, asset.lastIndexOf("/") + 1) + "Materials/";
   const files = new Map<string, Material & { name: string }>();
+  if (primary && (primary.quality === level || primary.quality === "Shared")) {
+    const name = asset.split("/").pop()!;
+    files.set(name.normalize().toLowerCase(), {
+      ...primary,
+      path: asset,
+      name,
+    });
+  }
   for (const item of model.materials) {
     if (item.quality !== level && item.quality !== "Shared") continue;
     const name = item.path.slice(root.length + item.quality.length + 1);
@@ -266,7 +294,9 @@ export function checkModel(
     !Array.isArray(formats) ||
     !Array.isArray(model.variants) ||
     !Array.isArray(model.materials) ||
-    Object.keys(model).some((k) => k !== "variants" && k !== "materials")
+    Object.keys(model).some(
+      (k) => !["variants", "materials", "primaryMap"].includes(k),
+    )
   )
     throw invalid;
   const allowed = new Set([primary, ...formats]);
@@ -301,23 +331,50 @@ export function checkModel(
     names.add(name);
     levels.add(key);
   }
+  const first = model.primaryMap;
+  if (
+    first !== undefined &&
+    (!first ||
+      !rasterFormat(primary) ||
+      model.variants.length ||
+      typeof first.name !== "string" ||
+      !valid(first.name) ||
+      !materialQualities.includes(first.quality) ||
+      !mapRoles.includes(first.map) ||
+      Object.keys(first).some((k) => !["name", "quality", "map"].includes(k)))
+  )
+    throw invalid;
   const hasMain = substanceFormat(primary)
     ? names.has(primary)
-    : model.variants.some(isModel);
+    : first ||
+      assetKind(primary) === "Materials" ||
+      model.variants.some(isModel);
   if (!hasMain) throw invalid;
   const used = new Set<string>();
   const allFiles = new Set<string>();
   const allFolders = new Set<string>();
   const reserved = new Set(
-    [...allowed].map((n) => n.split("/").pop()!.normalize().toLowerCase()),
+    (first ? formats : [...allowed]).map((n) =>
+      n.split("/").pop()!.normalize().toLowerCase(),
+    ),
   );
+  if (first) {
+    const key = "/" + primary.normalize().toLowerCase();
+    used.add(first.quality + key);
+    allFiles.add(key);
+  }
   for (const item of model.materials) {
     const { quality, path } = item;
     if (
       !materialQualities.includes(quality) ||
       typeof path !== "string" ||
       !validHdri(item) ||
-      Object.keys(item).some((k) => !["quality", "path", "hdri"].includes(k))
+      (item.map !== undefined &&
+        (!mapRoles.includes(item.map) || !rasterFormat(path) || item.hdri)) ||
+      (first && !item.map) ||
+      Object.keys(item).some(
+        (k) => !["quality", "path", "hdri", "map"].includes(k),
+      )
     )
       throw invalid;
     const parts = path.split("/");

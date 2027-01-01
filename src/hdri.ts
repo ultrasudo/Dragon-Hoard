@@ -1,6 +1,7 @@
 import type { Entry } from "./library";
 import type { Material, MaterialQuality } from "./modelFiles";
 import type { TextureSize } from "./textureSize";
+import { identifyMap } from "./materialMaps";
 
 export const canBeHdri = (path: string) => /\.(exr|hdr|tiff?)$/i.test(path);
 
@@ -14,12 +15,7 @@ export function suggestHdri(
   if (!canBeHdri(path) || (choice !== "Auto" && choice !== "Shared"))
     return false;
   const name = path.slice(path.lastIndexOf("/") + 1);
-  if (
-    /(^|[_. -])(normal(?:gl|dx)?|roughness|metallic|metalness|albedo|basecolor|diffuse|ao|height|displacement|opacity|mask|specular)([_. -]|$)/i.test(
-      name,
-    )
-  )
-    return false;
+  if (identifyMap(name).map !== "Other") return false;
   return (
     /\.hdr$/i.test(name) ||
     /(^|[/_. -])(hdri|environment|env|sky|skybox|panorama)([/_. -]|$)/i.test(

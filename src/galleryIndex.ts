@@ -28,6 +28,7 @@ function galleryKind(entry: Entry, archive?: ArchiveSummary): Kind {
   const primary = assetKind(entry.name);
   if (primary === "Video" && entry.files?.learning) return "Tutorials";
   const model = entry.files?.model;
+  if (model?.primaryMap || primary === "Materials") return "Materials";
   if (
     archive?.projects ||
     model?.variants.some(
@@ -159,7 +160,10 @@ export class GalleryIndex {
               ...(model?.variants.map(
                 (v) => v.format + " " + (v.projection ?? v.quality),
               ) ?? []),
-              ...(model?.materials.map((m) => m.path) ?? []),
+              model?.primaryMap?.name,
+              model?.primaryMap?.map,
+              ...(model?.materials.map((m) => m.path + " " + (m.map ?? "")) ??
+                []),
             ]
               .join("\0")
               .normalize()

@@ -114,9 +114,15 @@ export async function transfer(
         files.model,
         action.quality ?? null,
       );
-      if ((action.quality || files.model.materials.length) && !materials.length)
+      if (
+        (action.quality ||
+          files.model.primaryMap ||
+          files.model.materials.length) &&
+        !materials.length
+      )
         throw new CopyError("Choose a material quality from this model.");
-      paths = [action.variant, ...materials.map((m) => m.path)];
+      paths = materials.map((m) => m.path);
+      if (!files.model.primaryMap) paths.unshift(action.variant);
       if (entry.path === action.variant && entry.unrealFiles)
         paths.push(...entry.unrealFiles);
       if (files.licenseFile) paths.push(files.licenseFile);

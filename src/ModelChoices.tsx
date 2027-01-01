@@ -1,7 +1,7 @@
 import { Download } from "lucide-react";
 import { useMemo, useState } from "react";
 import { fileUrl } from "./api";
-import { substanceFormat } from "./formats";
+import { assetKind, substanceFormat } from "./formats";
 import type { RequestTransfer } from "./OfflineControls";
 import type { Asset } from "./catalog";
 import { materialsFor, modelQualities, variantFor } from "./modelFiles";
@@ -109,8 +109,15 @@ export function useMaterialSelection(
   const model = entry.files?.model;
   const { quality } = variantFor(model, asset, path);
   const sets = new Set(model?.materials.map((m) => m.quality));
+  if (model?.primaryMap) sets.add(model.primaryMap.quality);
   if (sets.size > 1) sets.delete("Shared");
   const levels = [...sets];
+  const primaryMap = model?.primaryMap;
+  if (primaryMap)
+    levels.sort(
+      (a, b) =>
+        Number(b === primaryMap.quality) - Number(a === primaryMap.quality),
+    );
   const [selected, select] = useState("");
   const local = new Set(entry.localFiles);
   const ready = (level: string) =>
@@ -124,8 +131,20 @@ export function useMaterialSelection(
     () => (model && level ? materialsFor(asset, model, level) : []),
     [asset, model, level],
   );
-  const cached = local.has(path) && ready(level);
-  return { options, levels, selected, select, level, files, cached };
+  const cached =
+    (!!primaryMap || local.has(path)) &&
+    !!(!primaryMap || level) &&
+    ready(level);
+  return {
+    options,
+    levels,
+    selected,
+    select,
+    level,
+    files,
+    cached,
+    primaryMap,
+  };
 }
 
 export function ModelMaterials({
@@ -144,6 +163,7 @@ export function ModelMaterials({
   request?: RequestTransfer;
 }) {
   const { options, levels, selected, select, level, files, cached } = selection;
+  const standalone = !!selection.primaryMap || assetKind(asset) === "Materials";
   const keep = request && (
     <section className="offline-actions">
       <button
@@ -182,7 +202,7 @@ export function ModelMaterials({
             ))}
           </select>
         </label>
-        {selected && levels.length > 1 && !substanceFormat(asset) && (
+        {selected && levels.length > 1 && !standalone && (
           <button className="match-quality" onClick={() => select("")}>
             Match model quality
           </button>
@@ -200,11 +220,13 @@ export function ModelMaterials({
                 href={fileUrl(file.path) + "&download"}
               >
                 <Download />
+                {file.map && file.map + " · "}
                 {file.name}
                 {file.quality !== level && " (shared)"}
               </a>
             ) : (
               <p key={file.path}>
+                {file.map && file.map + " · "}
                 {file.name}
                 {file.quality !== level && " (shared)"}
               </p>
@@ -214,9 +236,11 @@ export function ModelMaterials({
         {available && (
           <a className="asset-license" href={url} download>
             <Download />{" "}
-            {substanceFormat(asset)
-              ? "Material + maps (ZIP)"
-              : "Model + materials (ZIP)"}
+            {selection.primaryMap
+              ? "Texture maps (ZIP)"
+              : standalone
+                ? "Material + maps (ZIP)"
+                : "Model + materials (ZIP)"}
           </a>
         )}
       </section>

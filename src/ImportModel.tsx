@@ -2,8 +2,17 @@ import type { ReactNode } from "react";
 import { FolderPlus, Plus, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { bytes } from "./api";
-import { isModelFile, extension, isArchive, substanceFormat } from "./formats";
+import {
+  assetKind,
+  rasterFormat,
+  isModelFile,
+  extension,
+  isArchive,
+  substanceFormat,
+} from "./formats";
 import { Picker } from "./ImportPicker";
+import { identifyMap } from "./materialMaps";
+import { MapField, QualityField } from "./MapFields";
 import { prepareMaterials } from "./textureSize";
 import { canBeHdri, separateHdriSizes } from "./hdri";
 import {
@@ -14,6 +23,7 @@ import {
   planVariants,
   projections,
   suggestVariant,
+  type ModelFiles,
   type MaterialQuality,
   type MaterialInput,
   type Variant,
@@ -29,16 +39,19 @@ export function useModelImport<T extends FileInfo>(
   destination: string,
   initial: Materials<T> = [],
   initialVariants = new Map<T, Variant>(),
+  first?: ModelFiles["primaryMap"],
 ) {
   const [newQuality, setNewQuality] = useState<Variant["quality"] | "Auto">(
     "Auto",
   );
+  const [primaryMap, setPrimaryMap] = useState(first);
   const [materials, setMaterials] = useState<Materials<T>>(initial);
   const [readingTextures, setReadingTextures] = useState(false);
   const [edits, setEdits] = useState(initialVariants);
   const substance = !!substanceFormat(primary.name);
+  const standalone = !!primaryMap || assetKind(primary.name) === "Materials";
   const isVariant = (name: string) =>
-    substance ? !!substanceFormat(name) : isModelFile(name);
+    substance ? !!substanceFormat(name) : !standalone && isModelFile(name);
   const variants = [];
   const other = [];
   for (const file of [primary, ...formats]) {
@@ -46,10 +59,11 @@ export function useModelImport<T extends FileInfo>(
     if (isVariant(file.name)) variants.push({ file, variant });
     else if (file !== primary) other.push(file);
   }
-  const active = substance || variants.some(({ variant }) => isModel(variant));
+  const active = standalone || variants.some(({ variant }) => isModel(variant));
   const plan = planVariants(variants, primary, destination);
   const upload = active
     ? {
+        ...(primaryMap && { primaryMap }),
         variants: [...plan.variants.values()],
         materials,
       }
@@ -65,6 +79,9 @@ export function useModelImport<T extends FileInfo>(
   }
   return {
     primary,
+    primaryMap,
+    setPrimaryMap,
+    standalone,
     substance,
     isVariant,
     variants,
@@ -75,6 +92,15 @@ export function useModelImport<T extends FileInfo>(
       return active && name && name !== file.name ? { name, file } : file;
     }),
     conflict:
+      (primaryMap &&
+      materials.some(
+        (m) =>
+          m.quality === primaryMap.quality &&
+          m.path.normalize().toLowerCase() ===
+            primary.name.normalize().toLowerCase(),
+      )
+        ? "The main map already uses that filename at this quality."
+        : "") ||
       plan.conflict ||
       (!active && plan.repeated
         ? "Select the 3D format inside these archives to use model qualities."
@@ -241,6 +267,8 @@ export function MaterialFields<T extends FileInfo>({
   error: (message: string) => void;
 }) {
   const {
+    primaryMap,
+    setPrimaryMap,
     materials: files,
     setMaterials,
     readingTextures,
@@ -270,7 +298,13 @@ export function MaterialFields<T extends FileInfo>({
       const next = await prepareMaterials(selected, quality, controller.signal);
       if (controller.signal.aborted) return;
       if (!next.length) return error("Choose a folder with material files.");
-      update([...files, ...next]);
+      if (primaryMap && next.some((m) => !rasterFormat(m.path)))
+        return error("Select texture images for this material.");
+      const maps = next.map((m) => {
+        if (!rasterFormat(m.path) || (m.hdri && !primaryMap)) return m;
+        return { ...m, hdri: undefined, map: identifyMap(m.path).map };
+      });
+      update([...files, ...maps]);
     } finally {
       scan.current = null;
       setReadingTextures(false);
@@ -283,15 +317,36 @@ export function MaterialFields<T extends FileInfo>({
     groups.set(item.quality, group);
   }
   return (
-    <section className="materials">
-      <b>
-        {model.substance ? "Exported texture maps" : "Materials & textures"}
-      </b>
+    <section
+      className="materials"
+      onDragOver={(event) => event.preventDefault()}
+      onDrop={(event) => {
+        event.preventDefault();
+        if (!event.currentTarget.closest("fieldset:disabled"))
+          void add(Array.from(event.dataTransfer.files));
+      }}
+    >
+      <b>{model.standalone ? "Texture maps" : "Materials & textures"}</b>
       <small role="status">
         {readingTextures
           ? "Reading texture dimensions…"
-          : "Auto quality uses image dimensions first. Shared files go with every set."}
+          : "Drop files here to sort by map type and image size. Shared files go with every set."}
       </small>
+      {primaryMap && (
+        <div className="material-item">
+          <span>Main · {model.primary.name}</span>
+          <MapField
+            name={model.primary.name}
+            value={primaryMap.map}
+            change={(map) => setPrimaryMap({ ...primaryMap, map })}
+          />
+          <QualityField
+            name={model.primary.name}
+            value={primaryMap.quality}
+            change={(quality) => setPrimaryMap({ ...primaryMap, quality })}
+          />
+        </div>
+      )}
       <div className="material-actions">
         <select
           aria-label="Quality for new materials"
@@ -365,7 +420,20 @@ export function MaterialFields<T extends FileInfo>({
                     {m.dimensions.width} × {m.dimensions.height}
                   </small>
                 )}
-                {canBeHdri(m.path) && (
+                {rasterFormat(m.path) && !m.hdri && (
+                  <MapField
+                    name={m.path}
+                    value={m.map ?? identifyMap(m.path).map}
+                    change={(map) =>
+                      update(
+                        files.map((item) =>
+                          item === m ? { ...m, map } : item,
+                        ),
+                      )
+                    }
+                  />
+                )}
+                {!primaryMap && canBeHdri(m.path) && (
                   <label
                     className="hdri-link"
                     title="Share this file with every quality and show it on an HDRI card"
@@ -381,7 +449,12 @@ export function MaterialFields<T extends FileInfo>({
                         update(
                           files.map((item) =>
                             item === m
-                              ? { ...m, quality: "Shared", hdri }
+                              ? {
+                                  ...m,
+                                  quality: "Shared",
+                                  hdri,
+                                  map: undefined,
+                                }
                               : item,
                           ),
                         );

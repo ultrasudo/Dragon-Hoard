@@ -50,6 +50,10 @@ export const icons = {
 };
 
 function cardLabel(asset: Asset) {
+  if (asset.files?.model?.primaryMap) {
+    const count = 1 + asset.files.model.materials.length;
+    return count + (count === 1 ? " map" : " maps");
+  }
   if (asset.kind === "Tutorials") {
     const count = 1 + (asset.files?.learning?.lessons.length ?? 0);
     return count + (count === 1 ? " lesson" : " lessons");
@@ -115,7 +119,7 @@ export function AssetCard({
             {!!asset.files?.formats.length && " +" + asset.files.formats.length}
           </small>
         </div>
-        <strong>{asset.name}</strong>
+        <strong>{asset.files?.model?.primaryMap?.name ?? asset.name}</strong>
         <span>
           {asset.archive &&
             asset.archive.count +

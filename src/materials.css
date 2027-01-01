@@ -1,0 +1,71 @@
+.texture-drop {
+  position: fixed;
+  inset: 16px;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  background: #14161ae8;
+  color: var(--accent);
+  border: 2px dashed currentColor;
+  border-radius: 14px;
+  font-size: 18px;
+  pointer-events: none;
+}
+dialog[open]:has(> .texture-batch) {
+  width: min(740px, 94vw);
+}
+.texture-set {
+  margin-bottom: 16px;
+}
+.texture-title,
+.texture-row {
+  display: grid;
+  align-items: center;
+  gap: 8px;
+}
+.texture-title {
+  grid-template-columns: minmax(0, 1fr) auto;
+  margin-bottom: 6px;
+}
+.texture-row {
+  grid-template-columns: minmax(0, 1fr) 155px 88px 84px 26px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+  padding: 7px 0;
+}
+.texture-row span {
+  display: block;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.texture-row > *,
+.texture-title input,
+.material-item select {
+  min-width: 0;
+}
+.texture-row select,
+.material-item select {
+  font-size: 12px;
+  padding: 6px;
+}
+.texture-row button {
+  padding: 4px;
+}
+.texture-batch summary {
+  cursor: pointer;
+  font-size: 13px;
+  padding: 8px 0;
+}
+.texture-batch + p[role="alert"] {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 650px) {
+  .texture-row {
+    grid-template-columns: minmax(0, 1fr) 80px 78px 26px;
+    gap: 5px;
+  }
+  .texture-row > div {
+    grid-column: 1/-1;
+  }
+}

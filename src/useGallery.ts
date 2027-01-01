@@ -40,7 +40,12 @@ export function useGallery() {
   }
 
   const pendingImport = useRef<string | undefined>(undefined);
-  function imported(path: string) {
+  function imported(path?: string) {
+    if (!path) {
+      filter({ ...initial, kind: "Materials" });
+      reload();
+      return;
+    }
     filter({ ...initial, q: path });
     pendingImport.current = path;
   }

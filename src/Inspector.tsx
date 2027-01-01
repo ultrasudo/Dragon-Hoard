@@ -326,7 +326,10 @@ export function Inspector({
           />
         )}
       </div>
-      <h3>{entry.hdri ? name : entry.name}</h3>
+      <h3>
+        {entry.files?.model?.primaryMap?.name ??
+          (entry.hdri ? name : entry.name)}
+      </h3>
       <p>{path}</p>
       {isArchive(name) && needsCopy ? (
         <p>Keep this archive offline to inspect its contents.</p>

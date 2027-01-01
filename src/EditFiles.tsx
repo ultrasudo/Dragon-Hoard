@@ -232,6 +232,7 @@ function FileForm({
     primary.name,
     initial.materials,
     initial.variants,
+    current.files.model?.primaryMap,
   );
   const selected = [
     primary,
@@ -246,12 +247,15 @@ function FileForm({
   const uploads = items.filter((item): item is File => item instanceof File);
   const removed = current.items.filter((item) => !selected.includes(item));
   const changed =
+    model.primaryMap?.quality !== current.files.model?.primaryMap?.quality ||
+    model.primaryMap?.map !== current.files.model?.primaryMap?.map ||
     !!learning !== !!initial.learning ||
     uploads.length ||
     removed.length ||
     model.materials.some(
       (m, i) =>
         m.quality !== initial.materials[i]?.quality ||
+        m.map !== initial.materials[i]?.map ||
         m.hdri !== initial.materials[i]?.hdri,
     ) ||
     model.variants.some(({ file, variant }) => {
@@ -275,7 +279,7 @@ function FileForm({
         licenseFile: license?.name,
         learning: learningNames(learning),
         model: model.upload && {
-          variants: model.upload.variants,
+          ...model.upload,
           materials: model.materials.map(materialMetadata),
         },
       },
@@ -372,7 +376,7 @@ function FileForm({
             <b>
               {model.substance
                 ? "Substance material"
-                : model.upload
+                : model.upload && !model.standalone
                   ? "Models & formats"
                   : "Other formats"}
             </b>

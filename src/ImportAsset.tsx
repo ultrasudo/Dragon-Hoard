@@ -4,7 +4,7 @@ import { unrealPackage, unrealProject } from "./unreal";
 import { selectProject, type UnrealFile } from "./unrealImport";
 import { UnrealImportFields } from "./UnrealImportFields";
 import { NetworkImport } from "./NetworkImport";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { FolderOpen, Layers, ImagePlus, Link2, Upload } from "lucide-react";
 import { bytes } from "./api";
 import { postAssetFiles, type UploadProgress } from "./upload";
@@ -29,13 +29,45 @@ import {
   videoLimit,
 } from "./limits";
 import "./import.css";
+import { ImportMaterials } from "./ImportMaterials";
 
 interface Props {
   library: { id: string; root: string; drive?: DriveStatus };
-  imported: (path: string) => void;
+  imported: (path?: string) => void;
 }
 
 export function ImportAsset(props: Props) {
+  const [textures, setTextures] = useState<File[]>();
+  const [dragging, setDragging] = useState(false);
+  function chooseFiles(files: File[]) {
+    if (files.length === 1) setFile(files[0]);
+    else if (files.length) setTextures(files);
+  }
+  useEffect(() => {
+    function over(event: DragEvent) {
+      if (!event.dataTransfer?.types.includes("Files")) return;
+      event.preventDefault();
+      if (!document.querySelector("dialog[open]")) setDragging(true);
+    }
+    function leave(event: DragEvent) {
+      if (!event.relatedTarget) setDragging(false);
+    }
+    function drop(event: DragEvent) {
+      setDragging(false);
+      if (!event.dataTransfer?.types.includes("Files")) return;
+      event.preventDefault();
+      if (!document.querySelector("dialog[open]"))
+        chooseFiles(Array.from(event.dataTransfer.files));
+    }
+    window.addEventListener("dragover", over);
+    window.addEventListener("dragleave", leave);
+    window.addEventListener("drop", drop);
+    return () => {
+      window.removeEventListener("dragover", over);
+      window.removeEventListener("dragleave", leave);
+      window.removeEventListener("drop", drop);
+    };
+  }, []);
   const [project, setProject] = useState<ReturnType<typeof selectProject>>();
   const [invalid, setInvalid] = useState("");
   const [file, setFile] = useState<ImportFile>();
@@ -57,7 +89,8 @@ export function ImportAsset(props: Props) {
         title="Import asset"
         inputLabel="Asset file"
         toolbarLabel="Import asset"
-        choose={([file]) => setFile(file)}
+        multiple
+        choose={chooseFiles}
       >
         <Upload />
       </Picker>
@@ -71,6 +104,20 @@ export function ImportAsset(props: Props) {
       >
         <FolderOpen />
       </Picker>
+      {dragging && (
+        <div className="texture-drop">
+          Drop an asset or multiple material maps
+        </div>
+      )}
+      {textures && (
+        <ImportMaterials
+          key={props.library.id}
+          files={textures}
+          library={props.library.id}
+          imported={props.imported}
+          close={() => setTextures(undefined)}
+        />
+      )}
       {invalid && (
         <Dialog
           title="Import Unreal project"

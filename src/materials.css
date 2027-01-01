@@ -101,3 +101,29 @@ dialog[open]:has(> .texture-batch) {
   font-size: 13px;
   padding: 7px;
 }
+.substance-inputs {
+  padding: 10px 12px;
+  margin: 8px 0 14px;
+  border: 1px dashed #505762;
+  border-radius: 8px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.substance-inputs .material-actions {
+  margin: 8px 0 0;
+  flex-wrap: wrap;
+}
+.substance-inputs .material-list {
+  max-height: 150px;
+}
+.substance-inputs .missing-inputs {
+  color: #edbd7a;
+}
+.substance-files {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}

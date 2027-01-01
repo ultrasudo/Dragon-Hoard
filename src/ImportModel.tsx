@@ -10,6 +10,7 @@ import {
   isArchive,
   substanceFormat,
 } from "./formats";
+import { DependencyFields } from "./DependencyFields";
 import { Picker } from "./ImportPicker";
 import { identifyMap } from "./materialMaps";
 import { MapField, QualityField } from "./MapFields";
@@ -22,6 +23,7 @@ import {
   modelQualities,
   planVariants,
   projections,
+  reservedDependencyPath,
   suggestVariant,
   type ModelFiles,
   type MaterialQuality,
@@ -68,6 +70,9 @@ export function useModelImport<T extends FileInfo>(
         materials,
       }
     : undefined;
+  const reserved = materials.find(
+    (item) => item.dependency && reservedDependencyPath(item.path),
+  );
   function edit(files: T[], patch: Partial<Variant>) {
     const next = new Map(edits);
     for (const file of files)
@@ -92,6 +97,9 @@ export function useModelImport<T extends FileInfo>(
       return active && name && name !== file.name ? { name, file } : file;
     }),
     conflict:
+      (reserved
+        ? reserved.path + " conflicts with an asset attachment folder."
+        : "") ||
       (primaryMap &&
       materials.some(
         (m) =>
@@ -312,6 +320,7 @@ export function MaterialFields<T extends FileInfo>({
   }
   const groups = new Map<MaterialQuality, Materials<T>>();
   for (const item of files) {
+    if (item.dependency) continue;
     const group = groups.get(item.quality) ?? [];
     group.push(item);
     groups.set(item.quality, group);
@@ -326,7 +335,25 @@ export function MaterialFields<T extends FileInfo>({
           void add(Array.from(event.dataTransfer.files));
       }}
     >
-      <b>{model.standalone ? "Texture maps" : "Materials & textures"}</b>
+      {model.substance && (
+        <DependencyFields<T>
+          source={model.primary}
+          items={files.filter((m) => m.dependency)}
+          change={(inputs) =>
+            update([...files.filter((m) => !m.dependency), ...inputs])
+          }
+          error={error}
+          reading={setReadingTextures}
+          replace={replace}
+        />
+      )}
+      <b>
+        {model.substance
+          ? "Exported texture maps"
+          : model.standalone
+            ? "Texture maps"
+            : "Materials & textures"}
+      </b>
       <small role="status">
         {readingTextures
           ? "Reading texture dimensions…"
@@ -385,7 +412,7 @@ export function MaterialFields<T extends FileInfo>({
               onChange={(event) =>
                 update(
                   files.map((m) =>
-                    m.quality === level
+                    !m.dependency && m.quality === level
                       ? {
                           ...m,
                           quality: event.target.value as MaterialQuality,
@@ -406,7 +433,9 @@ export function MaterialFields<T extends FileInfo>({
             </span>
             <button
               aria-label={"Remove " + level + " materials"}
-              onClick={() => update(files.filter((m) => m.quality !== level))}
+              onClick={() =>
+                update(files.filter((m) => m.dependency || m.quality !== level))
+              }
             >
               <X />
             </button>

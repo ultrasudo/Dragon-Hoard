@@ -4,6 +4,9 @@ import { assetPaths, checkFiles, type AssetFiles } from "../src/assetFiles";
 import { validLibraryName } from "../src/library";
 import { materialsFor, suggestVariant, type Material } from "../src/modelFiles";
 
+import { materialGroups, groupUpload } from "../src/substanceImport";
+import { readTextureDrop } from "../src/textureDrop";
+
 const dep: Material = {
   path: "Dependencies/Nodes/Noise.sbs",
   quality: "Shared",
@@ -42,6 +45,7 @@ test("reject unsafe dependency paths, disguised maps, conflicting exports and no
     checkFiles(files(items, owner), validLibraryName, owner);
   for (const owner of ["Rock.sbs", "Rock.sbsar", "Rock.sbsrar"])
     check([dep], owner);
+  check([{ ...dep, path: "Materials/Noise.sbs" }]);
   assert.throws(() => check([dep], "Rock.fbx"));
   for (const path of [
     "../evil.png",
@@ -72,4 +76,114 @@ test("reject unsafe dependency paths, disguised maps, conflicting exports and no
     [dep, { ...dep, path: "Dependencies" }],
   ])
     assert.throws(() => check(items));
+});
+
+function fixture(items: Record<string, string>) {
+  return Object.entries(items).map(([path, text]) => {
+    const file = new File([text], path.split("/").pop()!);
+    if (path.includes("/"))
+      Object.defineProperty(file, "webkitRelativePath", { value: path });
+    return file;
+  });
+}
+async function drop(items: Record<string, string>) {
+  const signal = new AbortController().signal;
+  return materialGroups(await readTextureDrop(fixture(items), signal), signal);
+}
+
+test("a mixed material drop follows local SBS links, separates inputs from exported maps and matches the published archive", async () => {
+  const { groups, skipped } = await drop({
+    "Rock/Rock.sbsrar": "archive",
+    "Rock/Rock.sbs":
+      '<filename v="Nodes/Noise.sbs"/><filename v="sbs://builtin.sbs"/><filename v="Missing.sbs"/>',
+    "Rock/Nodes/Noise.sbs":
+      '<filename v="../Inputs/Mask%20A.png"/><filename v="Noise.sbs"/>',
+    "Rock/Inputs/Mask A.png": "input",
+    "Rock/Rock_NormalDX_2k.png": "map",
+    "Rock/License.txt": "text",
+    "Sand/Sand.sbsar": "archive",
+    "Sand/Dependencies/Detail.sbs": "input",
+    "Sand/Dependencies/config.json": "input",
+    "Wood_BaseColor_4K.tif": "map",
+  });
+  assert.equal(skipped, 1);
+  assert.equal(groups.length, 3);
+  const rock = groups.find((g) => g.name === "Rock")!;
+  assert.deepEqual(
+    rock.project?.required.filter(
+      (path) => !rock.project?.dependencies.some((item) => item.path === path),
+    ),
+    ["Missing.sbs"],
+  );
+  assert.deepEqual(
+    rock.rows.map((row) => row.map),
+    ["Normal DX"],
+  );
+  const { primary, formats, model } = groupUpload(rock);
+  assert.equal(primary.name, "Rock.sbs");
+  assert.deepEqual(
+    formats.map((f) => f.name),
+    ["Rock.sbsrar"],
+  );
+  assert.deepEqual(
+    model.materials
+      .filter((m) => m.dependency)
+      .map((m) => m.path)
+      .sort(),
+    ["Inputs/Mask A.png", "Nodes/Noise.sbs"],
+  );
+  assert.equal(
+    groups.find((g) => g.name === "Sand")?.project?.dependencies.length,
+    2,
+  );
+  assert.equal(groups.find((g) => g.name === "Wood")?.rows.length, 1);
+});
+
+test("loose dependencies use the declared relative path, without resolving external locations", async () => {
+  const { groups } = await drop({
+    "Wall.sbs":
+      '<filename v="sub\\Noise.sbs"/><filepath v="mask.png"/><filename v="../Outside.sbs"/><filename v="https://example.org/file"/>',
+    "Noise.sbs": "graph",
+    "mask.png": "image",
+    "Wall.sbsar": "archive",
+  });
+  assert.equal(groups.length, 1);
+  assert.deepEqual(groups[0].project!.dependencies.map((d) => d.path).sort(), [
+    "mask.png",
+    "sub/Noise.sbs",
+  ]);
+  assert.ok(groups[0].project!.required.includes("../Outside.sbs"));
+});
+
+test("a shared parent directory does not mix up the dependency folders of unrelated materials", async () => {
+  const { groups } = await drop({
+    "Batch/Brick.sbs": '<filename v="Dependencies/Cracks.sbs"/>',
+    "Batch/Dependencies/Cracks.sbs": "graph",
+    "Batch/Tile.sbsrar": "compiled",
+    "Batch/Tile_dependencies/Shapes.sbs": "graph",
+    "Batch/Paint.sbs": "graph",
+    "Batch/Paint/Resources/Palette.png": "provided image",
+  });
+  const dependencies = (name: string) =>
+    groups
+      .find((g) => g.name === name)
+      ?.project?.dependencies.map((dep) => dep.path);
+  assert.deepEqual(dependencies("Brick"), ["Dependencies/Cracks.sbs"]);
+  assert.deepEqual(dependencies("Tile"), ["Tile_dependencies/Shapes.sbs"]);
+  assert.deepEqual(dependencies("Paint"), ["Paint/Resources/Palette.png"]);
+});
+
+test("a source with generic loose maps owns them and a reference outside the project cannot swallow a separate material", async () => {
+  const batch = await drop({
+    "Stone.sbsar": "archive",
+    "Color.png": "base",
+    "Normal.png": "normal",
+  });
+  assert.equal(batch.groups.length, 1);
+  assert.equal(batch.groups[0].rows.length, 2);
+  const siblings = await drop({
+    "Rock/Rock.sbs": '<filename v="../Wood.sbs"/>',
+    "Wood.sbs": "separate graph",
+  });
+  assert.equal(siblings.groups.length, 2);
 });

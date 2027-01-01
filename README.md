@@ -196,11 +196,12 @@ Open **HDRIs** in the library. Files such as `Forest_1K.exr` and `Forest_4K.exr`
 
 ### Substance materials
 
-Use **Import asset** to select a Substance source (`.sbs`) or published archive (`.sbsar`). Dragon Hoard also recognizes the spelling `.sbsrar` and preserves the original extension.
+Drag a Substance material folder into the library. Dragon Hoard matches a source (`.sbs`), a published archive (`.sbsar` or `.sbsrar`) and exported maps by name. You can drop several material folders together. **Import asset** also accepts a single Substance file.
 
-1. Use **Add formats** to keep the source and archive on one card under **Materials**. Choose the **Projection** shown on the download page for each file, such as **UV mapping**. Leave it unspecified if you don't know. Projection is a searchable label saved in the JSON beside the asset. Changing it leaves the material itself untouched.
-2. Add exported maps under **Exported texture maps**. If you haven't attached a preview, the library uses a base color, albedo or diffuse map when available. Dragon Hoard stores Substance files without executing or baking their graphs.
-3. In the inspector, choose the format, projection and map resolution. Use **Material + maps (ZIP)** to export the selection or **Keep selection offline** to copy it from a network drive. **Edit files & textures** lets you change the projection or add files later.
+1. Review **Dependencies** before saving. Dragon Hoard checks the first 16 MiB of each supplied `.sbs` for relative file references and follows links to other supplied graphs. It also recognizes folders such as `Dependencies/`, `Inputs/`, `Resources/` and `Stone_dependencies/`. When several materials share a directory, use a material-specific folder or attach ambiguous files manually.
+2. Drop any missing files or folders into **Dependencies**, or use **Add files** and **Add folder**. For a graph that links to `Nodes/Weather.sbs`, include the `Nodes` folder. A loose file matching a single unresolved name can also fill that path. Links outside the main graph's folder need to be relinked in Substance Designer. Dragon Hoard never fetches external files, runs a graph or inspects the contents of a compiled archive.
+3. Keep exported maps separate from graph inputs. The material preview uses the exported maps. In **Edit files & textures** you can add, remove or replace dependencies, add matching formats and choose a projection such as **UV mapping**.
+4. Choose a format and map resolution, then use **Material + dependencies (ZIP)** or **Keep selection offline**. Linked files stay at their original paths relative to the main graph and travel with every resolution.
 
 For a Blender model, attach the actual exported maps under **Materials & textures**. A Substance file alone can't replace the images referenced by a `.blend`.
 

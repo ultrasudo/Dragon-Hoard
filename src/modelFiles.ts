@@ -293,6 +293,15 @@ function validVariantFormat(file: string, { format, quality }: Variant) {
   );
 }
 
+// Graph inputs live beside the source. Leave the attachment directories
+// to their own editors, including each reserved map quality under Materials.
+export function reservedDependencyPath(path: string) {
+  const [folder, level] = path.normalize().toLowerCase().split("/");
+  if (folder === "materials")
+    return !level || materialQualities.some((q) => q.toLowerCase() === level);
+  return ["formats", "license", "previews"].includes(folder);
+}
+
 export function checkModel(
   model: ModelFiles,
   formats: string[],
@@ -390,7 +399,7 @@ export function checkModel(
           quality !== "Shared" ||
           item.map ||
           item.hdri ||
-          /^(?:license|previews|formats|materials)(?:\/|$)/i.test(path))) ||
+          reservedDependencyPath(path))) ||
       (first && !item.map) ||
       Object.keys(item).some(
         (k) => !["quality", "path", "hdri", "map", "dependency"].includes(k),

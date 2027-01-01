@@ -8,33 +8,57 @@ import { LicenseField } from "./LicensePicker";
 import { UploadBar } from "./UploadBar";
 import { postAssetFiles, type UploadProgress } from "./upload";
 import { importBody, type SavedLicense } from "./assetFiles";
-import {
-  compareTextures,
-  materialUpload,
-  sortTextures,
-  type TextureRow,
-} from "./materialImport";
+import { compareTextures, type TextureRow } from "./materialImport";
 import {
   droppedFiles,
   readTextureDrop,
   type TextureSource,
 } from "./textureDrop";
 import { bytes } from "./api";
+import { reservedDependencyPath } from "./modelFiles";
+import { DependencyFields } from "./DependencyFields";
+import {
+  materialGroups,
+  groupUpload,
+  type MaterialGroup as Group,
+} from "./substanceImport";
 import "./materials.css";
 
-type Group = { name: string; rows: TextureRow[] };
+function groupFiles({ rows, project }: Group) {
+  return [
+    ...(project
+      ? [
+          project.primary,
+          ...project.formats,
+          ...project.dependencies.map((m) => m.file),
+        ]
+      : []),
+    ...rows.map((row) => row.file),
+  ];
+}
 const keyOf = (name: string) => name.trim().normalize().toLowerCase();
 
 function problem(groups: Group[]) {
   const names = new Set<string>();
-  for (const { name, rows } of groups) {
+  for (const { name, rows, project } of groups) {
     if (!name.trim() || /[/\\]/.test(name))
       return "Give each material a folder name.";
     if (names.has(keyOf(name)))
       return "Use different material names or merge their maps.";
     names.add(keyOf(name));
     const files = new Set<string>();
+    const dependencies = new Set<string>();
+    for (const item of project?.dependencies ?? []) {
+      const path = keyOf(item.path);
+      if (reservedDependencyPath(path))
+        return item.path + " conflicts with an asset attachment folder.";
+      if (dependencies.has(path))
+        return item.path + " appears twice in dependencies.";
+      dependencies.add(path);
+    }
     for (const row of rows) {
+      if (dependencies.has(keyOf(row.path)))
+        return row.path + " is already a dependency. Remove the extra copy.";
       const key = row.quality + "/" + keyOf(row.path);
       if (files.has(key))
         return (
@@ -73,7 +97,7 @@ export function ImportMaterials({
   const [saved, setSaved] = useState<string[]>([]);
   const pending = useRef<AbortController | null>(null);
   const busy = !!progress;
-  const count = groups.reduce((n, group) => n + group.rows.length, 0);
+  const count = groups.reduce((n, group) => n + groupFiles(group).length, 0);
   const conflict = problem(groups);
   async function add(batch: TextureSource[]) {
     if (pending.current || !batch.length) return;
@@ -83,28 +107,24 @@ export function ImportMaterials({
     setReading(true);
     try {
       const input = await readTextureDrop(batch, controller.signal);
-      const rows = await sortTextures(
-        input.files,
-        controller.signal,
-        input.paths,
-      );
+      const result = await materialGroups(input, controller.signal);
       if (controller.signal.aborted) return;
-      setSkipped((n) => n + input.skipped);
+      setSkipped((n) => n + result.skipped);
       setGroups((previous) => {
         const next = previous.map((group) => ({
           ...group,
           rows: [...group.rows],
         }));
-        const byName = new Map(next.map((group) => [keyOf(group.name), group]));
-        for (const row of rows) {
-          const key = keyOf(row.group);
-          let group = byName.get(key);
-          if (!group) {
-            group = { name: row.group, rows: [] };
-            byName.set(key, group);
-            next.push(group);
-          }
-          group.rows.push(row);
+        for (const added of result.groups) {
+          const target = next.find(
+            (group) =>
+              keyOf(group.name) === keyOf(added.name) &&
+              (!added.project || !group.project),
+          );
+          if (target) {
+            target.project ??= added.project;
+            target.rows.push(...added.rows);
+          } else next.push({ ...added, rows: [...added.rows] });
         }
         for (const group of next) group.rows.sort(compareTextures);
         return next;
@@ -136,7 +156,7 @@ export function ImportMaterials({
     }));
     if (to === groups.length)
       next.push({ name: row.path.replace(/\.[^.]+$/, ""), rows: [row] });
-    setGroups(next.filter((group) => group.rows.length));
+    setGroups(next.filter((group) => group.rows.length || group.project));
   }
   function finish(paths: string[]) {
     if (paths.length) imported(paths.length === 1 ? paths[0] : undefined);
@@ -150,12 +170,19 @@ export function ImportMaterials({
     setError("");
     let current = "";
     try {
-      for (const { name, rows } of groups) {
-        current = name.trim();
-        const { primary, model } = materialUpload(current, rows);
-        const bundle = importBody(credits, primary, [], [], license, model);
+      for (const group of groups) {
+        current = group.name.trim();
+        const { primary, destination, formats, model } = groupUpload(group);
+        const bundle = importBody(
+          credits,
+          primary,
+          formats,
+          [],
+          license,
+          model,
+        );
         const response = await postAssetFiles(
-          "/api/import?" + new URLSearchParams({ name: primary.name }),
+          "/api/import?" + new URLSearchParams({ name: destination }),
           library,
           bundle.body,
           {
@@ -198,7 +225,7 @@ export function ImportMaterials({
         onDragOver={(event) => event.preventDefault()}
         onDrop={(event) => {
           event.preventDefault();
-          void add(droppedFiles(event.dataTransfer));
+          if (!reading && !busy) void add(droppedFiles(event.dataTransfer));
         }}
       >
         <fieldset disabled={busy || reading}>
@@ -208,7 +235,9 @@ export function ImportMaterials({
               in the dropped folders.
             </small>
           )}
-          {groups.map(({ name, rows }, index) => {
+          {groups.map((group, index) => {
+            const { name, rows, project } = group;
+            const members = groupFiles(group);
             function update(item: TextureRow, change: Partial<TextureRow>) {
               setGroups(
                 groups.map((group, i) =>
@@ -238,10 +267,49 @@ export function ImportMaterials({
                     }
                   />
                   <small>
-                    {rows.length} {rows.length === 1 ? "map" : "maps"} ·{" "}
-                    {bytes(rows.reduce((sum, row) => sum + row.file.size, 0))}
+                    {members.length} {members.length === 1 ? "file" : "files"} ·{" "}
+                    {bytes(members.reduce((sum, file) => sum + file.size, 0))}
                   </small>
                 </div>
+                {project && (
+                  <>
+                    <div className="substance-files">
+                      <span>
+                        {[project.primary, ...project.formats]
+                          .map((file) => file.name)
+                          .join(" · ")}
+                      </span>
+                      <button
+                        aria-label={"Remove material " + name}
+                        onClick={() =>
+                          setGroups(groups.filter((other) => other !== group))
+                        }
+                      >
+                        <X />
+                      </button>
+                    </div>
+                    <DependencyFields<File>
+                      source={project.primary}
+                      required={project.required}
+                      items={project.dependencies}
+                      change={(dependencies) => {
+                        setError("");
+                        setGroups(
+                          groups.map((other) =>
+                            other === group
+                              ? {
+                                  ...group,
+                                  project: { ...project, dependencies },
+                                }
+                              : other,
+                          ),
+                        );
+                      }}
+                      error={setError}
+                      reading={setReading}
+                    />
+                  </>
+                )}
                 {rows.map((row, j) => (
                   <div className="texture-row" key={j}>
                     <div title={row.path}>
@@ -298,7 +366,7 @@ export function ImportMaterials({
             <span>
               {reading
                 ? "Reading texture dimensions…"
-                : "Drop more maps or folders here"}
+                : "Drop maps, Substance files or folders here"}
             </span>
             <Picker
               title="Add maps"

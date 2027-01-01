@@ -1,19 +1,14 @@
 import { spawn } from "node:child_process";
 import { existsSync, readdirSync } from "node:fs";
-import {
-  lstat,
-  mkdtemp,
-  readFile,
-  rm,
-  stat,
-  writeFile,
-} from "node:fs/promises";
+import { lstat, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import type { ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { assetKind, extension } from "./formats";
+import { coverId } from "./artwork";
 import type { Catalog } from "./catalog";
+import type { BlendFrame } from "./previews";
 import type { Library } from "./library";
 import { variantMaterials } from "./modelFiles";
 
@@ -60,18 +55,13 @@ type TextureFiles = {
   other: Record<string, string>;
 };
 type TextureLink = { name: string; path: string; fallback?: boolean };
-interface Frame {
-  image: Buffer;
-  missing: number;
-  names: string[];
-}
 
 async function render(
   file: string,
   blender: string,
   textures: TextureFiles,
   signal: AbortSignal,
-): Promise<Frame> {
+): Promise<Omit<BlendFrame, "quality">> {
   const work = await mkdtemp(join(tmpdir(), "dragon-hoard-blender-"));
   const output = join(work, "frame.png");
   const manifest = join(work, "textures.json");
@@ -164,54 +154,51 @@ async function render(
   }
 }
 
-// Only the inspector renders scenes. Serialize across clients and check the
-// cache inside the queue so simultaneous requests share the finished frame.
+// Serialize Blender work only. Opening a completed frame never waits behind
+// a render of another scene.
 let queue: Promise<unknown> = Promise.resolve();
-const cache = new Map<string, Frame>();
 
-async function revision(file: string) {
-  const { mtimeMs, ctimeMs, size } = await stat(file);
-  return [file, mtimeMs, ctimeMs, size];
+function enqueue(work: () => Promise<BlendFrame>) {
+  const next = queue.then(work);
+  queue = next.catch(() => {});
+  return next;
 }
 
-function frame(
-  file: string,
+async function textureFiles(
   library: Library,
   materials: TextureLink[],
   signal: AbortSignal,
 ) {
-  const next = queue.then(async () => {
+  const textures: TextureFiles = {
+    selected: Object.create(null),
+    other: Object.create(null),
+  };
+  for (const { name, path, fallback } of materials) {
     signal.throwIfAborted();
-    const blender = executable();
-    const textures: TextureFiles = {
-      selected: Object.create(null),
-      other: Object.create(null),
-    };
-    const versions: unknown[] = [blender, await revision(file)];
-    for (const { name, path, fallback } of materials) {
-      signal.throwIfAborted();
-      if (assetKind(path) !== "Images") continue;
-      try {
-        const texture = await library.mediaFile(path);
-        const group = fallback ? "other" : "selected";
-        versions.push([group, name, await revision(texture)]);
-        textures[group][name] = texture;
-      } catch {
-        // A missing attachment should not prevent previewing the mesh.
-      }
+    if (assetKind(path) !== "Images") continue;
+    try {
+      const texture = await library.mediaFile(path);
+      textures[fallback ? "other" : "selected"][name] = texture;
+    } catch {
+      // A missing attachment should not prevent previewing the mesh.
     }
-    const key = JSON.stringify(versions);
-    const hit = cache.get(key);
-    if (hit) return hit;
-    const result = await render(file, blender, textures, signal);
-    // Recheck failed links on the next open, even if the scene hasn't changed.
-    if (result.missing) return result;
-    if (cache.size >= 8) cache.delete(cache.keys().next().value!);
-    cache.set(key, result);
-    return result;
-  });
-  queue = next.catch(() => {});
-  return next;
+  }
+  return textures;
+}
+
+function sendFrame(
+  res: ServerResponse,
+  { image, quality, missing, names }: BlendFrame,
+) {
+  if (quality) res.setHeader("X-Hoard-Render-Quality", quality);
+  if (missing) {
+    res.setHeader("X-Hoard-Missing-Textures", missing);
+    res.setHeader(
+      "X-Hoard-Missing-Names",
+      encodeURIComponent(JSON.stringify(names)),
+    );
+  }
+  res.writeHead(200, { "Content-Type": "image/png" }).end(image);
 }
 
 export async function serveBlend(
@@ -220,6 +207,7 @@ export async function serveBlend(
   library: Library,
   catalog: Catalog,
   signal: AbortSignal,
+  refresh: boolean,
 ) {
   if (params.get("id") !== library.id) {
     res.writeHead(409).end("Library changed. Refresh to continue.");
@@ -230,13 +218,19 @@ export async function serveBlend(
     res.writeHead(400).end("Choose a Blender scene.");
     return;
   }
-  const file = await library.mediaFile(path);
+  const owner = params.get("asset") ?? path;
+  const quality = params.get("quality") ?? "";
+  const store = catalog.previews;
+  const cached = () => store.blendFrame(library.id, path, quality);
+  const { entries } = await catalog.scan(library);
+  const entry = entries.find((item) => item.path === owner);
+  if (owner !== path && !entry?.files?.formats.includes(path)) {
+    res.writeHead(400).end("Unknown Blender scene. Refresh the library.");
+    return;
+  }
   const materials: TextureLink[] = [];
   if (params.has("quality")) {
-    const { entries } = await catalog.scan(library);
-    const entry = entries.find((item) => item.path === params.get("asset"));
     try {
-      const quality = params.get("quality");
       const selected = variantMaterials(entry, path, quality);
       materials.push(...selected);
       // A scene can use a 4K base color with a 1K roughness map and a 2K
@@ -258,21 +252,33 @@ export async function serveBlend(
       return;
     }
   }
-  try {
-    const { image, missing, names } = await frame(
-      file,
-      library,
-      materials,
-      signal,
-    );
-    if (missing) {
-      res.setHeader("X-Hoard-Missing-Textures", missing);
-      res.setHeader(
-        "X-Hoard-Missing-Names",
-        encodeURIComponent(JSON.stringify(names)),
-      );
+  if (!refresh) {
+    const saved = cached();
+    if (saved) return sendFrame(res, saved);
+    if (
+      params.has("cached") ||
+      entry?.cover ||
+      coverId(store.ids(library.id, { path: owner }))
+    ) {
+      res.writeHead(204).end();
+      return;
     }
-    res.writeHead(200, { "Content-Type": "image/png" }).end(image);
+  }
+  const file = await library.mediaFile(path);
+  try {
+    const frame = await enqueue(async () => {
+      signal.throwIfAborted();
+      // A simultaneous first open may have completed while we waited.
+      const saved = !refresh && cached();
+      if (saved) return saved;
+      const textures = await textureFiles(library, materials, signal);
+      const result = await render(file, executable(), textures, signal);
+      signal.throwIfAborted();
+      const frame = { ...result, quality };
+      store.saveBlendFrame(library.id, owner, path, frame);
+      return frame;
+    });
+    sendFrame(res, frame);
   } catch (error) {
     if (signal.aborted) return;
     if (error instanceof RenderError)

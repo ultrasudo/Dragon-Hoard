@@ -53,17 +53,84 @@ async function fixture(t: TestContext) {
     id = library.id,
     authorization = "Bearer test",
     params = {},
+    method = "GET",
   ) =>
     fetch(url + new URLSearchParams({ path, id, ...params }), {
-      headers: { authorization },
+      method,
+      headers: { authorization, "X-Hoard-Library": id },
     });
   t.after(async () => {
     server.close();
     catalog.close();
     await rm(root, { recursive: true, force: true });
   });
-  return { root, request, library };
+  return { root, request, library, catalog };
 }
+
+test("saved covers and cache-only lookups never start Blender", async (t) => {
+  const { root, request, catalog, library } = await fixture(t);
+  await writeFile(join(root, name), "no render");
+  const cached = () => request(name, library.id, undefined, { cached: "" });
+  assert.equal((await cached()).status, 204);
+  catalog.previews.add(
+    library.id,
+    { path: name },
+    {
+      thumb: Buffer.from("thumb"),
+      image: Buffer.from("saved view"),
+    },
+  );
+  assert.equal((await request()).status, 204);
+  assert.equal((await cached()).status, 204);
+  assert.equal((await request(name, "old", undefined, {}, "POST")).status, 409);
+  assert.equal(
+    (await request(name, library.id, "wrong", {}, "POST")).status,
+    401,
+  );
+});
+
+test("completed renders survive a restart and stay scoped to the library, scene and material quality", async (t) => {
+  const { root, library } = await fixture(t);
+  const db = join(root, "catalog.sqlite");
+  const scene = "Formats/Tree.blend";
+  const owner = "Tree.obj";
+  const first = new Catalog(db);
+  for (let i = 0; i < 10; i++) {
+    first.previews.saveBlendFrame(library.id, owner, i ? i + ".blend" : scene, {
+      quality: "High",
+      image: Uint8Array.of(i),
+      missing: 1,
+      names: ["paint.png"],
+    });
+  }
+  first.close();
+  const reopened = new Catalog(db);
+  t.after(() => reopened.close());
+  const store = reopened.previews;
+  const high = {
+    quality: "High",
+    image: Uint8Array.of(0),
+    missing: 1,
+    names: ["paint.png"],
+  };
+  assert.deepEqual(store.blendFrame(library.id, scene, "High"), high);
+  assert.equal(store.blendFrame("other", scene, "High"), undefined);
+  assert.equal(store.blendFrame(library.id, name, "High"), undefined);
+  assert.deepEqual(store.blendFrame(library.id, scene, "Low"), high);
+  const low = {
+    quality: "Low",
+    image: Uint8Array.of(11),
+    missing: 0,
+    names: [],
+  };
+  store.saveBlendFrame(library.id, owner, scene, low);
+  assert.deepEqual(store.blendFrame(library.id, scene, "Low"), low);
+  assert.deepEqual(store.blendFrame(library.id, scene, "High"), high);
+  assert.deepEqual(store.blendFrame(library.id, scene, "Medium"), low);
+  assert.deepEqual(store.ids(library.id, { path: owner }), []);
+  reopened.forgetAsset(library.id, owner);
+  assert.equal(store.blendFrame(library.id, scene, "Low"), undefined);
+});
 
 test("Blender previews require a current, authorized library and an existing blend file", async (t) => {
   const { root, request, library } = await fixture(t);
@@ -184,7 +251,12 @@ else:
     assert.deepEqual(await readFile(original), before);
     assert.deepEqual((await readdir(root)).sort(), [other, name]);
     await writeFile(original, "invalid");
-    assert.equal((await request()).status, 422);
+    assert.deepEqual(await render(name), [480, 960]);
+    assert.equal(
+      (await request(name, undefined, undefined, {}, "POST")).status,
+      422,
+    );
+    assert.deepEqual(await render(name), [480, 960]);
   },
 );
 
@@ -262,12 +334,13 @@ bpy.ops.wm.save_as_mainfile(filepath=sys.argv[-1])
         new URL(import.meta.resolve("@imagemagick/magick-wasm/magick.wasm")),
       ),
     );
-    const render = async (quality?: string) => {
+    const render = async (quality?: string, refresh = false) => {
       const result = await request(
         scene,
         undefined,
         undefined,
         quality ? { asset: primary, quality } : {},
+        refresh ? "POST" : "GET",
       );
       if (!result.ok)
         assert.fail((await result.text()) || "HTTP " + result.status);
@@ -302,7 +375,8 @@ bpy.ops.wm.save_as_mainfile(filepath=sys.argv[-1])
     assert.equal(unrelated.status, 400);
     const high = await render("High");
     assert.equal(high.missing, null);
-    const low = await render("Low");
+    assert.deepEqual(await render("Low"), high);
+    const low = await render("Low", true);
     assert.equal(low.missing, "1");
     assert.deepEqual(JSON.parse(low.names), ["paint.png"]);
     assert.ok(
@@ -310,12 +384,15 @@ bpy.ops.wm.save_as_mainfile(filepath=sys.argv[-1])
       "The attached dark texture should replace the default shader color",
     );
     await writeFile(paint("Low"), texture);
+    assert.deepEqual(await render("Low"), low);
+    assert.deepEqual(await render("Low", true), high);
     assert.deepEqual(await render("Low"), high);
     // A loose scene can also regain a missing map without a new .blend save.
-    assert.equal((await render()).missing, "1");
+    assert.equal((await render(undefined, true)).missing, "1");
     await mkdir(join(root, "Formats", "Textures"));
     await writeFile(join(root, "Formats", "Textures", "paint.png"), texture);
-    assert.deepEqual(await render(), high);
+    assert.equal((await render()).missing, "1");
+    assert.deepEqual(await render(undefined, true), high);
     assert.deepEqual(await readFile(join(root, scene)), source);
   },
 );

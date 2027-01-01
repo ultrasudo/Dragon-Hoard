@@ -17,6 +17,12 @@ function owner(target: PreviewTarget) {
 }
 
 export type SelectedPreview = PreviewBytes | { video: string };
+export interface BlendFrame {
+  quality: string;
+  image: Uint8Array;
+  missing: number;
+  names: string[];
+}
 
 // Gallery pages list IDs only. Read binary data on demand.
 export class PreviewStore {
@@ -43,6 +49,11 @@ export class PreviewStore {
    preview TEXT REFERENCES previews(id) ON DELETE CASCADE,
    part INTEGER NOT NULL, data BLOB NOT NULL, PRIMARY KEY(preview,part)
  ) WITHOUT ROWID;
+ CREATE TABLE IF NOT EXISTS blend_frames (
+   library TEXT NOT NULL, owner TEXT NOT NULL, path TEXT NOT NULL, quality TEXT NOT NULL,
+   image BLOB NOT NULL, missing INTEGER NOT NULL, names TEXT NOT NULL,
+   PRIMARY KEY(library,path,quality)
+ );
  DELETE FROM previews WHERE kind='upload' AND CAST(owner AS INTEGER)<unixepoch()-86400;
  CREATE INDEX IF NOT EXISTS preview_owner ON previews(library,kind,owner);
  CREATE TRIGGER IF NOT EXISTS remove_pack_previews AFTER DELETE ON packs
@@ -53,6 +64,52 @@ export class PreviewStore {
     this.readIds = db.prepare(
       "SELECT id FROM previews WHERE library=? AND kind=? AND owner=? ORDER BY priority DESC,rowid",
     );
+  }
+  // Keep inspector renders separate from the user's gallery. Prefer the
+  // selected quality, then the last render until the user requests another.
+  blendFrame(
+    library: string,
+    path: string,
+    quality: string,
+  ): BlendFrame | undefined {
+    const row = this.db
+      .prepare(
+        `
+      SELECT quality,image,missing,names FROM blend_frames
+      WHERE library=? AND path=? ORDER BY (quality=?) DESC,rowid DESC LIMIT 1
+    `,
+      )
+      .get(library, path, quality);
+    if (!row) return;
+    return {
+      quality: String(row.quality),
+      image: row.image as Uint8Array,
+      missing: Number(row.missing),
+      names: JSON.parse(String(row.names)),
+    };
+  }
+  saveBlendFrame(
+    library: string,
+    owner: string,
+    path: string,
+    frame: BlendFrame,
+  ) {
+    this.db
+      .prepare(
+        `
+      INSERT OR REPLACE INTO blend_frames(library,owner,path,quality,image,missing,names)
+      VALUES(?,?,?,?,?,?,?)
+    `,
+      )
+      .run(
+        library,
+        owner,
+        path,
+        frame.quality,
+        frame.image,
+        frame.missing,
+        JSON.stringify(frame.names),
+      );
   }
   // Rebuild the initial gallery from the sidecar on another computer. A
   // preview removed in this catalog stays removed on subsequent rescans.

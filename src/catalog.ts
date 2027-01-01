@@ -118,6 +118,11 @@ export class Catalog {
           .prepare("DELETE FROM " + table + " WHERE library=? AND path=?")
           .run(id, path);
       this.db
+        .prepare(
+          "DELETE FROM blend_frames WHERE library=? AND (owner=? OR path=?)",
+        )
+        .run(id, path, path);
+      this.db
         .prepare("DELETE FROM imported_previews WHERE library=? AND owner=?")
         .run(id, path);
       this.db

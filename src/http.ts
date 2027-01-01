@@ -132,13 +132,23 @@ export function createApp(
         res
           .writeHead(200, { "Content-Type": "application/json" })
           .end(JSON.stringify(data));
-      } else if (pathname === "/api/blend" && library && req.method === "GET") {
+      } else if (
+        pathname === "/api/blend" &&
+        library &&
+        (req.method === "GET" || req.method === "POST")
+      ) {
+        const refresh = req.method === "POST";
+        if (refresh && req.headers["x-hoard-library"] !== library.id) {
+          res.writeHead(409).end("Library changed. Refresh to continue.");
+          return;
+        }
         await serveBlend(
           res,
           searchParams,
           library,
           catalog,
           controller.signal,
+          refresh,
         );
       } else if (
         pathname === "/api/material-check" &&

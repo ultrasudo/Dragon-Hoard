@@ -2277,3 +2277,35 @@ test("parallel material folders retain sibling paths through import, rescan, off
   assert.equal(changed.status, 200, changed.ok ? "" : await changed.text());
   assert.equal(await readFile(join(root, set, height), "utf8"), "updated");
 });
+
+test("material checks compare the stored originals, guard the library and leave other folders alone", async (t) => {
+  const { base, library, send, root } = await setup(t);
+  const check = (folder: string, id = library.id) =>
+    fetch(base + "/api/material-check?" + new URLSearchParams({ folder }), {
+      headers: { authorization: "Bearer test", "x-hoard-library": id },
+    });
+  assert.equal((await check("Rock", "wrong")).status, 409);
+  assert.equal((await check("../Rock")).status, 400);
+  assert.equal(await (await check("Rock")).json(), null);
+  await send(importBody(credits, primary, [alternate], []));
+  assert.equal((await check("Tree")).status, 409);
+  const source = new File(["abc"], "Rock.sbs");
+  const model = { variants: [suggestVariant(source.name)], materials: [] };
+  assert.equal(
+    (await send(importBody(credits, source, [], [], terms, model), source.name))
+      .status,
+    201,
+  );
+  const stored = await (await check("rock")).json();
+  assert.equal(stored.path, "Rock/Rock.sbs");
+  assert.ok(stored.version);
+  assert.deepEqual(stored.hashes, {
+    "Rock/Rock.sbs":
+      "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+  });
+  await writeFile(join(root, stored.path), "xyz");
+  assert.notDeepEqual(
+    (await (await check("Rock")).json()).hashes,
+    stored.hashes,
+  );
+});

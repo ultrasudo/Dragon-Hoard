@@ -1,4 +1,5 @@
 import { serveFileEdits } from "./editFilesHttp";
+import { serveMaterialCheck } from "./materialCheck";
 import { canBeHdri } from "./hdri";
 import { serveBlend } from "./blender";
 import { serveArchive } from "./archives/http";
@@ -118,6 +119,19 @@ export function createApp(
         await serveBlend(
           res,
           searchParams,
+          library,
+          catalog,
+          controller.signal,
+        );
+      } else if (
+        pathname === "/api/material-check" &&
+        library &&
+        req.method === "GET"
+      ) {
+        await serveMaterialCheck(
+          req,
+          res,
+          searchParams.get("folder") ?? "",
           library,
           catalog,
           controller.signal,

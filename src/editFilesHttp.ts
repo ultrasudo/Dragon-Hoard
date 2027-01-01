@@ -65,7 +65,7 @@ async function inspect(library: Library, path: string) {
   }
 }
 
-async function inventory(
+export async function inventory(
   library: Library,
   catalog: Catalog,
   path: string,

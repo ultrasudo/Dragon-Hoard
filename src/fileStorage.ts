@@ -6,10 +6,14 @@ import { createHash } from "node:crypto";
 import { constants, createReadStream, createWriteStream } from "node:fs";
 import { copyFile, link, lstat, mkdir, unlink } from "node:fs/promises";
 
-export async function digest(file: string, signal: AbortSignal) {
+export async function digest(
+  file: string | AsyncIterable<Uint8Array>,
+  signal: AbortSignal,
+) {
   const hash = createHash("sha256");
-  for await (const block of createReadStream(file, { signal }))
-    hash.update(block);
+  const stream =
+    typeof file === "string" ? createReadStream(file, { signal }) : file;
+  for await (const block of stream) hash.update(block);
   return hash.digest("hex");
 }
 

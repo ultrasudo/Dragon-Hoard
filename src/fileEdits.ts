@@ -28,6 +28,14 @@ export interface FileInventory {
   affected: string[];
 }
 
+export interface StoredMaterial {
+  path: string;
+  files: AssetFiles;
+  hashes: Record<string, string>;
+  // File Station can compare originals but cannot atomically edit them.
+  version?: string;
+}
+
 export type FileChanges = Pick<
   AssetFiles,
   "formats" | "licenseFile" | "model" | "learning"

@@ -547,3 +547,47 @@ test("a lost connection while reading metadata never replaces the last good snap
     "synced",
   );
 });
+
+test("material comparisons read the File Station original without granting edit access", async (t) => {
+  const { files, request, state, gallery } = await setup(t);
+  const path = "Rock/Rock.sbs";
+  files.set(path, Buffer.from("abc"));
+  files.set(
+    path + ".dragon-hoard.json",
+    Buffer.from(
+      JSON.stringify({
+        version: 1,
+        creator: "",
+        source: "",
+        license: "",
+        tags: [],
+        files: {
+          formats: [],
+          previews: [],
+          model: {
+            variants: [{ name: "Rock.sbs", format: "SBS", quality: "Default" }],
+            materials: [],
+          },
+        },
+      }),
+    ),
+  );
+  await gallery();
+  state.downloads.length = 0;
+  const response = await request("/api/material-check?folder=Rock");
+  assert.equal(response.status, 200, response.ok ? "" : await response.text());
+  const stored = await response.json();
+  assert.equal(stored.version, undefined);
+  assert.deepEqual(stored.hashes, {
+    [path]: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+  });
+  assert.deepEqual(state.downloads, [path]);
+  assert.equal(
+    (
+      await request("/api/asset-files?path=" + path + "&action=save", {
+        method: "POST",
+      })
+    ).status,
+    403,
+  );
+});

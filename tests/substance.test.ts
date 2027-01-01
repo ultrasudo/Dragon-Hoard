@@ -1,3 +1,4 @@
+import { addMaterialDrop } from "../src/materialReimport";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { assetPaths, checkFiles, type AssetFiles } from "../src/assetFiles";
@@ -272,4 +273,51 @@ test("separate releases and overlapping names keep independent texture and depen
     assert.equal(await group.rows[0].file.text(), expected);
     assert.equal(group.rows[0].map, "Roughness");
   }
+});
+
+test("repeat drops in one dialog skip matching files and retain corrections, new maps and different sources", async () => {
+  const signal = new AbortController().signal;
+  const batch = {
+    "Substances/Rock/Rock.sbs": "source",
+    "Substances/Rock/dependencies/Noise.sbsar": "input",
+    "Materials/Rock/Rock.usd": "layer",
+    "Textures/png4k/Rock_normal.png": "map",
+    "Wood_basecolor.png": "color",
+  };
+  const first = await addMaterialDrop(
+    [],
+    await readTextureDrop([...fixture(batch), ...fixture(batch)], signal),
+    signal,
+  );
+  assert.equal(first.groups.length, 2);
+  assert.equal(first.duplicates, 5);
+  first.groups[0].rows[0].map = "Other";
+  const second = await addMaterialDrop(
+    first.groups,
+    await readTextureDrop(
+      fixture({ ...batch, "Textures/png2k/Rock_normal.png": "map" }),
+      signal,
+    ),
+    signal,
+  );
+  assert.equal(second.groups.length, 2);
+  assert.equal(second.duplicates, 5);
+  assert.equal(second.groups[0].rows.length, 2);
+  assert.equal(
+    second.groups[0].rows.find((row) => row.quality === "4K")!.map,
+    "Other",
+  );
+  assert.equal(second.groups[1].rows.length, 1);
+  const changed = await addMaterialDrop(
+    second.groups,
+    await readTextureDrop(
+      fixture({
+        ...batch,
+        "Substances/Rock/dependencies/Noise.sbsar": "other",
+      }),
+      signal,
+    ),
+    signal,
+  );
+  assert.equal(changed.groups.filter((g) => g.name === "Rock").length, 2);
 });

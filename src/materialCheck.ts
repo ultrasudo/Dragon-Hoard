@@ -2,7 +2,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { assetPaths } from "./assetFiles";
 import type { Catalog } from "./catalog";
 import { inventory } from "./editFilesHttp";
-import { editablePaths, type StoredMaterial } from "./fileEdits";
+import type { StoredMaterial } from "./fileEdits";
 import { digest, ImportError } from "./fileStorage";
 import { substanceFormat } from "./formats";
 import { validLibraryName, type Library } from "./library";
@@ -45,10 +45,13 @@ async function lookup(
   if (!files?.model)
     throw new ImportError("Rescan the library and try again.", 409);
   const hashes: Record<string, string> = {};
-  const license = assetPaths(path, files).licenseFile;
+  const { formats, model } = assetPaths(path, files);
   // Compare originals, even when a local offline copy is available.
-  for (const item of editablePaths(path, files)) {
-    if (item === license) continue;
+  for (const item of [
+    path,
+    ...formats,
+    ...model!.materials.map((m) => m.path),
+  ]) {
     signal.throwIfAborted();
     const source = library.synology
       ? await library.synology.open(item, signal)
@@ -79,6 +82,12 @@ export async function serveMaterialCheck(
     if (signal.aborted) return;
     if (error instanceof ImportError)
       res.writeHead(error.status).end(error.message);
+    else if ((error as NodeJS.ErrnoException).code === "ENOENT")
+      res
+        .writeHead(409)
+        .end(
+          "This material has missing files. Check the library before retrying.",
+        );
     else
       res
         .writeHead(500)

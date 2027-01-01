@@ -8,22 +8,19 @@ import { LicenseField } from "./LicensePicker";
 import { UploadBar } from "./UploadBar";
 import { postAssetFiles, type UploadProgress } from "./upload";
 import { importBody, type SavedLicense } from "./assetFiles";
-import { compareTextures, type TextureRow } from "./materialImport";
+import type { TextureRow } from "./materialImport";
 import {
   droppedFiles,
   readTextureDrop,
+  type TextureDrop,
   type TextureSource,
 } from "./textureDrop";
 import { bytes } from "./api";
 import { substanceFormat } from "./formats";
 import { reservedDependencyPath } from "./modelFiles";
 import { DependencyFields } from "./DependencyFields";
-import {
-  materialGroups,
-  groupUpload,
-  type MaterialGroup as Group,
-} from "./substanceImport";
-import { checkMaterial } from "./materialReimport";
+import { groupUpload, type MaterialGroup as Group } from "./substanceImport";
+import { addMaterialDrop, checkMaterial } from "./materialReimport";
 import "./materials.css";
 
 function groupFiles({ rows, project }: Group) {
@@ -106,36 +103,21 @@ export function ImportMaterials({
   const busy = !!progress;
   const count = groups.reduce((n, group) => n + groupFiles(group).length, 0);
   const conflict = problem(groups);
-  async function add(batch: TextureSource[]) {
-    if (pending.current || !batch.length) return;
+  async function add(batch: TextureSource[] | TextureDrop) {
+    if (pending.current || (Array.isArray(batch) && !batch.length)) return;
     const controller = new AbortController();
     pending.current = controller;
     setError("");
     setReading(true);
     try {
-      const input = await readTextureDrop(batch, controller.signal);
-      const result = await materialGroups(input, controller.signal);
+      const input = Array.isArray(batch)
+        ? await readTextureDrop(batch, controller.signal)
+        : batch;
+      const result = await addMaterialDrop(groups, input, controller.signal);
       if (controller.signal.aborted) return;
       setSkipped((n) => n + result.skipped);
-      setGroups((previous) => {
-        const next = previous.map((group) => ({
-          ...group,
-          rows: [...group.rows],
-        }));
-        for (const added of result.groups) {
-          const target = next.find(
-            (group) =>
-              keyOf(group.name) === keyOf(added.name) &&
-              (!added.project || !group.project),
-          );
-          if (target) {
-            target.project ??= added.project;
-            target.rows.push(...added.rows);
-          } else next.push({ ...added, rows: [...added.rows] });
-        }
-        for (const group of next) group.rows.sort(compareTextures);
-        return next;
-      });
+      setDuplicates((n) => n + result.duplicates);
+      setGroups(result.groups);
     } catch (reason) {
       if (!controller.signal.aborted) setError((reason as Error).message);
     } finally {
@@ -339,6 +321,7 @@ export function ImportMaterials({
                     {substanceFormat(project.primary.name) && (
                       <DependencyFields<File>
                         source={project.primary}
+                        materialDrop={add}
                         required={project.required}
                         items={project.dependencies}
                         change={(dependencies) => {

@@ -65,6 +65,8 @@ export async function readDroppedFiles(
   return { files, paths };
 }
 
+export type TextureDrop = Awaited<ReturnType<typeof readTextureDrop>>;
+
 export async function readTextureDrop(
   sources: TextureSource[],
   signal: AbortSignal,

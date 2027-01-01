@@ -1,3 +1,4 @@
+import type { TextureDrop } from "./textureDrop";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { assetPaths } from "./assetFiles";
@@ -9,11 +10,16 @@ import {
   type Material,
   type MaterialInput,
 } from "./modelFiles";
-import { groupUpload, type MaterialGroup } from "./substanceImport";
+import { compareTextures } from "./materialImport";
+import {
+  groupUpload,
+  materialGroups,
+  type MaterialGroup,
+} from "./substanceImport";
 
 // Read large texture maps in bounded chunks, including over plain HTTP
 // where the browser does not expose Web Crypto.
-export async function fileDigest(file: File, signal: AbortSignal) {
+async function fileDigest(file: File, signal: AbortSignal) {
   const hash = sha256.create();
   for await (const chunk of file.stream()) {
     signal.throwIfAborted();
@@ -25,6 +31,11 @@ export async function fileDigest(file: File, signal: AbortSignal) {
 const key = (path: string) => path.normalize().toLowerCase();
 const conflict = (message: string) => ({ kind: "conflict" as const, message });
 
+function mapKey(item: Material, materialSet?: string) {
+  if (item.dependency) return "input/" + key(item.path);
+  return "map/" + (materialSet ? "" : item.quality + "/") + key(item.path);
+}
+
 export async function planReimport(
   group: MaterialGroup,
   stored: StoredMaterial,
@@ -33,9 +44,10 @@ export async function planReimport(
   const { path, files, version, hashes } = stored;
   const model = files.model;
   const { project, rows } = group;
+  const textureOnly = !project;
   if (
     !model ||
-    Boolean(model.primaryMap) === Boolean(project) ||
+    Boolean(model.primaryMap) !== textureOnly ||
     model.materialSet !== project?.materialSet
   )
     return conflict("A different material uses this name. Choose a new name.");
@@ -45,12 +57,6 @@ export async function planReimport(
   const originals = new Map<string, string>();
   // A standalone color map can move from first to second in the incoming
   // list when a higher resolution is added. Match both positions alike.
-  function mapKey(item: Material) {
-    if (item.dependency) return "input/" + key(item.path);
-    return (
-      "map/" + (model?.materialSet ? "" : item.quality + "/") + key(item.path)
-    );
-  }
   if (model.primaryMap)
     originals.set(mapKey({ ...model.primaryMap, path: primary }), path);
   else originals.set("format/" + key(primary), path);
@@ -58,7 +64,10 @@ export async function planReimport(
     originals.set("format/" + key(name), existing.formats[i]),
   );
   model.materials.forEach((item, i) =>
-    originals.set(mapKey(item), existing.model!.materials[i].path),
+    originals.set(
+      mapKey(item, model.materialSet),
+      existing.model!.materials[i].path,
+    ),
   );
 
   const formats: File[] = [];
@@ -86,7 +95,7 @@ export async function planReimport(
     }
   }
   for (const item of [...(project?.dependencies ?? []), ...rows]) {
-    const match = await compare(mapKey(item), item.file);
+    const match = await compare(mapKey(item, model.materialSet), item.file);
     if (match === "changed") return changed(item.path);
     if (match === "new") materials.push(item);
   }
@@ -155,4 +164,88 @@ export async function checkMaterial(
   return stored
     ? planReimport(group, stored, signal)
     : { kind: "new" as const, duplicates: 0 };
+}
+
+export async function sameFile(
+  a: File | undefined,
+  b: File,
+  signal: AbortSignal,
+) {
+  if (!a || a.size !== b.size) return false;
+  return (
+    a === b || (await fileDigest(a, signal)) === (await fileDigest(b, signal))
+  );
+}
+
+type Project = NonNullable<MaterialGroup["project"]>;
+function projectFiles(project: Project) {
+  return new Map([
+    [project.primary.name, project.primary] as const,
+    ...project.formats.map((file) => [file.name, file] as const),
+    ...project.dependencies.map(({ path, file }) => [path, file] as const),
+  ]);
+}
+
+// Keep distinct releases separate if their graphs, formats or inputs differ.
+async function sameProject(a: Project, b: Project, signal: AbortSignal) {
+  if (a.materialSet !== b.materialSet || a.primary.name !== b.primary.name)
+    return false;
+  const old = projectFiles(a);
+  const incoming = projectFiles(b);
+  if (old.size !== incoming.size) return false;
+  for (const [path, file] of incoming)
+    if (!(await sameFile(old.get(path), file, signal))) return false;
+  return true;
+}
+
+export async function addMaterialDrop(
+  previous: MaterialGroup[],
+  input: TextureDrop,
+  signal: AbortSignal,
+) {
+  // A folder and its contents can arrive together. Resolve repeated paths
+  // before following any links so graph inputs stay attached to the source.
+  let duplicates = 0;
+  const files: File[] = [];
+  const paths = new Map<string, File>();
+  for (const file of input.files) {
+    const path = key(input.paths.get(file) ?? file.name);
+    if (await sameFile(paths.get(path), file, signal)) {
+      duplicates++;
+      continue;
+    }
+    files.push(file);
+    paths.set(path, file);
+  }
+  const result = await materialGroups({ ...input, files }, signal);
+  const groups = previous.map((group) => ({ ...group, rows: [...group.rows] }));
+  for (const added of result.groups) {
+    let target = groups.find(
+      (g) => key(g.name.trim()) === key(added.name.trim()),
+    );
+    if (target?.project && added.project) {
+      if (await sameProject(target.project, added.project, signal))
+        duplicates += projectFiles(added.project).size;
+      else target = undefined;
+    }
+    if (!target) {
+      target = { name: added.name, rows: [] };
+      groups.push(target);
+    }
+    target.project ??= added.project;
+    const set = target.project?.materialSet;
+    const maps = new Map(
+      target.rows.map((row) => [mapKey(row, set), row.file]),
+    );
+    for (const row of added.rows) {
+      const id = mapKey(row, set);
+      if (await sameFile(maps.get(id), row.file, signal)) duplicates++;
+      else {
+        target.rows.push(row);
+        maps.set(id, row.file);
+      }
+    }
+  }
+  for (const group of groups) group.rows.sort(compareTextures);
+  return { groups, duplicates, skipped: result.skipped };
 }

@@ -2434,6 +2434,12 @@ test("a material reimport sends only new maps, dependencies and formats, keeping
     kind: "unchanged",
     duplicates: 6,
   });
+  await rm(join(root, "Tile/Textures/png2k/Tile_normal.png"));
+  const missing = await fetch(base + "/api/material-check?folder=Tile", {
+    headers,
+  });
+  assert.equal(missing.status, 409);
+  assert.match(await missing.text(), /missing files/);
 });
 
 test("a higher resolution can become the suggested main map without replacing the existing material", async (t) => {

@@ -5,7 +5,10 @@ import {
   droppedFiles,
   readDroppedFiles,
   type TextureSource,
+  type TextureDrop,
 } from "./textureDrop";
+import { materialBranch } from "./materialLayout";
+import { sameFile } from "./materialReimport";
 import { dependency, references } from "./substanceImport";
 import type { MaterialInput } from "./modelFiles";
 
@@ -19,6 +22,7 @@ export function DependencyFields<T extends { name: string }>({
   error,
   replace,
   required,
+  materialDrop,
 }: {
   source: T;
   items: Input<T>[];
@@ -27,6 +31,7 @@ export function DependencyFields<T extends { name: string }>({
   error: (message: string) => void;
   replace?: (file: T | File, label: string) => ReactNode;
   required?: string[];
+  materialDrop?: (drop: TextureDrop) => Promise<void>;
 }) {
   const [declared, setDeclared] = useState<string[]>([]);
   const scan = useRef<AbortController | null>(null);
@@ -54,7 +59,7 @@ export function DependencyFields<T extends { name: string }>({
   }, [source, required]);
   const attached = new Set(items.map((item) => item.path));
   const wanted = (required ?? declared).filter((path) => !attached.has(path));
-  async function add(sources: TextureSource[]) {
+  async function add(sources: TextureSource[], dropped = false) {
     if (scan.current || !sources.length) return;
     const controller = new AbortController();
     scan.current = controller;
@@ -65,7 +70,21 @@ export function DependencyFields<T extends { name: string }>({
         controller.signal,
       );
       if (controller.signal.aborted) return;
-      const next = files.map((file) => {
+      // A full release dropped over this nested target still belongs to
+      // the material batch, never to one graph's dependencies.
+      if (
+        dropped &&
+        materialDrop &&
+        files.some(
+          (file) =>
+            materialBranch(paths.get(file) ?? "") || file.name === source.name,
+        )
+      ) {
+        await materialDrop({ files, paths, skipped: 0 });
+        return;
+      }
+      const next = [...items];
+      for (const file of files) {
         const matches = wanted.filter(
           (path) =>
             path.split("/").pop() === file.name &&
@@ -77,9 +96,15 @@ export function DependencyFields<T extends { name: string }>({
         );
         const path =
           paths.get(file) ?? (matches.length === 1 ? matches[0] : file.name);
-        return dependency(file, path);
-      });
-      change([...items, ...next]);
+        const prior = next.find((item) => item.path === path)?.file;
+        if (
+          prior instanceof File &&
+          (await sameFile(prior, file, controller.signal))
+        )
+          continue;
+        next.push(dependency(file, path));
+      }
+      if (!controller.signal.aborted) change(next);
     } catch (reason) {
       if (!controller.signal.aborted) error((reason as Error).message);
     } finally {
@@ -95,7 +120,7 @@ export function DependencyFields<T extends { name: string }>({
         event.stopPropagation();
         event.preventDefault();
         if (!event.currentTarget.closest("fieldset:disabled"))
-          void add(droppedFiles(event.dataTransfer));
+          void add(droppedFiles(event.dataTransfer), true);
       }}
     >
       <b>Dependencies ({items.length})</b>

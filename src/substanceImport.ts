@@ -12,9 +12,8 @@ import {
   type MaterialInput,
   type ModelUpload,
 } from "./modelFiles";
-import type { readTextureDrop } from "./textureDrop";
+import type { TextureDrop } from "./textureDrop";
 
-type Drop = Awaited<ReturnType<typeof readTextureDrop>>;
 interface MaterialProject {
   materialSet?: string;
   primary: File;
@@ -74,7 +73,7 @@ function resolveLink(from: string, ref: string) {
   return parts.join("/");
 }
 
-async function projectsFor({ files, paths }: Drop, signal: AbortSignal) {
+async function projectsFor({ files, paths }: TextureDrop, signal: AbortSignal) {
   const pathOf = (file: File) => paths.get(file) ?? file.name;
   const byPath = new Map<string, File>();
   const packages = files.filter(
@@ -221,7 +220,7 @@ function matchSetTexture(
   }
 }
 
-export async function materialGroups(input: Drop, signal: AbortSignal) {
+export async function materialGroups(input: TextureDrop, signal: AbortSignal) {
   const projects = await projectsFor(input, signal);
   const groups: MaterialGroup[] = [...projects];
   const taken = new Set(

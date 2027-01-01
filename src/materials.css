@@ -313,3 +313,28 @@ dialog[open]:has(> .texture-batch) {
     flex-direction: column;
   }
 }
+.live-material {
+  width: 100%;
+  min-width: 0;
+  text-align: center;
+}
+.surface-view {
+  margin-inline: auto;
+  touch-action: none;
+}
+.shape-picker {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 8px;
+  font-size: 12px;
+}
+.shape-picker .view-switch button {
+  padding: 6px;
+}
+.shape-picker .view-switch svg {
+  width: 16px;
+  height: 16px;
+}

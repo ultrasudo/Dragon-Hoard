@@ -3,7 +3,13 @@ import { test } from "node:test";
 import { defaultLayout, parseLayout } from "../src/layout";
 
 test("layout preferences round trip without trusting unknown or out-of-range values", () => {
-  const layout = { view: "list", size: 0, sidebar: false, details: false };
+  const layout = {
+    ...defaultLayout,
+    view: "list",
+    size: 0,
+    sidebar: false,
+    details: false,
+  };
   assert.deepEqual(parseLayout(layout), layout);
   assert.deepEqual(parseLayout(null), defaultLayout);
   assert.deepEqual(

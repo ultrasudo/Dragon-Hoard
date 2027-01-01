@@ -1,6 +1,16 @@
+export const previewModels = [
+  "Sphere",
+  "Cube",
+  "Cylinder",
+  "Torus",
+  "Plane",
+] as const;
+export type PreviewModel = (typeof previewModels)[number];
+
 export const defaultLayout = {
   view: "grid" as "grid" | "list",
   size: 2,
+  previewModel: "Sphere" as PreviewModel,
   sidebar: true,
   details: true,
 };
@@ -20,6 +30,9 @@ export function parseLayout(value: unknown): Layout {
       data.size <= 4
         ? data.size
         : defaultLayout.size,
+    previewModel:
+      previewModels.find((value) => value === data.previewModel) ??
+      defaultLayout.previewModel,
     sidebar: data.sidebar !== false,
     details: data.details !== false,
   };

@@ -1,3 +1,4 @@
+import type { PreviewModel } from "./layout";
 import { fileEditorTitle } from "./fileEdits";
 import type { ArchiveSummary } from "./archives/reader";
 import { ArchiveDetails } from "./archives/ArchiveDetails";
@@ -200,6 +201,8 @@ function Preview({
 export function Inspector({
   entry,
   mediaKey,
+  previewModel,
+  changeModel,
   offline,
   synology,
   request,
@@ -216,6 +219,8 @@ export function Inspector({
 }: {
   entry: Entry;
   mediaKey: string;
+  previewModel: PreviewModel;
+  changeModel: (model: PreviewModel) => void;
   library: string;
   offline: boolean;
   synology: boolean;
@@ -302,7 +307,12 @@ export function Inspector({
           (path === entry.path || entry.files?.model?.materialSet) &&
           materials.files.some((m) => !m.dependency && rasterFormat(m.path)) ? (
           <Suspense fallback="Loading maps…">
-            <MaterialPreview key={materials.level} files={materials.files} />
+            <MaterialPreview
+              key={materials.level}
+              files={materials.files}
+              model={previewModel}
+              changeModel={changeModel}
+            />
           </Suspense>
         ) : size === undefined ? (
           "Loading…"

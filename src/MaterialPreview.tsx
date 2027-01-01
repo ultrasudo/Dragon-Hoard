@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   DirectionalLight,
   Mesh,
@@ -6,7 +13,8 @@ import {
   PerspectiveCamera,
   PMREMGenerator,
   Scene,
-  SphereGeometry,
+  DoubleSide,
+  FrontSide,
   SRGBColorSpace,
   Texture,
   TextureLoader,
@@ -19,6 +27,12 @@ import { rasterFormat } from "./formats";
 import { identifyMap, type MapRole } from "./materialMaps";
 import type { Material } from "./modelFiles";
 import { surfaceMaps, unpackChannels } from "./surfaceMaps";
+
+import { Box, Cylinder, Globe, Square, Torus } from "lucide-react";
+import { previewModels, type PreviewModel } from "./layout";
+import { previewGeometry } from "./previewGeometry";
+
+const shapeIcons = { Sphere: Globe, Cube: Box, Cylinder, Torus, Plane: Square };
 
 type Maps = Map<MapRole, Material>;
 
@@ -74,7 +88,11 @@ export function surfaceMaterial(textures: Map<MapRole, Texture>) {
   return material;
 }
 
-function setup(container: HTMLDivElement, textures: Map<MapRole, Texture>) {
+function setup(
+  container: HTMLDivElement,
+  textures: Map<MapRole, Texture>,
+  initial: PreviewModel,
+) {
   const renderer = new WebGLRenderer({ antialias: true, alpha: true });
   const scene = new Scene();
   const camera = new PerspectiveCamera(40, 1, 0.1, 20);
@@ -94,45 +112,68 @@ function setup(container: HTMLDivElement, textures: Map<MapRole, Texture>) {
     scene.backgroundBlurriness = 0.2;
     scene.backgroundIntensity = 0.35;
   }
-  const geometry = new SphereGeometry(1, 96, 64);
-  scene.add(key, new Mesh(geometry, material));
+  const mesh = new Mesh(previewGeometry(initial), material);
+  material.side = initial === "Plane" ? DoubleSide : FrontSide;
+  scene.add(key, mesh);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   container.append(renderer.domElement);
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enablePan = false;
-  controls.minDistance = 1.3;
+  controls.minDistance = 1.55;
   controls.maxDistance = 6;
   const draw = () => renderer.render(scene, camera);
   controls.addEventListener("change", draw);
   const observer = new ResizeObserver(() => {
     const width = container.clientWidth;
+    if (!width) return;
     renderer.setSize(width, width);
     draw();
   });
   observer.observe(container);
-  return () => {
-    observer.disconnect();
-    controls.dispose();
-    geometry.dispose();
-    material.dispose();
-    light.dispose();
-    renderer.dispose();
-    renderer.domElement.remove();
+  return {
+    changeModel(model: PreviewModel) {
+      // Keep the live material, texture uploads and studio when swapping shapes.
+      const previous = mesh.geometry;
+      mesh.geometry = previewGeometry(model);
+      previous.dispose();
+      const side = model === "Plane" ? DoubleSide : FrontSide;
+      if (material.side !== side) {
+        material.side = side;
+        material.needsUpdate = true;
+      }
+      controls.reset();
+      draw();
+    },
+    dispose() {
+      observer.disconnect();
+      controls.dispose();
+      mesh.geometry.dispose();
+      material.dispose();
+      light.dispose();
+      renderer.dispose();
+      renderer.domElement.remove();
+    },
   };
 }
 
 function Surface({
   maps,
+  model,
   unavailable,
 }: {
   maps: Maps;
+  model: PreviewModel;
   unavailable: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [status, setStatus] = useState("loading");
+  const viewer = useRef<ReturnType<typeof setup> | null>(null);
+  const currentModel = useEffectEvent(() => model);
+  useEffect(() => {
+    viewer.current?.changeModel(model);
+  }, [model]);
   useEffect(() => {
     let stopped = false;
-    let dispose: (() => void) | undefined;
     const textures = new Map<MapRole, Texture>();
     setStatus("loading");
     async function render() {
@@ -149,7 +190,7 @@ function Surface({
       );
       if (stopped) return;
       if (!textures.size) return unavailable();
-      dispose = setup(ref.current!, textures);
+      viewer.current = setup(ref.current!, textures, currentModel());
       setStatus(textures.size === maps.size ? "ready" : "partial");
     }
     void render().catch(() => {
@@ -157,7 +198,8 @@ function Surface({
     });
     return () => {
       stopped = true;
-      dispose?.();
+      viewer.current?.dispose();
+      viewer.current = null;
       textures.forEach((texture) => texture.dispose());
     };
   }, [maps, unavailable]);
@@ -167,6 +209,7 @@ function Surface({
         ref={ref}
         className="surface-view"
         data-status={status}
+        data-model={model}
         aria-label="Drag to rotate material"
       >
         {status === "loading" && <span>Loading maps…</span>}
@@ -178,7 +221,15 @@ function Surface({
   );
 }
 
-export default function MaterialPreview({ files }: { files: Material[] }) {
+export default function MaterialPreview({
+  files,
+  model,
+  changeModel,
+}: {
+  files: Material[];
+  model: PreviewModel;
+  changeModel: (model: PreviewModel) => void;
+}) {
   const images = useMemo(
     () => files.filter((item) => !item.dependency && rasterFormat(item.path)),
     [files],
@@ -193,16 +244,42 @@ export default function MaterialPreview({ files }: { files: Material[] }) {
     path || (canShade ? "" : (maps.get("Base color") ?? images[0])?.path);
   return (
     <div className="map-preview">
-      {!selected && canShade ? (
-        <Surface maps={maps} unavailable={fallback} />
-      ) : selected && missing !== selected ? (
+      {canShade && (
+        <div className="live-material" hidden={!!selected}>
+          <Surface maps={maps} model={model} unavailable={fallback} />
+          <div className="shape-picker">
+            <span>{model}</span>
+            <div
+              className="view-switch"
+              role="group"
+              aria-label="Preview model"
+            >
+              {previewModels.map((shape) => {
+                const Icon = shapeIcons[shape];
+                return (
+                  <button
+                    key={shape}
+                    aria-label={shape}
+                    title={"Preview on " + shape.toLowerCase()}
+                    aria-pressed={model === shape}
+                    onClick={() => changeModel(shape)}
+                  >
+                    <Icon />
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+      {selected && missing !== selected ? (
         <img
           src={thumbnailUrl(selected)}
           alt={selected.split("/").pop()}
           onError={() => setMissing(selected)}
         />
       ) : (
-        <span>Map preview unavailable</span>
+        (selected || !canShade) && <span>Map preview unavailable</span>
       )}
       {failed && (
         <small>Surface preview unavailable. Showing individual maps.</small>

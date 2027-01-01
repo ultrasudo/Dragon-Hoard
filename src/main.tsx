@@ -506,6 +506,8 @@ function App() {
         <Inspector
           key={data.id + selected.path}
           mediaKey={mediaKey}
+          previewModel={layout.previewModel}
+          changeModel={(previewModel) => preferences.change({ previewModel })}
           request={data.drive ? request : undefined}
           offline={offline}
           synology={!!synology}

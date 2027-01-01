@@ -249,3 +249,27 @@ test("USD material definitions without a Substance source still own their maps a
     "4K",
   ]);
 });
+
+test("separate releases and overlapping names keep independent texture and dependency trees", async () => {
+  const input: Record<string, string> = {};
+  for (const release of ["6.0.0", "7.0.0"]) {
+    for (const name of ["Trim", "Trim_Metal"]) {
+      const owner = release + "/" + name;
+      input[release + "/Substances/" + name + "/" + name + ".sbs"] = "source";
+      input[release + "/Substances/" + name + "/dependencies/shared.sbsar"] =
+        owner;
+      input[release + "/Materials/" + name + "/" + name + ".usdc"] = owner;
+      input[release + "/Textures/png4k/" + name + "_roughness.png"] = owner;
+    }
+  }
+  const { groups, skipped } = await drop(input);
+  assert.equal(groups.length, 4);
+  assert.equal(skipped, 0);
+  for (const group of groups) {
+    assert.equal(group.rows.length, 1);
+    const expected = await group.project!.formats[0].text();
+    assert.equal(await group.project!.dependencies[0].file.text(), expected);
+    assert.equal(await group.rows[0].file.text(), expected);
+    assert.equal(group.rows[0].map, "Roughness");
+  }
+});

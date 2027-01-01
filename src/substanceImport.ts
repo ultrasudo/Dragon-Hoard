@@ -200,6 +200,27 @@ async function projectsFor({ files, paths }: Drop, signal: AbortSignal) {
   });
 }
 
+// Textures are shared by the whole release. Match the longest complete
+// name before a separator, so Trim and Trim_Metal never share a card.
+function matchSetTexture(
+  sets: ReadonlyMap<string, MaterialGroup>,
+  path: string,
+  file: string,
+) {
+  const texture = textureBranch(path);
+  if (!texture) return;
+  const stem = assetFolder(file);
+  const boundaries = [...stem.matchAll(/[_. -]+/g)].map((m) => m.index);
+  for (const end of [stem.length, ...boundaries.reverse()]) {
+    const group = sets.get(key(texture.root + stem.slice(0, end)));
+    if (group) {
+      const map =
+        end === stem.length ? "Base color" : identifyMap(file.slice(end)).map;
+      return { group, map, path: texture.path };
+    }
+  }
+}
+
 export async function materialGroups(input: Drop, signal: AbortSignal) {
   const projects = await projectsFor(input, signal);
   const groups: MaterialGroup[] = [...projects];
@@ -215,49 +236,22 @@ export async function materialGroups(input: Drop, signal: AbortSignal) {
   );
   const rows = await sortTextures(maps, signal, input.paths);
   const byName = new Map<string, MaterialGroup>();
-  // The texture tree is shared by every material in a release. Match a
-  // complete stem before a separator, preferring the longest possible name.
-  const sets = new Map<string, Map<string, (typeof projects)[number]>>();
-  for (const project of projects) {
-    if (!project.branch) continue;
-    const root = key(project.branch.root);
-    const names = sets.get(root) ?? new Map();
-    names.set(key(project.branch.set), project);
-    names.set(key(project.name), project);
-    sets.set(root, names);
+  const sets = new Map<string, MaterialGroup>();
+  for (const group of projects) {
+    if (group.branch) {
+      const { root, set } = group.branch;
+      sets.set(key(root + set), group);
+      sets.set(key(root + group.name), group);
+    }
   }
   for (const row of rows) {
     const name = key(row.group);
     const path = input.paths.get(row.file) ?? row.file.name;
-    const texture = textureBranch(path);
-    if (texture) {
-      const owners = sets.get(key(texture.root));
-      const stem = assetFolder(row.file.name);
-      let match = false;
-      if (owners) {
-        const boundaries = [...stem.matchAll(/[_. -]+/g)].map((m) => m.index);
-        for (const end of [stem.length, ...boundaries.reverse()]) {
-          const owner = owners.get(key(stem.slice(0, end)));
-          if (!owner) continue;
-          const role =
-            end === stem.length
-              ? "Base color"
-              : identifyMap(row.file.name.slice(end)).map;
-          owner.rows.push({
-            ...row,
-            path: texture.path,
-            map: role,
-            group: owner.name,
-          });
-          const link = "../../Textures/" + texture.path;
-          owner.project.required = owner.project.required.filter(
-            (ref) => key(ref) !== key(link),
-          );
-          match = true;
-          break;
-        }
-      }
-      if (match) continue;
+    const match = matchSetTexture(sets, path, row.file.name);
+    if (match) {
+      const { group, map, path: relative } = match;
+      group.rows.push({ ...row, path: relative, map, group: group.name });
+      continue;
     }
     const candidates = projects.filter((p) => path.startsWith(p.root));
     const owner =
@@ -278,6 +272,11 @@ export async function materialGroups(input: Drop, signal: AbortSignal) {
       groups.push(group);
     }
     group.rows.push(row);
+  }
+  for (const { project, rows } of projects) {
+    if (!project.materialSet) continue;
+    const links = new Set(rows.map((row) => key("../../Textures/" + row.path)));
+    project.required = project.required.filter((ref) => !links.has(key(ref)));
   }
   return {
     groups,

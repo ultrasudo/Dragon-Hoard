@@ -186,6 +186,27 @@ Drag several texture images or folders onto the library, or select several image
 3. Select a card and drag the sphere to inspect the surface. The preview uses thumbnails and supports normal maps (OpenGL or DirectX), color, roughness, metallic, occlusion, height as bump, opacity, emission and packed ORM or RMA maps. The dropdown shows the individual maps. When WebGL or a thumbnail is unavailable, you can still download the originals.
 4. Select **Material quality** to download **Texture maps (ZIP)** or keep that resolution offline. Expand the file count to download individual maps. To add more later, drop them into **Texture maps** under **Edit files & textures**.
 
+### Import a folder with Materials, Substances and Textures
+
+Drop the parent folder (for example, `7.0.0`) onto the library. You can also select the three sibling folders in Finder and drop them together. Keep the subfolders intact.
+
+```text
+7.0.0/
+  Materials/
+    Stone/Stone.usd
+  Substances/
+    Stone/Stone.sbs
+    Stone/dependencies/Noise.sbsar
+  Textures/
+    exr4k/Stone_height.exr
+    png4k/Stone_basecolor.png
+    png4k/Stone_normal.png
+```
+
+Dragon Hoard groups matching names into one card per material. It checks the image dimensions first and uses folder names like `exr4k` and `png4k` when dimensions are unavailable. Review the groups and select **Import**.
+
+Each card gets its own folder containing its part of the three trees. Relative links such as `../../Textures/png4k/Stone_normal.png` still point to the original map. Select **File format** to switch between USD and Substance. **All formats + maps (ZIP)** includes both formats, the dependencies and maps at the chosen resolution. A USD layer from `Materials/Stone/` can also have a material card without a Substance source.
+
 ### Shared HDRIs
 
 To use the same environment with a model and on its own, attach the EXR, HDR or TIFF under **Materials & textures** and check **HDRI card**. For an existing asset, open **Edit files & textures**, check the box beside the file and click **Save changes**. The file lives once in `Materials/Shared/`. The parent asset's JSON records the link so a fresh library scan can rebuild the card.

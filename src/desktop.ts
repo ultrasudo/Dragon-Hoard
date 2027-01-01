@@ -10,6 +10,7 @@ import {
   clipboard,
   dialog,
   ipcMain,
+  session,
   shell,
 } from "electron";
 import { randomUUID } from "node:crypto";
@@ -22,6 +23,7 @@ import {
   type SynologyAuth,
 } from "./synology";
 import { Library } from "./library";
+import { synologyTransport } from "./synologyTransport";
 import { createApp } from "./http";
 import {
   installedVersion,
@@ -30,6 +32,12 @@ import {
 } from "./updateNotes";
 
 async function start() {
+  // Use Chromium's system networking without sharing the gallery's session,
+  // cookies or local authorization header with the NAS.
+  function synologyClient(location: SynologyLocation) {
+    const network = session.fromPartition("synology", { cache: false });
+    return new Synology(location, synologyTransport(network));
+  }
   const lastLibrary = join(app.getPath("userData"), "last-library.txt");
   const cache = join(app.getPath("userData"), "Network");
   // Existing last-library.txt files contain a plain local path.
@@ -43,7 +51,7 @@ async function start() {
       library = Library.network(root.slice("network:".length), cache);
     else if (root.startsWith("synology:"))
       library = Library.synology(
-        new Synology(JSON.parse(root.slice("synology:".length))),
+        synologyClient(JSON.parse(root.slice("synology:".length))),
         cache,
       );
     else if (root) library = await Library.open(root);
@@ -131,7 +139,7 @@ async function start() {
         throw new Error("Invalid request");
       let client: Synology | undefined;
       try {
-        client = new Synology(location);
+        client = synologyClient(location);
         await client.login(auth);
         const next = Library.synology(client, cache);
         await switchLibrary(

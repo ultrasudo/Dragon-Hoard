@@ -3,7 +3,7 @@ import { bytes } from "./api";
 import { HdriPreview } from "./HdriPreview";
 import type { ImportFile } from "./inboxFiles";
 import type { TextureSize } from "./textureSize";
-import { hdriPreviewLimit } from "./limits";
+import { hdriPreviewLimit, hdriTimeout } from "./limits";
 
 type Result = { image: Blob; size?: TextureSize };
 
@@ -40,7 +40,7 @@ function review(
     dispose();
     finish();
   }
-  const timeout = setTimeout(failed, 30000);
+  const timeout = setTimeout(failed, hdriTimeout);
   worker.onmessage = ({ data }) => {
     dispose();
     finish(data);
@@ -138,7 +138,7 @@ export function HdriReview({
       ) : (
         <small role="status">
           {file.size > hdriPreviewLimit
-            ? "This file exceeds the 256 MiB preview limit. You can still import it."
+            ? `This file exceeds the ${hdriPreviewLimit / 1024 ** 3} GiB preview limit. You can still import it.`
             : current
               ? "Preview unavailable. You can still import the original file."
               : "Reading HDRI…"}

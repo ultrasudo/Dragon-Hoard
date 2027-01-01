@@ -1,6 +1,6 @@
 import { DataUtils } from "three";
-import { EXRLoader } from "three/addons/loaders/EXRLoader.js";
-import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
+import { exrStrips } from "./exrStrips";
+import { radianceStrips } from "./radianceStrips";
 import { TIFFLoader } from "three/addons/loaders/TIFFLoader.js";
 import { rasterFormat } from "./formats";
 import { hdriPixelLimit, hdriPreviewLimit } from "./limits";
@@ -13,7 +13,12 @@ export async function hdriDimensions(name: string, file: Blob) {
     async (limit, offset) =>
       new Uint8Array(await file.slice(offset, offset + limit).arrayBuffer()),
   );
-  if (size && size.width * size.height <= hdriPixelLimit) return size;
+  if (
+    size &&
+    Math.max(size.width, size.height) <= 16384 &&
+    size.width * size.height <= hdriPixelLimit
+  )
+    return size;
 }
 
 // Keep scene-linear values until after downsampling. The lookup also drops
@@ -29,6 +34,22 @@ function display(value: number) {
   );
 }
 
+async function* strips(name: string, file: Blob, size: TextureSize) {
+  switch (rasterFormat(name)) {
+    case "EXR":
+      yield* exrStrips(file, size);
+      return;
+    case "HDR":
+      yield* radianceStrips(file, size);
+      return;
+    case "TIFF":
+      yield new TIFFLoader().parse(await file.arrayBuffer());
+      return;
+    default:
+      throw new Error("Unsupported HDRI format");
+  }
+}
+
 /** Decode one bounded, upright display copy. Never change the source pixels. */
 export async function hdriImage(
   name: string,
@@ -37,57 +58,57 @@ export async function hdriImage(
 ) {
   const size = dimensions ?? (await hdriDimensions(name, file));
   if (!size) throw new Error("Unsupported HDRI size");
-  const format = rasterFormat(name);
-  const loader =
-    format === "EXR"
-      ? new EXRLoader()
-      : format === "HDR"
-        ? new HDRLoader()
-        : format === "TIFF"
-          ? new TIFFLoader()
-          : undefined;
-  const decoded = loader?.parse(await file.arrayBuffer());
-  const data = decoded?.data;
-  if (
-    !data ||
-    decoded.width !== size.width ||
-    decoded.height !== size.height ||
-    data.length !== size.width * size.height * 4
-  )
-    throw new Error("Invalid HDRI");
-
   const scale = Math.min(1, 1600 / Math.max(size.width, size.height));
   const width = Math.max(1, Math.round(size.width * scale));
   const height = Math.max(1, Math.round(size.height * scale));
   const rgba = new Uint8ClampedArray(width * height * 4);
-  // TIFFLoader supplies display bytes. The two HDR loaders supply half floats.
-  const hdr = data instanceof Uint16Array;
-  for (let y = 0; y < height; y++) {
-    const top = Math.floor((y * size.height) / height);
-    const bottom = Math.floor(((y + 1) * size.height) / height);
-    for (let x = 0; x < width; x++) {
-      const left = Math.floor((x * size.width) / width);
-      const right = Math.floor(((x + 1) * size.width) / width);
-      let r = 0,
-        g = 0,
-        b = 0;
-      for (let row = top; row < bottom; row++) {
-        // EXRLoader returns scanlines in GPU order, with the bottom row first.
-        const sy = decoded.flipY ? row : size.height - 1 - row;
-        let p = (sy * size.width + left) * 4;
-        for (let col = left; col < right; col++, p += 4) {
-          r += hdr ? half[data[p]] : data[p];
-          g += hdr ? half[data[p + 1]] : data[p + 1];
-          b += hdr ? half[data[p + 2]] : data[p + 2];
+  // A display pixel may span several strips. Only the unfinished row of
+  // linear sums must survive between decodes.
+  const sums = new Float64Array(width * 3);
+  const edges = Array.from({ length: width + 1 }, (_, x) =>
+    Math.floor((x * size.width) / width),
+  );
+  let row = 0,
+    top = 0,
+    y = 0;
+  for await (const decoded of strips(name, file, size)) {
+    const { data } = decoded;
+    if (
+      !data ||
+      !decoded.height ||
+      decoded.width !== size.width ||
+      row + decoded.height > size.height ||
+      data.length !== size.width * decoded.height * 4
+    )
+      throw new Error("Invalid HDRI");
+    const hdr = data instanceof Uint16Array;
+    for (let line = 0; line < decoded.height; line++) {
+      // EXRLoader returns scanlines in GPU order, with the bottom row first.
+      const sy = decoded.flipY ? line : decoded.height - line - 1;
+      let p = sy * size.width * 4;
+      for (let x = 0; x < width; x++) {
+        for (let col = edges[x]; col < edges[x + 1]; col++, p += 4) {
+          sums[x * 3] += hdr ? half[data[p]] : data[p];
+          sums[x * 3 + 1] += hdr ? half[data[p + 1]] : data[p + 1];
+          sums[x * 3 + 2] += hdr ? half[data[p + 2]] : data[p + 2];
         }
       }
-      const count = (right - left) * (bottom - top);
-      const index = (y * width + x) * 4;
-      rgba[index] = hdr ? display(r / count) : r / count;
-      rgba[index + 1] = hdr ? display(g / count) : g / count;
-      rgba[index + 2] = hdr ? display(b / count) : b / count;
-      rgba[index + 3] = 255;
+      row++;
+      if (row !== Math.floor(((y + 1) * size.height) / height)) continue;
+      for (let x = 0; x < width; x++) {
+        const count = (edges[x + 1] - edges[x]) * (row - top);
+        const index = (y * width + x) * 4;
+        for (let channel = 0; channel < 3; channel++) {
+          const value = sums[x * 3 + channel] / count;
+          rgba[index + channel] = hdr ? display(value) : value;
+        }
+        rgba[index + 3] = 255;
+      }
+      sums.fill(0);
+      top = row;
+      y++;
     }
   }
+  if (row !== size.height) throw new Error("Incomplete HDRI");
   return { width, height, rgba, size };
 }

@@ -229,7 +229,7 @@ Choose **Import asset** and select an EXR, Radiance HDR or TIFF file. The dialog
 
 Choose **Add to previews** in the enlarged flat view to include a display copy with a standalone import. For an existing HDRI, enlarge the image in the inspector and choose **Save view as preview** to share it beside the asset. A saved cover appears first when you reopen the card. **Open HDRI preview** shows the environment again.
 
-The preview decoder accepts files up to 256 MiB and 33,554,432 pixels (8192 × 4096). It reduces the longest edge to at most 1600 pixels and tone maps EXR and HDR brightness for standard displays. Larger or unsupported files can still be imported and downloaded unchanged.
+Preview panoramas up to **16K (16384 × 8192)** and 2 GiB. Dragon Hoard reads scanline EXR and Radiance HDR files in strips, averages the lighting and tone maps a display copy up to 1600 pixels wide. Tiled, deep and multipart EXRs use a separate decoder path limited to 256 MiB. You can still import and download the original when a preview is unavailable.
 
 To use the same environment with a model and on its own, attach the EXR, HDR or TIFF under **Materials & textures** and check **HDRI card**. For an existing asset, open **Edit files & textures**, check the box beside the file and click **Save changes**. The file lives once in `Materials/Shared/`. The parent asset's JSON records the link so a fresh library scan can rebuild the card.
 

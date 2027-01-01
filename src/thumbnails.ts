@@ -2,7 +2,7 @@ import type { PreviewBytes } from "./artwork";
 import { Worker } from "node:worker_threads";
 import { stat } from "node:fs/promises";
 import { rasterFormat } from "./formats";
-import { hdriPreviewLimit, inlineLimit } from "./limits";
+import { hdriPreviewLimit, hdriTimeout, inlineLimit } from "./limits";
 import { canBeHdri } from "./hdri";
 import type { MagickFormat } from "@imagemagick/magick-wasm";
 
@@ -29,7 +29,8 @@ function render(source: ThumbnailSource) {
       void thread.terminate();
       reject(new Error("Preview failed"));
     }
-    const timeout = setTimeout(failed, 15000);
+    const largeImage = "file" in source && canBeHdri(source.file);
+    const timeout = setTimeout(failed, largeImage ? hdriTimeout : 15000);
     thread.once("error", failed);
     thread.once("message", (bytes) => {
       clearTimeout(timeout);

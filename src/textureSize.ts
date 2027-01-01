@@ -14,7 +14,7 @@ export interface TextureSize {
 
 // OpenEXR stores the inclusive bounds of its pixels in a named attribute.
 // Skip other attributes by length, including any embedded binary data.
-function exrSize(bytes: Uint8Array, view: DataView) {
+export function* exrAttributes(bytes: Uint8Array, view: DataView) {
   const decoder = new TextDecoder();
   let offset = 8;
   function field() {
@@ -29,6 +29,15 @@ function exrSize(bytes: Uint8Array, view: DataView) {
     const type = field();
     const length = view.getUint32(offset, true);
     offset += 4;
+    if (offset + length > bytes.length)
+      throw new Error("Incomplete EXR header");
+    yield { name, type, length, offset };
+    offset += length;
+  }
+}
+
+function exrSize(bytes: Uint8Array, view: DataView) {
+  for (const { name, type, length, offset } of exrAttributes(bytes, view)) {
     if (name === "dataWindow" && type === "box2i" && length === 16) {
       const coordinate = (i: number) => view.getInt32(offset + i * 4, true);
       return {
@@ -36,7 +45,6 @@ function exrSize(bytes: Uint8Array, view: DataView) {
         height: coordinate(3) - coordinate(1) + 1,
       };
     }
-    offset += length;
   }
 }
 

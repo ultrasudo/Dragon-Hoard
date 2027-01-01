@@ -5,6 +5,7 @@ export const imageLimit = maxUploadBytes / 1024 / 1024 + " MiB";
 export const maxVideoBytes = 256 * 1024 * 1024;
 export const videoLimit = maxVideoBytes / 1024 / 1024 + " MiB";
 export const inlineLimit = 64 * 1024 * 1024;
-// Allow 8K environment maps while bounding the decoder's working set.
-export const hdriPreviewLimit = 256 * 1024 * 1024;
-export const hdriPixelLimit = 8192 * 4096;
+// A 16K panorama has 128 megapixels. A full-float RGB EXR can exceed 1 GiB.
+export const hdriPreviewLimit = 2 * 1024 ** 3;
+export const hdriPixelLimit = 16384 * 8192;
+export const hdriTimeout = 90_000;

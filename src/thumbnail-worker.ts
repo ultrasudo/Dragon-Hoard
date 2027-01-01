@@ -3,7 +3,7 @@ import { parentPort } from "node:worker_threads";
 import { openAsBlob, readFileSync } from "node:fs";
 import { canBeHdri, suggestHdri } from "./hdri";
 import { hdriDimensions, hdriImage } from "./hdriImage";
-import { inlineLimit } from "./limits";
+import { inlineLimit, maxPreviewPixels } from "./limits";
 import {
   ImageMagick,
   MagickFormat,
@@ -25,10 +25,10 @@ await initializeImageMagick(
 
 // Cache a single panorama for the card, inspector and enlarged view. Texture
 // maps must still go through the ordinary thumbnail path, without tone mapping.
-async function panorama(file: string) {
+async function panorama(file: string, hdri: boolean) {
   const blob = await openAsBlob(file);
   const size = await hdriDimensions(file, blob);
-  if (size && suggestHdri(file, size, "Auto")) {
+  if (size && (hdri || suggestHdri(file, size, "Auto"))) {
     try {
       const { rgba, width, height } = await hdriImage(file, blob, size);
       const settings = new MagickReadSettings({
@@ -51,7 +51,7 @@ parentPort!.on("message", async (source: ThumbnailSource) => {
   try {
     const upload = source instanceof Uint8Array;
     if (!upload && canBeHdri(source.file)) {
-      const image = await panorama(source.file);
+      const image = await panorama(source.file, source.hdri);
       if (image) {
         parentPort!.postMessage({ thumb: image, image });
         return;
@@ -64,7 +64,7 @@ parentPort!.on("message", async (source: ThumbnailSource) => {
       frameCount: 1,
     });
     const info = MagickImageInfo.create(data, settings);
-    const pixelLimit = upload ? 40_000_000 : 8192 * 8192;
+    const pixelLimit = upload ? maxPreviewPixels : 8192 * 8192;
     if (
       !info.width ||
       !info.height ||

@@ -2697,3 +2697,86 @@ test("releasing an inherited HDRI keeps the model and its license available offl
   );
   assert.equal((await gallery("kind=HDRIs&view=local")).matched, 0);
 });
+
+test("standalone HDRI packs keep alternate formats, cover and classification across edits and a fresh scan", async (t) => {
+  const { send, gallery, base, library, root } = await setup(t);
+  const main = new File(["environment"], "NightEnvironmentHDRI013_16K_HDR.exr");
+  const tone = new File(
+    ["display"],
+    "NightEnvironmentHDRI013_16K_TONEMAPPED.jpg",
+  );
+  const thumb = new File([png], "NightEnvironmentHDRI013.png");
+  const bundle = importBody(
+    credits,
+    main,
+    [tone],
+    [thumb],
+    terms,
+    undefined,
+    [],
+    undefined,
+    true,
+  );
+  const response = await send(bundle, main.name);
+  assert.equal(response.status, 201, response.ok ? "" : await response.text());
+  const { path } = await response.json();
+  const page = await gallery("kind=HDRIs&refresh=1");
+  assert.equal(page.total, 1);
+  assert.equal(page.matched, 1);
+  const [asset] = page.assets;
+  assert.equal(asset.path, path);
+  assert.equal(asset.hdri, undefined);
+  assert.equal(asset.files?.hdri, true);
+  assert.ok(asset.files?.formats[0].endsWith("/Formats/" + tone.name));
+  assert.equal(asset.previews.length, 1);
+  assert.equal(asset.details.license, credits.license);
+  const { load, save } = fileEditor(base, library, path);
+  const { version, items, files } = await load();
+  const edit = await save({
+    version,
+    files: { formats: [], licenseFile: files.licenseFile },
+    sources: [items[0].path, items[2].path],
+  });
+  assert.equal(edit.status, 200, edit.ok ? "" : await edit.text());
+  const fresh = new Catalog();
+  t.after(() => fresh.close());
+  const restored = await fresh.gallery(
+    await Library.open(root),
+    new URLSearchParams("kind=HDRIs"),
+  );
+  assert.equal(restored.matched, 1);
+  assert.deepEqual(restored.assets[0].files?.formats, []);
+  assert.equal(restored.assets[0].previews.length, 1);
+  assert.equal(restored.assets[0].details.creator, credits.creator);
+  assert.equal((await send(bundle, "invalid.png")).status, 400);
+});
+
+test("an explicit HDRI choice overrides a material-like filename in the gallery and thumbnail worker", async (t) => {
+  const { send, gallery, get } = await setup(t);
+  const main = new File(
+    [
+      "#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 1 +X 2\n",
+      new Uint8Array([255, 0, 0, 128, 0, 255, 0, 128]),
+    ],
+    "Sun_glow.hdr",
+  );
+  const bundle = importBody(
+    credits,
+    main,
+    [],
+    [],
+    undefined,
+    undefined,
+    [],
+    undefined,
+    true,
+  );
+  const response = await send(bundle, main.name);
+  assert.equal(response.status, 201);
+  const [asset] = (await gallery("kind=HDRIs")).assets;
+  const url = assetArt(asset);
+  assert.ok(url?.includes("hdri=1"));
+  const preview = await get(url!);
+  assert.equal(preview.status, 200);
+  assert.equal(preview.headers.get("content-type"), "image/webp");
+});

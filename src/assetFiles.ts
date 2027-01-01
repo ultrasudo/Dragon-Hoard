@@ -1,3 +1,4 @@
+import { canBeHdri } from "./hdri";
 import { materialRoot, setFile, usdLayer } from "./materialLayout";
 import type { UnrealFile } from "./unrealImport";
 import { unrealProject } from "./unreal";
@@ -24,6 +25,8 @@ export interface AssetFiles {
   formats: string[];
   previews: string[];
   licenseFile?: string;
+  // Standalone environment, independent of any model-owned HDRI links.
+  hdri?: true;
   model?: ModelFiles;
   learning?: LearningFiles;
 }
@@ -74,6 +77,14 @@ export function checkFiles(
   names(value.formats, variants);
   names(value.previews);
   if (value.licenseFile !== undefined) names([value.licenseFile]);
+  if (
+    value.hdri !== undefined &&
+    (value.hdri !== true ||
+      !canBeHdri(primary) ||
+      value.model ||
+      value.learning)
+  )
+    throw new Error("Choose an EXR, HDR or TIFF file as the main HDRI.");
   if (value.learning !== undefined) {
     if (value.model) throw new Error("A model cannot also be a tutorial.");
     checkLearning(value.learning, primary, valid);
@@ -88,9 +99,14 @@ export function checkFiles(
   if (
     Object.keys(value).some(
       (key) =>
-        !["formats", "previews", "licenseFile", "model", "learning"].includes(
-          key,
-        ),
+        ![
+          "formats",
+          "previews",
+          "licenseFile",
+          "model",
+          "learning",
+          "hdri",
+        ].includes(key),
     )
   )
     throw new Error("Unknown attachment type.");
@@ -101,6 +117,7 @@ export function assetPaths(primary: string, files: AssetFiles): AssetFiles {
   const folder = materialRoot(primary, set);
   const inputs = set ? folder + "Substances/" + set + "/" : folder;
   return {
+    ...(files.hdri && { hdri: true }),
     model: files.model && {
       ...files.model,
       materials: files.model.materials.map((item) => ({
@@ -165,12 +182,14 @@ export function importBody(
   model?: ModelUpload,
   unreal: UnrealFile[] = [],
   learning?: LearningUpload,
+  hdri?: true,
 ) {
   const files: AssetFiles = {
     formats: formats.map((file) => file.name),
     previews: previews.map((file) => file.name),
     licenseFile: licenseFile?.name,
     learning: learningNames(learning),
+    hdri,
     model: model && {
       ...model,
       materials: model.materials.map(materialMetadata),

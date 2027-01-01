@@ -225,6 +225,12 @@ If a file at the same path has changed, that material stays in the dialog for re
 
 ### HDRI previews and shared files
 
+Drop a single environment folder onto the library or select its files together with **Import asset**. **Pack type** shows what Auto detected. Choose **HDRI** or **Material** to override it before editing. Switching type starts over with the original selection. A single EXR, HDR or TIFF also offers **Single asset**.
+
+For example, dropping `NightEnvironmentHDRI013_16K_HDR.exr`, `NightEnvironmentHDRI013_16K_TONEMAPPED.jpg`, `NightEnvironmentHDRI013.webp` and `NightEnvironmentHDRI013.png` together creates one card under **HDRIs**. The EXR is the main file, the tone-mapped panorama goes in **Other formats** and the two square images become **Previews**. The largest preview is the suggested cover. Use the star to choose a different one. A single recognizable license document such as `LICENSE.txt` fills **License file**.
+
+Auto checks for matching names, environment hints and 2∶1 dimensions. Named surface maps and different environments stay in the material review. Import separate environments one at a time. If several resolutions share a name stem, **Main HDRI** lets you change the suggested primary. The other sizes stay on the same card under **File format**. The JSON alongside the asset preserves the HDRI classification on other computers.
+
 Choose **Import asset** and select an EXR, Radiance HDR or TIFF file. The dialog shows a preview and the original dimensions before upload. Use **Add formats** for other resolutions, then switch between them in the preview. Click the image to enlarge it. For a 2∶1 panorama, choose **View 360°** and drag to look around. The flat view works without WebGL.
 
 Choose **Add to previews** in the enlarged flat view to include a display copy with a standalone import. For an existing HDRI, enlarge the image in the inspector and choose **Save view as preview** to share it beside the asset. A saved cover appears first when you reopen the card. **Open HDRI preview** shows the environment again.

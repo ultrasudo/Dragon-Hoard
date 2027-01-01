@@ -12,7 +12,7 @@ import { inlineLimit } from "./limits";
 import type { LinkedFile, ModelView } from "./modelPreview";
 import { SaveView, type PreviewOwner } from "./SaveView";
 import { BlendPreview } from "./BlendPreview";
-import { hdriCandidate } from "./hdri";
+import { canBeHdri, hdriCandidate } from "./hdri";
 import { HdriPreview } from "./HdriPreview";
 import { usdLayer } from "./materialLayout";
 import {
@@ -151,7 +151,10 @@ function Preview({
       )
     );
   }
-  if (entry.hdri || hdriCandidate(entry.name)) {
+  if (
+    entry.hdri ||
+    (entry.files?.hdri ? canBeHdri(entry.name) : hdriCandidate(entry.name))
+  ) {
     if (entry.path === owner.path && savedStill(entry) && cover && !openHdri)
       return (
         <>
@@ -166,7 +169,7 @@ function Preview({
     return (
       <HdriPreview
         name={entry.name}
-        src={thumbnailUrl(entry.path)}
+        src={thumbnailUrl(entry.path, entry.files?.hdri)}
         owner={owner}
       />
     );

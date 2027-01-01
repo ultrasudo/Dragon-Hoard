@@ -58,10 +58,12 @@ type Review = {
 export function HdriReview({
   files: candidates,
   library = "",
+  choosePrimary,
   save,
 }: {
   files: ImportFile[];
   library?: string;
+  choosePrimary?: (file: ImportFile) => void;
   save?: (file: File) => void;
 }) {
   const [cache] = useState(() => new WeakMap<ImportFile, Result>());
@@ -106,7 +108,11 @@ export function HdriReview({
   return (
     <section className="hdri-review" aria-label="HDRI preview">
       <div>
-        <b>HDRI preview</b>
+        <b>
+          {choosePrimary && candidates.length > 1
+            ? "Main HDRI"
+            : "HDRI preview"}
+        </b>
         {size && (
           <small>
             {size.width} × {size.height}
@@ -115,9 +121,11 @@ export function HdriReview({
       </div>
       {candidates.length > 1 ? (
         <select
-          aria-label="HDRI file"
+          aria-label={choosePrimary ? "Main HDRI" : "HDRI file"}
           value={candidates.indexOf(file)}
-          onChange={(event) => select(candidates[Number(event.target.value)])}
+          onChange={(event) =>
+            (choosePrimary ?? select)(candidates[Number(event.target.value)])
+          }
         >
           {candidates.map((item, index) => (
             <option key={index} value={index}>

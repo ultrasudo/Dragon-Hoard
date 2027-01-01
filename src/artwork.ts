@@ -33,8 +33,10 @@ export function previewUrl(id: string, thumbnail = false) {
     (thumbnail ? "&thumb" : "")
   );
 }
-export function thumbnailUrl(path: string) {
-  return "/api/thumbnail?" + new URLSearchParams({ path });
+export function thumbnailUrl(path: string, hdri = false) {
+  const params = new URLSearchParams({ path });
+  if (hdri) params.set("hdri", "1");
+  return "/api/thumbnail?" + params;
 }
 export function packArt(pack: Pack) {
   const cover = coverId(pack.previews);
@@ -76,5 +78,6 @@ export function assetArt(
     const map = color ?? maps[0];
     if (map) return thumbnailUrl(map.path);
   }
-  if (rasterFormat(asset.name)) return thumbnailUrl(asset.path);
+  if (rasterFormat(asset.name))
+    return thumbnailUrl(asset.path, asset.files?.hdri);
 }

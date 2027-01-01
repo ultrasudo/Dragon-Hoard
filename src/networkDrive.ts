@@ -182,10 +182,16 @@ export class NetworkDrive {
     };
   }
 
-  async thumbnail(library: Library, path: string, signal: AbortSignal) {
+  async thumbnail(
+    library: Library,
+    path: string,
+    signal: AbortSignal,
+    hdri = false,
+  ) {
+    const key = hdri ? "/hdri/" + path : path;
     const saved = this.db
       .prepare("SELECT data,scanned FROM thumbnails WHERE path=?")
-      .get(path);
+      .get(key);
     const stamp = this.scannedAt;
     // Refresh stale thumbnails lazily. A rescan must not evict thumbnails
     // for folders the artist has not revisited before disconnecting.
@@ -200,7 +206,8 @@ export class NetworkDrive {
       if (this.synology && this.online && !(await this.copies.find(path))) {
         const bytes = await this.synology.thumbnail(path, signal);
         image = (await preparePreview(bytes, signal)).thumb;
-      } else image = await thumbnail(await library.mediaFile(path), signal);
+      } else
+        image = await thumbnail(await library.mediaFile(path), signal, hdri);
     } catch (error) {
       if (cached instanceof Uint8Array && !signal.aborted) return cached;
       throw error;
@@ -210,7 +217,7 @@ export class NetworkDrive {
         .prepare(
           "INSERT OR REPLACE INTO thumbnails(path,data,scanned) VALUES(?,?,?)",
         )
-        .run(path, image, stamp);
+        .run(key, image, stamp);
       this.db.exec(
         "DELETE FROM thumbnails WHERE rowid <= (SELECT rowid FROM thumbnails ORDER BY rowid DESC LIMIT 1 OFFSET 2048)",
       );

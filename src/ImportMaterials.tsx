@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Plus, X } from "lucide-react";
 import { Dialog } from "./Dialog";
 import { FileChip, Picker } from "./ImportPicker";
@@ -101,12 +101,14 @@ function problem(groups: Group[]) {
 
 export function ImportMaterials({
   files,
+  packType,
   library,
   close,
   imported,
   notice,
 }: {
-  files: TextureSource[];
+  files: TextureDrop;
+  packType?: ReactNode;
   library: string;
   close: () => void;
   imported: (path?: string) => void;
@@ -316,6 +318,7 @@ export function ImportMaterials({
         }}
       >
         <fieldset disabled={busy || reading}>
+          {!saved.length && packType}
           {unassigned.map((file, index) => (
             <div className="import-row" key={index}>
               <FileChip

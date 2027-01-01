@@ -7,7 +7,7 @@ import { UploadBar } from "./UploadBar";
 import { Dialog } from "./Dialog";
 import { AttachmentField } from "./AttachmentField";
 import { HdriReview } from "./HdriReview";
-import { hdriCandidate } from "./hdri";
+import { canBeHdri, hdriCandidate } from "./hdri";
 import {
   fileEditorTitle,
   editBody,
@@ -394,7 +394,9 @@ function FileForm({
           )}
           <HdriReview
             files={[
-              ...[primary, ...formats].filter((f) => hdriCandidate(f.name)),
+              ...[primary, ...formats].filter((f) =>
+                current.files.hdri ? canBeHdri(f.name) : hdriCandidate(f.name),
+              ),
               ...model.materials.filter((m) => m.hdri).map((m) => m.file),
             ].flatMap((item) =>
               item instanceof File ? [item] : (replacements.get(item) ?? []),

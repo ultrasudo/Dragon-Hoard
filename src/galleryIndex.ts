@@ -18,7 +18,7 @@ interface Row {
 }
 
 function galleryKind(entry: Entry, archive?: ArchiveSummary): Kind {
-  if (entry.hdri) return "HDRIs";
+  if (entry.hdri || entry.files?.hdri) return "HDRIs";
   const primary = assetKind(entry.name);
   if (primary === "Video" && entry.files?.learning) return "Tutorials";
   const model = entry.files?.model;
@@ -140,6 +140,7 @@ export class GalleryIndex {
           : [
               entry.path,
               entry.hdri?.owner,
+              entry.files?.hdri ? "hdri" : undefined,
               ...(entry.hdri
                 ? ["hdri", ...Object.values(entry.hdri.resolutions)]
                 : []),

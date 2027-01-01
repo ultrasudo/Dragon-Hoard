@@ -6,7 +6,7 @@ import { UnrealImportFields } from "./UnrealImportFields";
 import { UnityImport, useUnityReview } from "./unity/UnityImport";
 import type { UnityLicense } from "./unity/review";
 import { NetworkImport } from "./NetworkImport";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { FolderOpen, Link2, Upload } from "lucide-react";
 import { bytes } from "./api";
 import { postAssetFiles, type UploadProgress } from "./upload";
@@ -24,9 +24,15 @@ import { FileChip, Picker } from "./ImportPicker";
 import { MaterialFields, VariantFields, useModelImport } from "./ImportModel";
 import { ImportPreviews } from "./ImportPreviews";
 import { HdriReview } from "./HdriReview";
-import { hdriCandidate } from "./hdri";
+import { canBeHdri, hdriCandidate } from "./hdri";
+import { inspectHdriPack, type HdriPack } from "./hdriPack";
 import "./import.css";
-import { droppedFiles, type TextureSource } from "./textureDrop";
+import {
+  droppedFiles,
+  readTextureDrop,
+  type TextureDrop,
+  type TextureSource,
+} from "./textureDrop";
 import { ImportMaterials } from "./ImportMaterials";
 
 interface Props {
@@ -39,7 +45,11 @@ export function ImportAsset(props: Props) {
   const [textures, setTextures] = useState<TextureSource[]>();
   const [dragging, setDragging] = useState(false);
   function chooseFiles(files: TextureSource[]) {
-    if (files.length === 1 && files[0] instanceof File) {
+    if (
+      files.length === 1 &&
+      files[0] instanceof File &&
+      !canBeHdri(files[0].name)
+    ) {
       setFile(files[0]);
     } else if (
       files.some(
@@ -119,16 +129,14 @@ export function ImportAsset(props: Props) {
       </Picker>
       {dragging && (
         <div className="texture-drop">
-          Drop an asset, texture maps or material folders
+          Drop an asset, HDRI pack or material files
         </div>
       )}
       {textures && (
-        <ImportMaterials
+        <ImageImport
           key={props.library.id}
-          files={textures}
-          library={props.library.id}
-          imported={props.imported}
-          notice={props.notice}
+          {...props}
+          sources={textures}
           close={() => setTextures(undefined)}
         />
       )}
@@ -210,19 +218,117 @@ export function ImportAsset(props: Props) {
   );
 }
 
+type PackType = "Auto" | "HDRI" | "Material" | "Single asset";
+
+function ImageImport({
+  sources,
+  close,
+  ...props
+}: Props & { sources: TextureSource[]; close: () => void }) {
+  const [selection, setSelection] = useState<{
+    drop: TextureDrop;
+    pack?: HdriPack;
+  }>();
+  const [error, setError] = useState("");
+  const [choice, setChoice] = useState<PackType>("Auto");
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    async function read() {
+      const drop = await readTextureDrop(sources, signal);
+      const pack = await inspectHdriPack(drop, signal);
+      if (!signal.aborted) setSelection({ drop, pack });
+    }
+    read().catch((reason) => {
+      if (!signal.aborted) setError((reason as Error).message);
+    });
+    return () => controller.abort();
+  }, [sources]);
+
+  if (!selection)
+    return (
+      <Dialog title="Import asset" busy={false} close={close}>
+        <p role={error ? "alert" : "status"}>{error || "Checking files…"}</p>
+        <footer>
+          <button className="cancel" onClick={close}>
+            {error ? "Close" : "Cancel"}
+          </button>
+        </footer>
+      </Dialog>
+    );
+
+  const { drop, pack } = selection;
+  const single = sources.length === 1 && sources[0] instanceof File;
+  const detected = pack?.detected
+    ? "HDRI"
+    : single
+      ? "Single asset"
+      : "Material";
+  const type = choice === "Auto" ? detected : choice;
+  const packType = pack && (
+    <div className="pack-type">
+      <label className="field">
+        Pack type
+        <select
+          value={choice}
+          onChange={(event) => setChoice(event.target.value as PackType)}
+        >
+          <option value="Auto">Auto · {detected}</option>
+          <option>HDRI</option>
+          <option>Material</option>
+          {single && <option>Single asset</option>}
+        </select>
+      </label>
+      <small>Changing type starts over with the original files.</small>
+    </div>
+  );
+  if (type === "Material")
+    return (
+      <ImportMaterials
+        files={drop}
+        packType={packType}
+        library={props.library.id}
+        imported={props.imported}
+        notice={props.notice}
+        close={close}
+      />
+    );
+  return (
+    <ImportDialog
+      key={type}
+      {...props}
+      file={pack?.primary ?? drop.files[0]}
+      pack={type === "HDRI" ? pack : undefined}
+      packType={packType}
+      skipped={
+        drop.skipped -
+        (pack?.license && !drop.files.includes(pack.license) ? 1 : 0)
+      }
+      close={close}
+    />
+  );
+}
+
 function ImportDialog({
   library,
   imported,
-  file,
+  file: original,
+  pack,
+  packType,
+  skipped: skippedFiles = 0,
   batch,
   project,
   close,
 }: Props & {
   file: ImportFile;
+  pack?: HdriPack;
+  packType?: ReactNode;
+  skipped?: number;
   batch?: InboxBatch;
   project?: ReturnType<typeof selectProject>;
   close: () => void;
 }) {
+  const [file, setFile] = useState(original);
   const [members, setMembers] = useState<UnrealFile[]>(
     () =>
       project?.members ??
@@ -237,10 +343,14 @@ function ImportDialog({
     source: batch?.source ?? "",
     license: "",
   });
-  const [formats, setFormats] = useState<ImportFile[]>(batch?.formats ?? []);
-  const [previews, setPreviews] = useState<File[]>([]);
+  const [formats, setFormats] = useState<ImportFile[]>(
+    pack?.formats ?? batch?.formats ?? [],
+  );
+  const [previews, setPreviews] = useState<File[]>(pack?.previews ?? []);
   const [learning, setLearning] = useState<LearningUpload>();
-  const [licenseFile, setLicenseFile] = useState<File | SavedLicense>();
+  const [licenseFile, setLicenseFile] = useState<
+    File | SavedLicense | undefined
+  >(pack?.license);
   const [packageLicense, setPackageLicense] = useState<UnityLicense>();
   const suggestedLicense = useRef(false);
   const licenseEdited = useRef(false);
@@ -263,6 +373,7 @@ function ImportDialog({
   const destination = name.trim();
   const model = useModelImport(file, formats, destination, batch?.materials);
   const grouped = !!(
+    pack ||
     batch ||
     members.length ||
     unrealProject(file.name) ||
@@ -283,6 +394,14 @@ function ImportDialog({
     ...learningItems(learning).map((item) => item.file),
     ...(licenseFile instanceof File ? [licenseFile] : []),
   ];
+
+  function choosePrimary(next: ImportFile) {
+    if (next === file) return;
+    setFormats(formats.map((other) => (other === next ? file : other)));
+    setFile(next);
+    setName(next.name);
+    setError("");
+  }
 
   function chooseLicense(selected?: File | SavedLicense) {
     licenseEdited.current = true;
@@ -348,6 +467,7 @@ function ImportDialog({
             model.upload,
             members,
             learning,
+            pack ? true : undefined,
           )
         : undefined;
       const body = bundle?.body ?? file;
@@ -389,13 +509,20 @@ function ImportDialog({
 
   return (
     <Dialog
-      title="Import asset"
+      title={pack ? "Import HDRI" : "Import asset"}
       subtitle={file.name + " · " + bytes(file.size)}
       busy={busy}
       close={close}
     >
       <div className="import-content">
         <fieldset disabled={busy || model.readingTextures}>
+          {packType}
+          {skippedFiles > 0 && (
+            <small role="status">
+              Skipped {skippedFiles} non-image{" "}
+              {skippedFiles === 1 ? "file" : "files"} in the dropped folders.
+            </small>
+          )}
           <label className="field">
             File name
             <input
@@ -411,7 +538,10 @@ function ImportDialog({
             error={setError}
           />
           <HdriReview
-            files={[file, ...formats].filter((f) => hdriCandidate(f.name))}
+            files={[file, ...formats].filter((f) =>
+              pack ? canBeHdri(f.name) : hdriCandidate(f.name),
+            )}
+            choosePrimary={pack && choosePrimary}
             library={library.id}
             save={(image) => add([image], "previews")}
           />

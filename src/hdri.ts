@@ -21,6 +21,7 @@ export function suggestHdri(
   const name = path.slice(path.lastIndexOf("/") + 1);
   return (
     /\.hdr$/i.test(name) ||
+    /hdri\d*(?:[_. -]|$)|[_. -]hdr\.exr$/i.test(name) ||
     /(^|[/_. -])(hdri|environment|env|sky|skybox|panorama)([/_. -]|$)/i.test(
       path,
     ) ||

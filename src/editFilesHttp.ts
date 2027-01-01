@@ -151,6 +151,7 @@ function plan(
   if (!Array.isArray(addPreviews)) throw invalid();
   const files = {
     ...proposed,
+    hdri: current.files.hdri,
     previews: [...current.files.previews, ...addPreviews],
   };
   try {

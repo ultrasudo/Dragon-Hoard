@@ -618,3 +618,24 @@ dialog[open]:has(> .import-content) {
   min-width: 0;
   margin: 0;
 }
+.pack-type {
+  display: flex;
+  gap: 6px 14px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+.pack-type label.field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  white-space: nowrap;
+}
+.pack-type select {
+  margin: 0;
+  width: auto;
+}
+.pack-type small {
+  flex: 1 1 180px;
+  margin: 0;
+}

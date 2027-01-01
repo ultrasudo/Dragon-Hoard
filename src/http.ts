@@ -306,9 +306,19 @@ export function createApp(
           .writeHead(200, { "Content-Type": "application/json" })
           .end(JSON.stringify(data));
       } else if (pathname === "/api/thumbnail" && library) {
+        const hdri = searchParams.get("hdri") === "1" && canBeHdri(path);
         const image = library.drive
-          ? await library.drive.thumbnail(library, path, controller.signal)
-          : await thumbnail(await library.assertFile(path), controller.signal);
+          ? await library.drive.thumbnail(
+              library,
+              path,
+              controller.signal,
+              hdri,
+            )
+          : await thumbnail(
+              await library.assertFile(path),
+              controller.signal,
+              hdri,
+            );
         res.writeHead(200, { "Content-Type": "image/webp" }).end(image);
       } else if (library && req.method === "GET" && bundles.has(pathname)) {
         await bundles.get(pathname)!(

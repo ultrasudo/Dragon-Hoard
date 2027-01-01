@@ -60,7 +60,7 @@ function cardLabel(asset: Asset) {
     const count = 1 + (asset.files?.learning?.lessons.length ?? 0);
     return count + (count === 1 ? " lesson" : " lessons");
   }
-  return asset.hdri ? "HDRI" : extension(asset.name) || asset.kind;
+  return asset.kind === "HDRIs" ? "HDRI" : extension(asset.name) || asset.kind;
 }
 
 export function AssetCard({

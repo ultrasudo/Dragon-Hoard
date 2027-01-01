@@ -47,3 +47,18 @@ export function fileEditorTitle(path: string) {
     ? "Edit files & resources"
     : "Edit files & textures";
 }
+
+export function editBody(
+  version: string,
+  files?: FileChanges,
+  items: (File | Pick<StoredFile, "path">)[] = [],
+) {
+  const parts: File[] = [];
+  const sources = items.map((item) => {
+    if (!(item instanceof File)) return item.path;
+    parts.push(item);
+    return item.size;
+  });
+  const prefix = new Blob([JSON.stringify({ version, files, sources })]);
+  return { body: new Blob([prefix, ...parts]), size: prefix.size };
+}

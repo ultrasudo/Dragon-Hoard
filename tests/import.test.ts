@@ -1,3 +1,5 @@
+import { planReimport } from "../src/materialReimport";
+import { groupUpload, materialGroups } from "../src/substanceImport";
 import { selectProject } from "../src/unrealImport";
 import assert from "node:assert/strict";
 import { once } from "node:events";
@@ -2308,4 +2310,194 @@ test("material checks compare the stored originals, guard the library and leave 
     (await (await check("Rock")).json()).hashes,
     stored.hashes,
   );
+});
+
+test("a material reimport sends only new maps, dependencies and formats, keeping edits and credits", async (t) => {
+  const { base, library, root, send, catalog, gallery } = await setup(t);
+  const signal = new AbortController().signal;
+  const source = new File(["source"], "Tile.sbs");
+  const noise = new File(["input"], "noise.sbsar");
+  const normal = new File(["map"], "Tile_normal.png");
+  const layer = new File(["usd"], "Tile.usd");
+  const copy = async (extra: Record<string, File> = {}) => {
+    const input = {
+      "Substances/Tile/Tile.sbs": source,
+      "Substances/Tile/dependencies/noise.sbsar": noise,
+      "Textures/png4k/Tile_normal.png": normal,
+      ...extra,
+    };
+    const { groups } = await materialGroups(
+      {
+        files: Object.values(input),
+        paths: new Map(
+          Object.entries(input).map(([path, file]) => [file, path]),
+        ),
+        skipped: 0,
+      },
+      signal,
+    );
+    assert.equal(groups.length, 1);
+    return groups[0];
+  };
+  const { model } = groupUpload(await copy());
+  model.materials.find((m) => m.file === normal)!.map = "Other";
+  const res = await send(
+    importBody(credits, source, [], [image], terms, model),
+    source.name,
+  );
+  assert.equal(res.status, 201);
+  const { path } = await res.json();
+  await catalog.change(library, path, {
+    id: library.id,
+    action: "add",
+    tag: "keep",
+  });
+  const before = await readFile(join(root, path + ".dragon-hoard.json"));
+  const headers = {
+    authorization: "Bearer test",
+    "x-hoard-library": library.id,
+  };
+  async function current() {
+    const response = await fetch(base + "/api/material-check?folder=Tile", {
+      headers,
+    });
+    assert.equal(
+      response.status,
+      200,
+      response.ok ? "" : await response.text(),
+    );
+    return response.json();
+  }
+  const saved = await current();
+  assert.deepEqual(await planReimport(await copy(), saved, signal), {
+    kind: "unchanged",
+    duplicates: 3,
+  });
+  const changed = await copy({
+    "Textures/png4k/Tile_normal.png": new File(["new"], normal.name),
+  });
+  const conflict = await planReimport(changed, saved, signal);
+  assert.equal(conflict.kind, "conflict");
+  assert.match(conflict.message, /Tile_normal.png/);
+  assert.deepEqual(
+    await readFile(join(root, path + ".dragon-hoard.json")),
+    before,
+  );
+
+  const incoming = await copy({
+    "Materials/Tile/Tile.usd": layer,
+    "Substances/Tile/dependencies/filter.sbsar": new File(
+      ["node"],
+      "filter.sbsar",
+    ),
+    "Textures/png2k/Tile_normal.png": new File(["small"], normal.name),
+  });
+  const edit = await planReimport(incoming, saved, signal);
+  assert.equal(edit.kind, "append");
+  assert.equal(edit.duplicates, 3);
+  const { body, size } = edit.bundle;
+  assert.equal(body.size - size, "usdnodesmall".length);
+  const response = await fetch(base + edit.url, {
+    method: "POST",
+    headers: { ...headers, [manifestHeader]: String(size) },
+    body,
+  });
+  assert.equal(response.status, 200, response.ok ? "" : await response.text());
+  const page = await gallery();
+  assert.equal(page.total, 1);
+  const [asset] = page.assets;
+  assert.deepEqual(asset.tags, ["keep"]);
+  assert.equal(asset.details.creator, credits.creator);
+  assert.equal(asset.details.license, credits.license);
+  assert.equal(asset.files!.licenseFile, "Tile/License/Terms.txt");
+  assert.deepEqual(asset.files!.previews, ["Tile/Previews/Hero.PNG"]);
+  assert.equal(
+    asset.files!.model!.materials.find((m) => m.path.includes("png4k"))!.map,
+    "Other",
+  );
+  assert.equal(
+    await readFile(join(root, "Tile/Textures/png2k/Tile_normal.png"), "utf8"),
+    "small",
+  );
+  assert.equal(
+    await readFile(
+      join(root, "Tile/Substances/Tile/dependencies/filter.sbsar"),
+      "utf8",
+    ),
+    "node",
+  );
+  assert.equal(
+    await readFile(join(root, "Tile/Materials/Tile/Tile.usd"), "utf8"),
+    "usd",
+  );
+  assert.deepEqual(await planReimport(incoming, await current(), signal), {
+    kind: "unchanged",
+    duplicates: 6,
+  });
+});
+
+test("a higher resolution can become the suggested main map without replacing the existing material", async (t) => {
+  const { base, library, root, send, gallery } = await setup(t);
+  const signal = new AbortController().signal;
+  const drop = async (levels: string[]) => {
+    const files = levels.map(
+      (level) => new File([level], "Stone_basecolor.png"),
+    );
+    const paths = new Map(
+      files.map((file, i) => [file, "Stone/" + levels[i] + "/" + file.name]),
+    );
+    const { groups } = await materialGroups(
+      { files, paths, skipped: 0 },
+      signal,
+    );
+    assert.equal(groups.length, 1);
+    return groups[0];
+  };
+  const original = await drop(["2K"]);
+  const { primary, model } = groupUpload(original);
+  const res = await send(
+    importBody(credits, primary, [], [], undefined, model),
+    primary.name,
+  );
+  assert.equal(res.status, 201);
+  const headers = {
+    authorization: "Bearer test",
+    "x-hoard-library": library.id,
+  };
+  const get = async () =>
+    (
+      await fetch(base + "/api/material-check?folder=Stone", { headers })
+    ).json();
+  const before = await get();
+  const remote = { ...before, version: undefined };
+  assert.equal(
+    (await planReimport(original, remote, signal)).kind,
+    "unchanged",
+  );
+  const incoming = await drop(["4K", "2K"]);
+  assert.equal(groupUpload(incoming).model.primaryMap?.quality, "4K");
+  const readOnly = await planReimport(incoming, remote, signal);
+  assert.equal(readOnly.kind, "conflict");
+  assert.match(readOnly.message, /Mount/);
+  const plan = await planReimport(incoming, before, signal);
+  assert.equal(plan.kind, "append");
+  assert.equal(plan.duplicates, 1);
+  const { size, body } = plan.bundle;
+  assert.equal(await body.slice(size).text(), "4K");
+  const result = await fetch(base + plan.url, {
+    method: "POST",
+    body,
+    headers: { ...headers, [manifestHeader]: String(size) },
+  });
+  assert.equal(result.status, 200, result.ok ? "" : await result.text());
+  assert.equal((await gallery()).total, 1);
+  assert.equal(await readFile(join(root, "Stone", primary.name), "utf8"), "2K");
+  assert.equal(
+    await readFile(join(root, "Stone/Materials/4K", primary.name), "utf8"),
+    "4K",
+  );
+  assert.deepEqual(await planReimport(incoming, await get(), signal), {
+    kind: "unchanged",
+    duplicates: 2,
+  });
 });

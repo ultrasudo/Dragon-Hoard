@@ -207,6 +207,12 @@ Dragon Hoard groups matching names into one card per material. It checks the ima
 
 Each card gets its own folder containing its part of the three trees. Relative links such as `../../Textures/png4k/Stone_normal.png` still point to the original map. Select **File format** to switch between USD and Substance. **All formats + maps (ZIP)** includes both formats, the dependencies and maps at the chosen resolution. A USD layer from `Materials/Stone/` can also have a material card without a Substance source.
 
+### Reimport materials
+
+Drop the same folders again and choose **Import**. Dragon Hoard checks matching material names, file paths, resolutions and file contents. It skips identical files and reports how many it skipped. On a local or mounted drive, a matching card can also pick up new maps, dependencies and formats. The original files, tags, previews, creator, source and license stay in place.
+
+If a file at the same path has changed, that material stays in the dialog for review. Other materials continue importing. Use **Edit files & textures** to replace a file deliberately, or rename the material to keep a separate version. With Synology File Station, you can skip duplicates and import new cards. Mount the drive to update existing cards.
+
 ### Shared HDRIs
 
 To use the same environment with a model and on its own, attach the EXR, HDR or TIFF under **Materials & textures** and check **HDRI card**. For an existing asset, open **Edit files & textures**, check the box beside the file and click **Save changes**. The file lives once in `Materials/Shared/`. The parent asset's JSON records the link so a fresh library scan can rebuild the card.

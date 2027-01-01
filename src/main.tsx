@@ -161,7 +161,11 @@ function App() {
             />
           </label>
           {data && !offline && (
-            <ImportAsset library={data} imported={imported} />
+            <ImportAsset
+              library={data}
+              imported={imported}
+              notice={(message) => setFileNotice({ library: data.id, message })}
+            />
           )}
           {data && !offline && (
             <button

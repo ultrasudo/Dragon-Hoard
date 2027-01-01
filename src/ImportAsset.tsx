@@ -35,6 +35,7 @@ import { ImportMaterials } from "./ImportMaterials";
 interface Props {
   library: { id: string; root: string; drive?: DriveStatus };
   imported: (path?: string) => void;
+  notice: (message: string) => void;
 }
 
 export function ImportAsset(props: Props) {
@@ -116,6 +117,7 @@ export function ImportAsset(props: Props) {
           files={textures}
           library={props.library.id}
           imported={props.imported}
+          notice={props.notice}
           close={() => setTextures(undefined)}
         />
       )}

@@ -23,6 +23,7 @@ import {
   groupUpload,
   type MaterialGroup as Group,
 } from "./substanceImport";
+import { checkMaterial } from "./materialReimport";
 import "./materials.css";
 
 function groupFiles({ rows, project }: Group) {
@@ -79,16 +80,20 @@ export function ImportMaterials({
   library,
   close,
   imported,
+  notice,
 }: {
   files: TextureSource[];
   library: string;
   close: () => void;
   imported: (path?: string) => void;
+  notice: (message: string) => void;
 }) {
   const [groups, setGroups] = useState<Group[]>([]);
   const [skipped, setSkipped] = useState(0);
   const [reading, setReading] = useState(false);
   const [progress, setProgress] = useState<UploadProgress>();
+  const [duplicates, setDuplicates] = useState(0);
+  const [checking, setChecking] = useState("");
   const [error, setError] = useState("");
   const [credits, setCredits] = useState({
     creator: "",
@@ -160,48 +165,88 @@ export function ImportMaterials({
       next.push({ name: row.path.replace(/\.[^.]+$/, ""), rows: [row] });
     setGroups(next.filter((group) => group.rows.length || group.project));
   }
-  function finish(paths: string[]) {
+  function finish(paths: string[], skippedFiles = duplicates) {
+    if (skippedFiles) {
+      const summary = paths.length
+        ? paths.length +
+          " material" +
+          (paths.length === 1 ? "" : "s") +
+          " saved. "
+        : "";
+      notice(
+        summary +
+          "Skipped " +
+          skippedFiles +
+          " duplicate file" +
+          (skippedFiles === 1 ? "" : "s") +
+          ".",
+      );
+    }
     if (paths.length) imported(paths.length === 1 ? paths[0] : undefined);
     close();
+  }
+  function newMaterial(group: Group) {
+    const { primary, destination, formats, model } = groupUpload(group);
+    return {
+      url: "/api/import?" + new URLSearchParams({ name: destination }),
+      bundle: importBody(credits, primary, formats, [], license, model),
+    };
   }
   async function submit() {
     if (pending.current || !count || conflict) return;
     const controller = new AbortController();
     pending.current = controller;
     const done = [...saved];
+    let reused = duplicates;
     setError("");
+    setProgress({ loaded: 0, total: 0 });
     let current = "";
     try {
+      // Compare against one catalog snapshot before any write invalidates it.
+      const batch = [];
       for (const group of groups) {
         current = group.name.trim();
-        const { primary, destination, formats, model } = groupUpload(group);
-        const bundle = importBody(
-          credits,
-          primary,
-          formats,
-          [],
-          license,
-          model,
-        );
-        const response = await postAssetFiles(
-          "/api/import?" + new URLSearchParams({ name: destination }),
-          library,
-          bundle.body,
-          {
+        setChecking("Checking " + current + " for duplicates…");
+        const plan = await checkMaterial(group, library, controller.signal);
+        batch.push({ group, plan });
+      }
+      setChecking("");
+      let review = "";
+      for (const { group, plan } of batch) {
+        controller.signal.throwIfAborted();
+        current = group.name.trim();
+        if (plan.kind === "conflict") {
+          review ||= current + " · " + plan.message;
+          continue;
+        }
+        if (plan.kind !== "unchanged") {
+          const { bundle, url } =
+            plan.kind === "append" ? plan : newMaterial(group);
+          const response = await postAssetFiles(url, library, bundle.body, {
             manifestSize: bundle.size,
             signal: controller.signal,
             onProgress: setProgress,
-          },
-        );
-        if (!response.ok)
-          throw new Error(
-            (await response.text()) || "Could not save material.",
+          });
+          if (!response.ok) {
+            const message =
+              (await response.text()) || "Could not save material.";
+            if (response.status === 409) {
+              review ||= current + " · " + message;
+              continue;
+            }
+            throw new Error(message);
+          }
+          done.push(
+            plan.kind === "append" ? plan.path : (await response.json()).path,
           );
-        done.push((await response.json()).path);
-        setSaved([...done]);
-        setGroups((previous) => previous.slice(1));
+          setSaved([...done]);
+        }
+        reused += plan.duplicates;
+        setDuplicates(reused);
+        setGroups((previous) => previous.filter((g) => g !== group));
       }
-      finish(done);
+      if (review) setError(review);
+      else finish(done, reused);
     } catch (reason) {
       setError(
         current +
@@ -213,12 +258,13 @@ export function ImportMaterials({
     } finally {
       pending.current = null;
       setProgress(undefined);
+      setChecking("");
     }
   }
   return (
     <Dialog
       title="Import materials"
-      subtitle="One card per material. Shared maps go with every resolution."
+      subtitle="Identical files are skipped. New files are added to matching materials."
       busy={busy}
       close={() => finish(saved)}
     >
@@ -382,7 +428,7 @@ export function ImportMaterials({
             </Picker>
           </div>
           <details>
-            <summary>Creator, source and license for this batch</summary>
+            <summary>Creator, source and license for new materials</summary>
             <div className="import-credits">
               <CreditFields
                 fields={credits}
@@ -404,10 +450,13 @@ export function ImportMaterials({
         </fieldset>
       </div>
       {(conflict || error) && <p role="alert">{conflict || error}</p>}
-      {progress && <UploadBar progress={progress} />}
+      {progress && (
+        <UploadBar progress={progress} finishing={checking || undefined} />
+      )}
       <footer>
         <small role="status">
           {saved.length > 0 && saved.length + " saved · "}
+          {duplicates > 0 && duplicates + " skipped · "}
           {count} {count === 1 ? "file" : "files"}
         </small>
         <button

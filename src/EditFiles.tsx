@@ -14,6 +14,7 @@ import { UploadBar } from "./UploadBar";
 import { Dialog } from "./Dialog";
 import {
   fileEditorTitle,
+  editBody,
   type FileChanges,
   type FileInventory,
   type StoredFile,
@@ -36,17 +37,6 @@ export interface FileAction {
 interface Props extends FileAction {
   close: () => void;
   done: (trash?: string) => void;
-}
-
-function upload(version: string, files?: FileChanges, items: Item[] = []) {
-  const parts: File[] = [];
-  const sources = items.map((item) => {
-    if (!(item instanceof File)) return item.path;
-    parts.push(item);
-    return item.size;
-  });
-  const prefix = new Blob([JSON.stringify({ version, files, sources })]);
-  return { body: new Blob([prefix, ...parts]), size: prefix.size };
 }
 
 export function EditFiles({ path, library, remove, close, done }: Props) {
@@ -77,7 +67,7 @@ export function EditFiles({ path, library, remove, close, done }: Props) {
     setBusy(true);
     setError("");
     try {
-      const { size, body } = upload(current.version, files, items);
+      const { size, body } = editBody(current.version, files, items);
       if (size > manifestLimit(current.items[0].name))
         throw new Error("Too many filenames for one edit.");
       const response = await postAssetFiles(

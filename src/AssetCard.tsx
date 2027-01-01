@@ -1,6 +1,8 @@
 import { assetArt } from "./artwork";
 import type { Pack } from "./packs";
-import { useState } from "react";
+import { typeLabel } from "./unrealType";
+import { unrealIcon, useUnrealType } from "./UnrealPackageType";
+import { useRef, useState } from "react";
 import {
   BookOpen,
   GraduationCap,
@@ -63,25 +65,30 @@ function cardLabel(asset: Asset) {
 
 export function AssetCard({
   asset,
+  library,
   selected,
   selecting,
   pack,
   open,
 }: {
   asset: Asset;
+  library: string;
   selected: boolean;
   selecting: boolean;
   pack?: Pack;
   open: () => void;
 }) {
   const [failed, setFailed] = useState<string>();
-  const Icon = icons[asset.kind];
+  const card = useRef<HTMLElement>(null);
+  const type = useUnrealType(asset, library, asset.path, card);
+  const label = type && typeLabel(type);
+  const Icon = type ? unrealIcon(type) : icons[asset.kind];
   const src = assetArt(asset, pack);
   return (
-    <article className={selected ? "selected" : ""}>
+    <article ref={card} className={selected ? "selected" : ""}>
       <button
         className="card"
-        title={asset.path}
+        title={label ? asset.path + " · " + label : asset.path}
         disabled={selecting && !canHide(asset.kind)}
         onClick={open}
         aria-pressed={selected}
@@ -115,10 +122,11 @@ export function AssetCard({
             </div>
           )}
           <small>
-            {cardLabel(asset)}
+            {label ?? cardLabel(asset)}
             {!!asset.files?.formats.length && " +" + asset.files.formats.length}
           </small>
         </div>
+        {label && <small className="unreal-list-type">{label}</small>}
         <strong>{asset.files?.model?.primaryMap?.name ?? asset.name}</strong>
         <span>
           {asset.archive &&

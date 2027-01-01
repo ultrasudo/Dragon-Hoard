@@ -56,7 +56,13 @@ function summary(bytes: Uint8Array, assumedUE5: number) {
   let size = hash ? r.int() : 0;
   r.skip(r.count() * 20); // optimized GUID/version pairs
   if (!hash) size = r.int();
-  r.string(); // package name or folder
+  const folder = r.string();
+  // Modern cooked packages can retain the original package name even
+  // after the user renames the .uasset outside Unreal Editor.
+  const savedName =
+    ue5 && folder.startsWith("/")
+      ? folder.split("/").pop()?.toLowerCase()
+      : undefined;
   const filtered = r.int() < 0; // PKG_FilterEditorOnly
   const nameCount = r.int(),
     names = r.int();
@@ -73,6 +79,7 @@ function summary(bytes: Uint8Array, assumedUE5: number) {
   const depends = r.int();
   const tables = {
     size,
+    savedName,
     ue4,
     nameCount,
     names,
@@ -136,6 +143,7 @@ function fromIndex(
   const registry = source === "registry";
   if (registry && dependencies) r.skip(8);
   const count = r.count();
+  let firstObject: { name: string; type: string } | undefined;
   for (let i = 0; i < count; i++) {
     // The thumbnail table stores the same pair in the opposite order.
     const first = r.string(),
@@ -146,6 +154,21 @@ function fromIndex(
     if (!registry) r.skip(4);
     if (name && (count === 1 || name.split(".").pop()!.toLowerCase() === stem))
       return identified(type, source);
+    // Blueprint packages often contain a named object and its generated
+    // class. This pair is unambiguous even if the filename has changed.
+    if (count === 2) {
+      if (!firstObject) firstObject = { name, type };
+      else if (
+        name === firstObject.name + "_C" &&
+        type.endsWith("GeneratedClass")
+      )
+        return identified(firstObject.type, source);
+      else if (
+        firstObject.name === name + "_C" &&
+        firstObject.type.endsWith("GeneratedClass")
+      )
+        return identified(type, source);
+    }
     for (let j = 0; j < tags; j++) {
       r.string();
       r.string();
@@ -182,6 +205,7 @@ function fromExports(bytes: Uint8Array, t: Tables, stem: string) {
     if (t.ue4 >= 504) r.skip(4); // name hashes
   }
   if (r.offset > t.imports) return;
+  const assetName = t.savedName || stem;
   const exportSize = (t.depends - t.exports) / t.exportCount;
   const importSize = (t.exports - t.imports) / t.importCount;
   for (let i = 0; i < t.exportCount; i++) {
@@ -191,7 +215,10 @@ function fromExports(bytes: Uint8Array, t: Tables, stem: string) {
     r.skip(t.ue4 >= 508 ? 8 : 4); // super, template
     if (r.int() !== 0) continue; // outer
     const name = names[r.int()]?.toLowerCase();
-    if (!name || (name !== stem && name !== stem + "_c" && t.exportCount !== 1))
+    if (
+      !name ||
+      (name !== assetName && name !== assetName + "_c" && t.exportCount !== 1)
+    )
       continue;
     r.offset = t.imports + index * importSize + 8;
     if (names[r.int()] !== "Class") continue;

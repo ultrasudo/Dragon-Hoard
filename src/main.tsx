@@ -479,6 +479,7 @@ function App() {
                   <AssetCard
                     key={mediaKey + asset.path}
                     asset={asset}
+                    library={data.id}
                     pack={packs.get(asset.packId ?? "")}
                     selecting={!!marked}
                     selected={

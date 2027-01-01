@@ -1,3 +1,5 @@
+import { UnrealPreview } from "./UnrealPackageType";
+import { unrealPackage } from "./unreal";
 import type { PreviewModel } from "./layout";
 import { fileEditorTitle } from "./fileEdits";
 import type { ArchiveSummary } from "./archives/reader";
@@ -86,6 +88,10 @@ function Preview({
       onError={() => setCoverFailed(true)}
     />
   ) : null;
+  if (unrealPackage(entry.name))
+    return (
+      <UnrealPreview entry={entry} library={owner.library} cover={cover} />
+    );
   if (!size) return <p>Empty file</p>;
   if (entry.kind === "Books") {
     if (extension(entry.name) === "pdf")

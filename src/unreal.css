@@ -1,0 +1,76 @@
+.unreal-list-type {
+  display: none;
+}
+.list .card:has(.unreal-list-type) {
+  grid-template-columns: var(--thumb) minmax(0, 1fr) minmax(0, max-content);
+}
+.list .unreal-list-type {
+  display: block;
+  grid-column: 3;
+  grid-row: 1 / span 2;
+  align-self: center;
+  margin-right: 6px;
+  max-width: min(185px, 30cqw);
+  padding: 4px 8px;
+  background: var(--well);
+  border-radius: 6px;
+  color: var(--secondary);
+}
+.unreal-preview {
+  display: grid;
+  gap: 5px;
+  justify-items: center;
+  text-align: center;
+  padding: 14px;
+  overflow: auto;
+}
+.unreal-preview svg {
+  color: var(--accent);
+  width: 44px;
+  height: 44px;
+  margin-bottom: 8px;
+  stroke-width: 1.4;
+}
+.unreal-preview strong {
+  font-size: 16px;
+}
+.project-packages {
+  font-size: 13px;
+  margin-bottom: 12px;
+  border-radius: var(--radius);
+  background: var(--well);
+  padding: 10px 12px;
+}
+.project-packages summary {
+  font-weight: 550;
+}
+.project-packages .search-field {
+  margin-top: 10px;
+}
+.project-packages ul {
+  padding: 0;
+  margin: 8px 0 0;
+  list-style: none;
+  max-height: 36dvh;
+  overflow: auto;
+}
+.project-packages li {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 8px 4px;
+  border-top: 1px solid var(--line);
+}
+.project-packages li svg {
+  color: var(--accent);
+}
+.project-packages li small {
+  display: block;
+  margin-top: 2px;
+}
+.project-packages p {
+  margin: 8px 0 0;
+}
+.project-packages .pages {
+  justify-content: center;
+}

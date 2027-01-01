@@ -1,3 +1,5 @@
+import { unrealProject } from "./unreal";
+import { inspectUnreal, projectPackages } from "./unrealHttp";
 import { serveFileEdits } from "./editFilesHttp";
 import { serveMaterialCheck } from "./materialCheck";
 import { canBeHdri } from "./hdri";
@@ -115,6 +117,21 @@ export function createApp(
               "Cannot open the downloads folder on this network drive. Check write access.",
             );
         }
+      } else if (
+        pathname === "/api/unreal-type" &&
+        library &&
+        req.method === "GET"
+      ) {
+        if (searchParams.get("library") !== library.id) {
+          res.writeHead(409).end();
+          return;
+        }
+        const data = unrealProject(path)
+          ? await projectPackages(library, catalog, path, searchParams)
+          : await inspectUnreal(library, path, controller.signal);
+        res
+          .writeHead(200, { "Content-Type": "application/json" })
+          .end(JSON.stringify(data));
       } else if (pathname === "/api/blend" && library && req.method === "GET") {
         await serveBlend(
           res,

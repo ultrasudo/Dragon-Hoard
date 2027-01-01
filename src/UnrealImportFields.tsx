@@ -1,3 +1,5 @@
+import { useEffect, useState } from "react";
+import { readUnrealType, type UnrealType, typeLabel } from "./unrealType";
 import { FolderOpen, Paperclip } from "lucide-react";
 import { Picker } from "./ImportPicker";
 import { packageMember, unrealProject } from "./unreal";
@@ -5,18 +7,35 @@ import { selectProject, type UnrealFile } from "./unrealImport";
 
 export function UnrealImportFields({
   name,
+  file,
   members,
   change,
   error,
   skipped,
 }: {
   name: string;
+  file?: File;
   members: UnrealFile[];
   change: (files: UnrealFile[], skipped: number) => void;
   error: (message: string) => void;
   skipped: number;
 }) {
   const project = unrealProject(name);
+  const [type, setType] = useState<UnrealType>();
+  useEffect(() => {
+    if (project || !file) return;
+    let active = true;
+    readUnrealType(
+      file.name,
+      async (offset, length) =>
+        new Uint8Array(await file.slice(offset, offset + length).arrayBuffer()),
+    ).then((value) => {
+      if (active) setType(value);
+    });
+    return () => {
+      active = false;
+    };
+  }, [file, project]);
   function choose(files: File[]) {
     if (project) {
       try {
@@ -43,7 +62,10 @@ export function UnrealImportFields({
   return (
     <div className="import-row">
       <div>
-        <b>{project ? "Unreal Engine project" : "Unreal Engine asset"}</b>
+        <b>
+          {project ? "Unreal Engine project" : "Unreal Engine asset"}
+          {type && " · " + typeLabel(type)}
+        </b>
         <small>
           {project
             ? members.length

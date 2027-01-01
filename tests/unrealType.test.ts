@@ -158,7 +158,38 @@ test("cooked unversioned packages resolve the primary export, not the first impo
     source: "export",
     label: "Static Mesh",
   });
-  assert.equal((await inspect("Unrelated.uasset", data)).source, "unknown");
+  assert.equal((await inspect("Renamed.uasset", data)).className, "StaticMesh");
   words(-5).copy(data, exports + 96);
   assert.equal((await inspect("Oak.uasset", data)).source, "unknown");
+});
+
+test("renamed Blueprint packages pair the generated class with the source asset", async () => {
+  const data = editorPackage(
+    0,
+    "registry",
+    Buffer.concat([
+      words(0, 0, 2),
+      text("Door"),
+      text("Blueprint"),
+      words(0),
+      text("Door_C"),
+      text("BlueprintGeneratedClass"),
+      words(0),
+    ]),
+  );
+  assert.equal((await inspect("Renamed.uasset", data)).className, "Blueprint");
+  const ambiguous = editorPackage(
+    0,
+    "registry",
+    Buffer.concat([
+      words(0, 0, 2),
+      text("Door"),
+      text("Blueprint"),
+      words(0),
+      text("Glass"),
+      text("Material"),
+      words(0),
+    ]),
+  );
+  assert.equal((await inspect("Renamed.uasset", ambiguous)).source, "unknown");
 });

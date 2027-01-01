@@ -38,15 +38,23 @@ export type UnrealType = {
   source: "registry" | "thumbnail" | "export" | "filename" | "map" | "unknown";
 };
 
+function packageName(path: string) {
+  return path
+    .split("/")
+    .pop()!
+    .replace(/\.uasset$/i, "");
+}
+
+export function typeLabel(type: UnrealType) {
+  return type.source === "filename" ? "Likely " + type.label : type.label;
+}
+
 export async function readUnrealType(
   path: string,
   read: ReadRange,
 ): Promise<UnrealType> {
-  if (/\.umap$/i.test(path)) return { label: "Level", source: "map" };
-  const stem = path
-    .split("/")
-    .pop()!
-    .replace(/\.uasset$/i, "");
+  if (/\.umap$/i.test(path)) return unrealFallback(path);
+  const stem = packageName(path);
   const result = await packageClass(stem.toLowerCase(), read).catch(
     () => undefined,
   );
@@ -59,6 +67,12 @@ export async function readUnrealType(
           .replace(/([A-Z])([A-Z][a-z])/g, "$1 $2");
     return { ...result, label };
   }
+  return unrealFallback(path);
+}
+
+export function unrealFallback(path: string): UnrealType {
+  if (/\.umap$/i.test(path)) return { label: "Level", source: "map" };
+  const stem = packageName(path);
   const prefix = /^([a-z]+)_.+/i.exec(stem)?.[1].toUpperCase();
   if (prefix && prefixes[prefix])
     return { label: prefixes[prefix], source: "filename" };

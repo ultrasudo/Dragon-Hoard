@@ -412,6 +412,7 @@ function ImportDialog({
           {unreal && (
             <UnrealImportFields
               name={file.name}
+              file={file instanceof File ? file : undefined}
               members={members}
               skipped={skipped}
               change={(next, count) => {

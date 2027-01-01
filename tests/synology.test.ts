@@ -620,3 +620,27 @@ test("File Station can release one format and requires a reachable NAS original"
   assert.deepEqual(asset.localFiles, [path]);
   assert.equal(asset.partialCopy?.total, 2);
 });
+
+test("File Station package inspection uses bounded range reads without caching the asset", async (t) => {
+  const { request, library, dsm, files, state, gallery } = await setup(t);
+  await gallery();
+  state.downloads.length = 0;
+  const path = "SK_Tree.uasset";
+  files.set(path, Buffer.alloc(50000));
+  const response = await request(
+    "/api/unreal-type?" + new URLSearchParams({ library: library.id, path }),
+  );
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).source, "filename");
+  assert.deepEqual(state.downloads, [path]);
+  assert.equal(library.drive!.copies.paths().size, 0);
+  state.ignoreRange = true;
+  await assert.rejects(
+    dsm.open(path, new AbortController().signal, {
+      start: 40000,
+      end: 41000,
+      requireSeek: true,
+    }),
+    /requested offset/,
+  );
+});

@@ -451,3 +451,41 @@ test("releasing just the main package marks the local Unreal group incomplete", 
   assert.equal(await run({ kind: "free-file", path, file: other }), 1);
   assert.equal((await gallery("view=local")).matched, 0);
 });
+
+test("package inspection lists only project members and can use offline files", async (t) => {
+  const { root, away, library, catalog, gallery } = await fixture(t);
+  const project = "Scene/Oak.uproject";
+  const mesh = "Scene/Content/Trees/SM_Oak.uasset";
+  const level = "Scene/Content/Forest.umap";
+  await mkdir(join(root, "Scene/Content/Trees"), { recursive: true });
+  for (const path of [project, mesh, level, "Scene/Content/Trees/SM_Oak.uexp"])
+    await writeFile(join(root, path), "stub");
+  const get = await http(t, library, catalog);
+  const url = (path: string) =>
+    "unreal-type?" + new URLSearchParams({ library: library.id, path });
+  assert.equal(
+    (await get("unreal-type?path=" + mesh + "&library=stale")).status,
+    409,
+  );
+  assert.equal((await get(url("Notes.md"))).status, 404);
+  assert.equal((await get(url("../escaped.uasset"))).status, 404);
+  const listed = await (await get(url(project))).json();
+  assert.deepEqual(new Set(listed.paths), new Set([mesh, level]));
+  assert.deepEqual(await (await get(url(project) + "&q=oak.uasset")).json(), {
+    matched: 1,
+    paths: [mesh],
+  });
+  assert.equal((await (await get(url(mesh))).json()).source, "filename");
+  assert.equal((await (await get(url(level))).json()).label, "Level");
+  assert.equal(library.drive!.copies.paths().size, 0);
+  await transfer(
+    catalog,
+    library,
+    { kind: "asset", path: project },
+    new AbortController().signal,
+    () => {},
+  );
+  await rename(root, away);
+  await gallery("refresh=1");
+  assert.equal((await (await get(url(mesh))).json()).label, "Static Mesh");
+});

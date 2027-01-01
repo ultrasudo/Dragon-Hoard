@@ -422,7 +422,7 @@ export class Synology {
   async open(
     path: string,
     signal: AbortSignal,
-    range?: { start: number; end: number },
+    range?: { start: number; end: number; requireSeek?: boolean },
   ) {
     const response = await this.download(path, signal, range);
     if (
@@ -434,6 +434,14 @@ export class Synology {
     ) {
       await response.body?.cancel();
       throw new SynologyError("Unexpected download range.");
+    }
+    // Metadata probes must not stream through a large payload when DSM
+    // ignores a seek. Streaming media can still use the sequential fallback.
+    if (range?.requireSeek && range.start && response.status !== 206) {
+      await response.body?.cancel();
+      throw new SynologyError(
+        "File Station did not honor the requested offset.",
+      );
     }
     if (!response.body) throw new SynologyError("Empty download.");
     if (range)

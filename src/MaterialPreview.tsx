@@ -43,12 +43,14 @@ async function loadMap(role: MapRole, path: string) {
   return texture;
 }
 
-function surface(textures: Map<MapRole, Texture>) {
+export function surfaceMaterial(textures: Map<MapRole, Texture>) {
   const get = (role: MapRole) => textures.get(role) ?? null;
   const packed = get("ORM") ?? get("RMA");
   const normal = get("Normal GL") ?? get("Normal") ?? get("Normal DX");
   const roughness = get("Roughness") ?? get("Glossiness") ?? packed;
   const metallic = get("Metallic") ?? packed;
+  // Use refraction strength as a glass mask when no transmission map is supplied.
+  const transmission = get("Transmission") ?? get("Refraction");
   const material = new MeshPhysicalMaterial({
     map: get("Base color"),
     normalMap: normal,
@@ -56,7 +58,10 @@ function surface(textures: Map<MapRole, Texture>) {
     bumpScale: 0.05,
     aoMap: get("Ambient occlusion") ?? packed,
     roughnessMap: roughness,
-    roughness: roughness ? 1 : 0.55,
+    roughness: roughness ? 1 : transmission ? 0.12 : 0.55,
+    transmissionMap: transmission,
+    transmission: transmission ? 1 : 0,
+    thickness: transmission ? 0.5 : 0,
     metalnessMap: metallic,
     metalness: metallic ? 1 : 0,
     alphaMap: get("Opacity"),
@@ -82,7 +87,13 @@ function setup(container: HTMLDivElement, textures: Map<MapRole, Texture>) {
   scene.environment = light.texture;
   const key = new DirectionalLight(0xffffff, 1.6);
   key.position.set(3, 4, 4);
-  const material = surface(textures);
+  const material = surfaceMaterial(textures);
+  if (material.transmission) {
+    // The transparent canvas has no backdrop to refract. Reuse the studio.
+    scene.background = light.texture;
+    scene.backgroundBlurriness = 0.2;
+    scene.backgroundIntensity = 0.35;
+  }
   const geometry = new SphereGeometry(1, 96, 64);
   scene.add(key, new Mesh(geometry, material));
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));

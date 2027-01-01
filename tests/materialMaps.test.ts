@@ -2,6 +2,7 @@ import { readTextureDrop } from "../src/textureDrop";
 import { surfaceMaps, unpackChannels } from "../src/surfaceMaps";
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { suggestHdri } from "../src/hdri";
 import { identifyMap } from "../src/materialMaps";
 import { sortTextures, materialUpload } from "../src/materialImport";
 import { checkModel, materialsFor } from "../src/modelFiles";
@@ -25,6 +26,17 @@ test("map hints recognize common texture naming conventions without swallowing m
     ["Metalness", "Metallic"],
     ["DISP16", "Height"],
     ["opacity", "Opacity"],
+    ["refraction", "Refraction"],
+    ["Refract", "Refraction"],
+    ["REFR", "Refraction"],
+    ["Refraction_Color", "Refraction"],
+    ["RefractionMask", "Refraction"],
+    ["RefractionMap", "Refraction"],
+    ["Transmission_Weight", "Transmission"],
+    ["transmission", "Transmission"],
+    ["IOR", "IOR"],
+    ["Refraction_IOR", "IOR"],
+    ["Index_of_Refraction", "IOR"],
     ["Emissive", "Emission"],
     ["ORM", "ORM"],
     ["OcclusionRoughnessMetallic", "ORM"],
@@ -243,4 +255,65 @@ test("folder drops read every directory batch, separate generic names and skip n
   await assert.rejects(readTextureDrop(sources, AbortSignal.abort()), {
     name: "AbortError",
   });
+});
+
+test("glass maps stay together without treating refraction as color, opacity or an HDRI", async () => {
+  const rows = await sortTextures(
+    [
+      "TintedGlass_4K.png",
+      "TintedGlassRefraction_4K.exr",
+      "TintedGlass_Opacity_4K.tif",
+      "TintedGlass_IOR_4K.png",
+      "TintedGlass_Transmission_4K.png",
+    ].map((name) => new File(["map"], name)),
+  );
+  assert.deepEqual(
+    rows.map((row) => [row.group, row.map]),
+    [
+      ["TintedGlass", "Base color"],
+      ["TintedGlass", "Refraction"],
+      ["TintedGlass", "Opacity"],
+      ["TintedGlass", "IOR"],
+      ["TintedGlass", "Transmission"],
+    ],
+  );
+  assert.equal(
+    suggestHdri("Glass_Refraction.exr", { width: 4096, height: 2048 }, "Auto"),
+    false,
+  );
+  assert.equal(identifyMap("Glass_Reflection.png").map, "Other");
+  assert.equal(identifyMap("Glass_R.png").map, "Roughness");
+  assert.deepEqual(identifyMap("Glass/Textures/4k/Refraction.png"), {
+    name: "Glass",
+    map: "Refraction",
+  });
+});
+
+test("the preview uses refraction as a transmission mask, keeps opacity independent and leaves IOR for inspection", async () => {
+  const { surfaceMaterial } = await import("../src/MaterialPreview");
+  const { Texture } = await import("three");
+  const refraction = new Texture(),
+    opacity = new Texture(),
+    transmission = new Texture();
+  const glass = surfaceMaterial(
+    new Map([
+      ["Refraction", refraction],
+      ["Opacity", opacity],
+    ]),
+  );
+  assert.equal(glass.transmissionMap, refraction);
+  assert.equal(glass.transmission, 1);
+  assert.ok(glass.thickness > 0);
+  assert.equal(glass.alphaMap, opacity);
+  const explicit = surfaceMaterial(
+    new Map([
+      ["Transmission", transmission],
+      ["Refraction", refraction],
+    ]),
+  );
+  assert.equal(explicit.transmissionMap, transmission);
+  assert.equal(explicit.alphaMap, null);
+  const plain = surfaceMaterial(new Map([["Opacity", opacity]]));
+  assert.equal(plain.transmission, 0);
+  assert.equal(surfaceMaps([{ path: "Glass_ior.png", quality: "4K" }]).size, 0);
 });

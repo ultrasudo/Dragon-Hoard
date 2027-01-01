@@ -186,6 +186,10 @@ Drag several texture images or folders onto the library, or select several image
 3. Select a card and drag the sphere to inspect the surface. The preview uses thumbnails and supports normal maps (OpenGL or DirectX), color, roughness, metallic, occlusion, height as bump, opacity, emission and packed ORM or RMA maps. The dropdown shows the individual maps. When WebGL or a thumbnail is unavailable, you can still download the originals.
 4. Select **Material quality** to download **Texture maps (ZIP)** or keep that resolution offline. Expand the file count to download individual maps. To add more later, drop them into **Texture maps** under **Edit files & textures**.
 
+For glass, drop files such as `Glass_BaseColor.png`, `Glass_Refraction.exr` and `Glass_IOR.png` together. The sphere uses **Transmission** when available. Otherwise it approximates **Refraction** as a transmission mask using the red channel. **Opacity** controls transparency separately. You can inspect and download an **IOR** (index of refraction) map individually. The sphere uses a fixed IOR of 1.5.
+
+If a map was previously saved as **Other**, open **Edit files & textures**, change its map type and save. Reimporting identical files preserves your saved choices.
+
 ### Import a folder with Materials, Substances and Textures
 
 Drop the parent folder (for example, `7.0.0`) onto the library. You can also select the three sibling folders in Finder and drop them together. Keep the subfolders intact.

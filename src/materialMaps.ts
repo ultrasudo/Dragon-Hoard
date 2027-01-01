@@ -14,6 +14,11 @@ const aliases = {
   Height: "height heightmap displacement disp displace dis h",
   Bump: "bump bumpmap bmp",
   Opacity: "opacity alpha transparency mask opac",
+  Refraction:
+    "refraction refract refr refractionmap refractionmask refractioncolor refractioncolour refractionweight refractionamount refractionlevel",
+  Transmission:
+    "transmission transmissionmap transmissionmask transmissionweight transmissioncolor transmissioncolour",
+  IOR: "ior iormap refractionior refractionindex refractiveindex indexofrefraction",
   Emission: "emission emissive emit emiss glow e",
   Specular: "specular spec spc s",
   Glossiness: "glossiness gloss smoothness smooth",

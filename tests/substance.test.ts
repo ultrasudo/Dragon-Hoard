@@ -3,7 +3,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { assetPaths, checkFiles, type AssetFiles } from "../src/assetFiles";
 import { validLibraryName } from "../src/library";
-import { materialsFor, suggestVariant, type Material } from "../src/modelFiles";
+import {
+  materialMetadata,
+  materialsFor,
+  suggestVariant,
+  type Material,
+} from "../src/modelFiles";
 
 import { materialGroups, groupUpload } from "../src/substanceImport";
 import { readTextureDrop } from "../src/textureDrop";
@@ -320,4 +325,37 @@ test("repeat drops in one dialog skip matching files and retain corrections, new
     signal,
   );
   assert.equal(changed.groups.filter((g) => g.name === "Rock").length, 2);
+});
+
+test("a glass set keeps refraction maps with its USD and Substance files across resolutions", async () => {
+  const name = "KB3D_ASK_TRArmoredGlass";
+  const { groups } = await drop({
+    ["Materials/" + name + "/" + name + ".usd"]: "layer",
+    ["Substances/" + name + "/" + name + ".sbs"]:
+      '<filename v="../../Textures/exr4k/' + name + '_refraction.exr"/>',
+    ["Textures/exr4k/" + name + "_refraction.exr"]: "refraction",
+    ["Textures/png2k/" + name + "_refraction.png"]: "refraction",
+    ["Textures/png2k/" + name + "_opacity.png"]: "opacity",
+  });
+  assert.equal(groups.length, 1);
+  const [glass] = groups;
+  assert.deepEqual(glass.project!.required, []);
+  assert.deepEqual(
+    glass.rows.map((row) => [row.map, row.quality]),
+    [
+      ["Refraction", "4K"],
+      ["Refraction", "2K"],
+      ["Opacity", "2K"],
+    ],
+  );
+  const { model, formats, primary } = groupUpload(glass);
+  checkFiles(
+    {
+      model: { ...model, materials: model.materials.map(materialMetadata) },
+      formats: formats.map((f) => f.name),
+      previews: [],
+    },
+    validLibraryName,
+    primary.name,
+  );
 });

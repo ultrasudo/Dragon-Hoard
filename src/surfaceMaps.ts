@@ -7,7 +7,9 @@ export function surfaceMaps(files: Material[]) {
   const selected = new Map<MapRole, Material>();
   for (const item of files) {
     const role = item.map ?? identifyMap(item.path).map;
-    if (role === "Other") continue;
+    // The preview shader takes a single IOR value. Keep IOR maps in the
+    // individual map picker without treating them as transmission masks.
+    if (role === "Other" || role === "IOR") continue;
     const current = selected.get(role);
     if (!current || (current.quality === "Shared" && item.quality !== "Shared"))
       selected.set(role, item);

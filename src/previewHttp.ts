@@ -24,6 +24,7 @@ import {
   type PreviewTarget,
 } from "./artwork";
 import { preparePreview, thumbnail } from "./thumbnails";
+import { shareView } from "./sharedPreviews";
 
 class PreviewError extends Error {
   constructor(
@@ -230,7 +231,27 @@ export async function servePreview(
       } else {
         checkSize(size);
         const bytes = await preparePreview(await buffer(req), signal);
-        store.add(library.id, target, bytes);
+        if ("path" in target) {
+          if (store.ids(library.id, target).length >= maxPreviews)
+            throw new PreviewError("Remove a preview to save another view.");
+          const path = await shareView(
+            library,
+            target.path,
+            bytes.image,
+            signal,
+          ).catch(() => {
+            throw new PreviewError(
+              "Cannot save the preview beside this asset. Check library write access.",
+              403,
+            );
+          });
+          store.addFromLibrary(
+            library.id,
+            target,
+            new Map([[path, bytes]]),
+            false,
+          );
+        } else store.add(library.id, target, bytes);
       }
     } else {
       store.change(library.id, target, image, action);

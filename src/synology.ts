@@ -456,10 +456,11 @@ export class Synology {
   }
 
   private async upload(
-    local: string,
+    local: string | Blob,
     folder: string,
     name: string,
     signal: AbortSignal,
+    replace = false,
   ) {
     if (!this.signedIn) throw new SynologyError("Sign in to DSM first.");
     const body = new FormData();
@@ -472,7 +473,12 @@ export class Synology {
     body.set("create_parents", "true");
     // DSM requires the file to be last. Omitting overwrite makes collisions
     // fail rather than silently skipping the file or replacing it.
-    body.set("file", await openAsBlob(local), name);
+    if (replace) body.set("overwrite", "true");
+    body.set(
+      "file",
+      typeof local === "string" ? await openAsBlob(local) : local,
+      name,
+    );
     const response = await this.request("entry.cgi", {
       method: "POST",
       signal,
@@ -480,6 +486,29 @@ export class Synology {
       headers: { Cookie: "id=" + encodeURIComponent(this.#sid) },
     });
     await this.result(response);
+  }
+
+  async previewBytes(path: string, limit: number, signal: AbortSignal) {
+    if ((await this.stat(path, signal)).size > limit)
+      throw new SynologyError("Preview is too large.");
+    return limited(await this.download(path, signal), limit);
+  }
+
+  async writePreview(
+    path: string,
+    image: Uint8Array,
+    replace: boolean,
+    signal: AbortSignal,
+  ) {
+    const absolute = this.absolute(path);
+    const split = absolute.lastIndexOf("/");
+    await this.upload(
+      new Blob([Uint8Array.from(image)]),
+      absolute.slice(0, split),
+      absolute.slice(split + 1),
+      signal,
+      replace,
+    );
   }
 
   private async uploadFolder(

@@ -4,6 +4,9 @@ import { mediaType, rasterFormat } from "./formats";
 import { identifyMap, type MapRole } from "./materialMaps";
 
 export const videoTypes = ["video/mp4", "video/webm"];
+export const viewPattern = /^(.+)\.dragon-hoard-view-[\da-f-]{36}\.webp$/;
+export const renderPattern =
+  /^(.+\.blend)\.dragon-hoard-render-([a-z0-9]+)\.png$/i;
 export const previewTypes = [
   "image/png",
   "image/jpeg",
@@ -51,6 +54,7 @@ export function assetArt(
   const cover = coverId(asset.previews);
   if (cover) return previewUrl(cover, true);
   if (asset.cover) return thumbnailUrl(asset.cover);
+  if (asset.renderCover) return thumbnailUrl(asset.renderCover);
   if (asset.unity?.cover)
     return (
       unityUrl(asset.unity.library, asset.path) +

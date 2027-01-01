@@ -9,6 +9,7 @@ import { assetKind, extension } from "./formats";
 import { coverId } from "./artwork";
 import type { Catalog } from "./catalog";
 import type { BlendFrame } from "./previews";
+import { sharedRender, shareRender } from "./sharedPreviews";
 import type { Library } from "./library";
 import { variantMaterials } from "./modelFiles";
 
@@ -222,6 +223,16 @@ export async function serveBlend(
   const quality = params.get("quality") ?? "";
   const store = catalog.previews;
   const cached = () => store.blendFrame(library.id, path, quality);
+  const online = !library.drive || library.drive.online;
+  async function publish(frame: BlendFrame) {
+    try {
+      if (!online) throw new Error("Offline");
+      await shareRender(library, path, frame, refresh, signal);
+    } catch {
+      signal.throwIfAborted();
+      res.setHeader("X-Hoard-Preview-Local", "1");
+    }
+  }
   const { entries } = await catalog.scan(library);
   const entry = entries.find((item) => item.path === owner);
   if (owner !== path && !entry?.files?.formats.includes(path)) {
@@ -254,6 +265,38 @@ export async function serveBlend(
   }
   if (!refresh) {
     const saved = cached();
+    if (online) {
+      try {
+        const shared = await sharedRender(library, path, quality, signal);
+        if (
+          shared &&
+          (shared.quality === quality || saved?.quality !== quality)
+        ) {
+          if (
+            !saved ||
+            shared.quality !== saved.quality ||
+            !Buffer.from(shared.image).equals(saved.image) ||
+            shared.missing !== saved.missing ||
+            JSON.stringify(shared.names) !== JSON.stringify(saved.names)
+          )
+            store.saveBlendFrame(library.id, owner, path, shared);
+          return sendFrame(res, shared);
+        }
+        // Also publish frames made by earlier versions without starting Blender.
+        if (saved) await publish(saved);
+      } catch {
+        if (signal.aborted) return;
+        if (!saved) {
+          res
+            .writeHead(404)
+            .end(
+              "Cannot read the shared preview or scene. Check the library before rendering again.",
+            );
+          return;
+        }
+        res.setHeader("X-Hoard-Preview-Local", "1");
+      }
+    }
     if (saved) return sendFrame(res, saved);
     if (
       params.has("cached") ||
@@ -276,6 +319,7 @@ export async function serveBlend(
       signal.throwIfAborted();
       const frame = { ...result, quality };
       store.saveBlendFrame(library.id, owner, path, frame);
+      await publish(frame);
       return frame;
     });
     sendFrame(res, frame);

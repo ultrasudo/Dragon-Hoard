@@ -17,6 +17,7 @@ import { ImageMagick, initializeImageMagick } from "@imagemagick/magick-wasm";
 import { Catalog } from "../src/catalog";
 import { createApp } from "../src/http";
 import { Library } from "../src/library";
+import { shareRender, shareView } from "../src/sharedPreviews";
 
 const name = "Test #1.BLEND";
 const run = promisify(execFile);
@@ -132,6 +133,54 @@ test("completed renders survive a restart and stay scoped to the library, scene 
   assert.equal(store.blendFrame(library.id, scene, "Low"), undefined);
 });
 
+test("a second catalog reads the shared PNG with warnings, imports saved views once, and never starts Blender", async (t) => {
+  const { root, request, library, catalog } = await fixture(t);
+  const image = await readFile("docs/screenshots/update.png");
+  await writeFile(join(root, name), "invalid scene");
+  const frame = { image, quality: "", missing: 1, names: ["Moss.png"] };
+  catalog.previews.saveBlendFrame(library.id, name, name, frame);
+  assert.equal((await request()).headers.get("X-Hoard-Preview-Local"), null);
+  const signal = new AbortController().signal;
+  const view = await shareView(
+    library,
+    name,
+    Buffer.from("saved view"),
+    signal,
+  );
+  const second = new Catalog();
+  t.after(() => second.close());
+  for (let i = 0; i < 2; i++) {
+    const data = await second.gallery(library, new URLSearchParams("refresh"));
+    assert.deepEqual(
+      data.assets.map((a) => a.path),
+      [name],
+    );
+    assert.equal(data.assets[0].previews.length, 1);
+    assert.equal(
+      second.previews.imageSource(library.id, data.assets[0].previews[0]),
+      view,
+    );
+    assert.match(data.assets[0].renderCover!, /render-Default\.png$/);
+  }
+  catalog.forgetAsset(library.id, name);
+  const result = await request();
+  assert.equal(result.headers.get("X-Hoard-Missing-Textures"), "1");
+  assert.deepEqual(Buffer.from(await result.arrayBuffer()), image);
+  const next = await readFile("docs/screenshots/library.png");
+  await shareRender(
+    library,
+    name,
+    { ...frame, image: next, missing: 0, names: [] },
+    true,
+    signal,
+  );
+  assert.deepEqual(Buffer.from(await (await request()).arrayBuffer()), next);
+  const sidecar = join(root, name + ".dragon-hoard-render-Default.png");
+  await writeFile(sidecar, "artist file");
+  await assert.rejects(shareRender(library, name, frame, true, signal));
+  assert.equal(await readFile(sidecar, "utf8"), "artist file");
+});
+
 test("Blender previews require a current, authorized library and an existing blend file", async (t) => {
   const { root, request, library } = await fixture(t);
   await writeFile(join(root, name), "invalid scene");
@@ -193,7 +242,7 @@ for scale, portrait in [((1, 1, 5), True), ((6, 3, .2), False)]:
 });
 
 test(
-  "headless Blender uses the scene camera, frames camera-free assets and leaves the library untouched",
+  "headless Blender uses the scene camera, frames camera-free assets and stores previews beside untouched originals",
   { timeout: 120000 },
   async (t) => {
     const { root, request } = await fixture(t);
@@ -249,7 +298,13 @@ else:
     assert.deepEqual(await render(name), [480, 960]);
     assert.deepEqual(await render(other), [960, 960]);
     assert.deepEqual(await readFile(original), before);
-    assert.deepEqual((await readdir(root)).sort(), [other, name]);
+    const outputs = [other, name].map(
+      (path) => path + ".dragon-hoard-render-Default.png",
+    );
+    assert.deepEqual(
+      (await readdir(root)).sort(),
+      [other, name, ...outputs].sort(),
+    );
     await writeFile(original, "invalid");
     assert.deepEqual(await render(name), [480, 960]);
     assert.equal(

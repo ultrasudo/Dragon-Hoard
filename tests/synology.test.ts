@@ -10,6 +10,7 @@ import { Library } from "../src/library";
 import { createApp } from "../src/http";
 import { transfer } from "../src/transfer";
 import { Synology } from "../src/synology";
+import { shareRender } from "../src/sharedPreviews";
 
 const location = {
   address: "https://files.example.test:5001",
@@ -69,7 +70,6 @@ function station(address = location.address) {
       assert.equal(body.get("_sid"), "private-session");
       assert.equal(body.get("api"), "SYNO.FileStation.Upload");
       assert.equal(body.get("method"), "upload");
-      assert.equal(body.get("overwrite"), null);
       assert.equal([...body.keys()].at(-1), "file");
       const upload = body.get("file");
       assert.ok(upload instanceof File);
@@ -77,8 +77,13 @@ function station(address = location.address) {
       const path = (String(body.get("path")) + "/" + upload.name).slice(
         location.folder.length + 1,
       );
-      assert.match(path, /^\.hoard-upload-/);
-      assert.ok(!files.has(path));
+      if (path.endsWith(".dragon-hoard-render-Default.png")) {
+        assert.equal(body.get("overwrite"), files.has(path) ? "true" : null);
+      } else {
+        assert.equal(body.get("overwrite"), null);
+        assert.match(path, /^\.hoard-upload-/);
+        assert.ok(!files.has(path));
+      }
       files.set(path, Buffer.from(await upload.arrayBuffer()));
       return ok({});
     }
@@ -359,6 +364,29 @@ async function setup(t: TestContext) {
     catalog.gallery(library, new URLSearchParams(query));
   return { ...host, root, library, catalog, dsm, request, gallery };
 }
+
+test("File Station shares Blender previews and reads them without a local scene", async (t) => {
+  const { library, request, files, gallery, state } = await setup(t);
+  const path = "Model/Scene.blend";
+  files.set(path, Buffer.from("scene"));
+  const signal = new AbortController().signal;
+  await gallery();
+  for (const [index, name] of ["update", "library"].entries()) {
+    const image = await readFile("docs/screenshots/" + name + ".png");
+    await shareRender(
+      library,
+      path,
+      { quality: "", image, missing: 0, names: [] },
+      index === 1,
+      signal,
+    );
+    const response = await request(
+      "/api/blend?" + new URLSearchParams({ path, id: library.id, cached: "" }),
+    );
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()), image);
+  }
+  assert.ok(!state.downloads.includes(path));
+});
 
 test("a File Station library pages through folders, restores sidecars, and streams only requested assets", async (t) => {
   const { state, request, gallery } = await setup(t);

@@ -18,6 +18,7 @@ export function BlendPreview({
   const [frame, setFrame] = useState<{
     url: string;
     image: Blob;
+    localOnly: boolean;
     quality?: string;
     missing: number;
     names: string[];
@@ -52,6 +53,7 @@ export function BlendPreview({
         if (signal.aborted) return;
         setFrame({
           image,
+          localOnly: response.headers.has("X-Hoard-Preview-Local"),
           quality: response.headers.get("X-Hoard-Render-Quality") ?? undefined,
           missing: Number(response.headers.get("X-Hoard-Missing-Textures")),
           names: JSON.parse(
@@ -107,6 +109,12 @@ export function BlendPreview({
         <p className="blend-status" role="alert">
           {error}
         </p>
+      )}
+      {frame?.localOnly && (
+        <small className="blend-status" role="status">
+          Saved on this computer only. Check library write access and reopen the
+          preview to share it.
+        </small>
       )}
       {differentQuality && (
         <small className="blend-status">

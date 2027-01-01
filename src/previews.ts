@@ -7,6 +7,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { videoId, writeVideo, videoParts } from "./video";
 import {
   isVideoPreview,
+  viewPattern,
   videoTypes,
   type PreviewBytes,
   type PreviewTarget,
@@ -121,11 +122,12 @@ export class PreviewStore {
       "INSERT OR IGNORE INTO imported_previews VALUES(?,?,?)",
     );
     const attach = this.db.prepare("INSERT INTO preview_sources VALUES(?,?)");
-    for (const { path, files } of entries) {
-      if (!files?.previews.length) continue;
-      const pending = files.previews.filter(
-        (file) => !linked.get(library, path, file),
-      );
+    for (const { path, files, savedViews } of entries) {
+      if (!files?.previews.length && !savedViews?.length) continue;
+      const pending = [
+        ...(files?.previews ?? []),
+        ...(savedViews ?? []),
+      ].filter((file) => !linked.get(library, path, file));
       if (!pending.length) continue;
       transaction(this.db, () => {
         const existing = this.sources(library, { path });
@@ -213,6 +215,10 @@ export class PreviewStore {
         if (used.has(path)) throw new Error("Duplicate preview");
         const id = this.insert(library, target, bytes);
         link.run(id, path);
+        if ("path" in target && viewPattern.exec(path)?.[1] === target.path)
+          this.db
+            .prepare("INSERT OR IGNORE INTO imported_previews VALUES(?,?,?)")
+            .run(library, target.path, path);
       }
       if (hide) this.setHidden(library, [...selection.keys()], true);
     });

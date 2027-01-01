@@ -1,4 +1,5 @@
 import { generatedPath, unrealProject } from "./unreal";
+import { renderPattern, viewPattern } from "./artwork";
 import type { AssetFiles } from "./assetFiles";
 import { NetworkDrive } from "./networkDrive";
 import type { Synology } from "./synology";
@@ -16,6 +17,8 @@ export interface Entry {
     inheritedLicense?: boolean;
   };
   cover?: string;
+  renderCover?: string;
+  savedViews?: string[];
   files?: AssetFiles;
   unityMetadata?: string[];
   unrealFiles?: string[];
@@ -226,12 +229,32 @@ export class Library {
 // stay visible, including covers whose originals have been moved.
 function attachCovers(entries: Entry[]) {
   const covers = new Map<string, string>();
+  const views = new Map<string, string[]>();
+  const renders = new Map<string, string[]>();
   for (const { path } of entries) {
     const match = path.match(/^(.+)\.preview\.(png|jpe?g|webp)$/i);
     if (match) covers.set(match[1], path);
+    const view = path.match(viewPattern);
+    const render = path.match(renderPattern);
+    const owner = view?.[1] ?? render?.[1];
+    if (owner) {
+      const map = view ? views : renders;
+      if (!map.has(owner)) map.set(owner, []);
+      map.get(owner)!.push(path);
+    }
   }
   const used = new Set<string>();
   for (const entry of entries) {
+    const saved = views.get(entry.path);
+    const frames = renders.get(entry.path);
+    if (saved) {
+      entry.savedViews = saved;
+      for (const path of saved) used.add(path);
+    }
+    if (frames) {
+      entry.renderCover = frames[0];
+      for (const path of frames) used.add(path);
+    }
     const stem = entry.path.replace(/\.[^./]+$/, "");
     const cover = covers.get(stem);
     if (cover) {

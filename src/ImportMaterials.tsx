@@ -1,7 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { Plus, X } from "lucide-react";
 import { Dialog } from "./Dialog";
-import { Picker } from "./ImportPicker";
+import { FileChip, Picker } from "./ImportPicker";
+import {
+  attach,
+  AttachmentOptions,
+  MaterialAttachments,
+} from "./MaterialAttachments";
 import { MapField, QualityField } from "./MapFields";
 import { CreditFields } from "./CreditFields";
 import { LicenseField } from "./LicensePicker";
@@ -36,7 +41,7 @@ function TextureName({ row }: { row: TextureRow }) {
   );
 }
 
-function groupFiles({ rows, project }: Group) {
+function groupFiles({ rows, project, formats = [], previews = [] }: Group) {
   return [
     ...(project
       ? [
@@ -46,18 +51,27 @@ function groupFiles({ rows, project }: Group) {
         ]
       : []),
     ...rows.map((row) => row.file),
+    ...formats,
+    ...previews,
   ];
 }
 const keyOf = (name: string) => name.trim().normalize().toLowerCase();
 
 function problem(groups: Group[]) {
   const names = new Set<string>();
-  for (const { name, rows, project } of groups) {
+  for (const group of groups) {
+    const { name, rows, project } = group;
     if (!name.trim() || /[/\\]/.test(name))
       return "Give each material a folder name.";
     if (names.has(keyOf(name)))
       return "Use different material names or merge their maps.";
     names.add(keyOf(name));
+    if (group.formats?.length) {
+      const { destination, formats } = groupUpload(group);
+      const used = [destination, ...formats.map((f) => f.name)].map(keyOf);
+      if (new Set(used).size !== used.length)
+        return "Remove duplicate formats from " + name + ".";
+    }
     const files = new Set<string>();
     const dependencies = new Set<string>();
     for (const item of project?.dependencies ?? []) {
@@ -99,6 +113,7 @@ export function ImportMaterials({
   notice: (message: string) => void;
 }) {
   const [groups, setGroups] = useState<Group[]>([]);
+  const [unassigned, setUnassigned] = useState<File[]>([]);
   const [skipped, setSkipped] = useState(0);
   const [reading, setReading] = useState(false);
   const [progress, setProgress] = useState<UploadProgress>();
@@ -115,7 +130,11 @@ export function ImportMaterials({
   const pending = useRef<AbortController | null>(null);
   const busy = !!progress;
   const count = groups.reduce((n, group) => n + groupFiles(group).length, 0);
-  const conflict = problem(groups);
+  const conflict =
+    problem(groups) ||
+    (unassigned.length
+      ? "Choose a material for each extra file or remove it."
+      : "");
   async function add(batch: TextureSource[] | TextureDrop) {
     if (pending.current || (Array.isArray(batch) && !batch.length)) return;
     const controller = new AbortController();
@@ -130,6 +149,7 @@ export function ImportMaterials({
       if (controller.signal.aborted) return;
       setSkipped((n) => n + result.skipped);
       setDuplicates((n) => n + result.duplicates);
+      setUnassigned((extra) => [...extra, ...result.unassigned]);
       setGroups(result.groups);
     } catch (reason) {
       if (!controller.signal.aborted) setError((reason as Error).message);
@@ -148,16 +168,33 @@ export function ImportMaterials({
     };
   }, [files]);
 
-  function move(row: TextureRow, to?: number) {
-    const next = groups.map((group, index) => ({
+  function move(row: TextureRow, choice?: string) {
+    const owner = groups.find((group) => group.rows.includes(row));
+    if (
+      owner &&
+      owner.rows.length === 1 &&
+      !owner.project &&
+      (owner.formats?.length || owner.previews?.length)
+    )
+      return setError(
+        "Remove this material’s attachments before removing its last map.",
+      );
+    setError("");
+    const next = groups.map((group) => ({
       ...group,
-      rows:
-        index === to
-          ? [...group.rows, row]
-          : group.rows.filter((item) => item !== row),
+      rows: group.rows.filter((item) => item !== row),
     }));
-    if (to === groups.length)
-      next.push({ name: row.path.replace(/\.[^.]+$/, ""), rows: [row] });
+    if (choice) {
+      const [type, index] = choice.split("/");
+      if (type === "previews" || type === "formats") {
+        const target = Number(index);
+        const updated = attach(next[target], [row.file], type);
+        if (typeof updated === "string") return setError(updated);
+        next[target] = updated;
+      } else if (Number(choice) === groups.length) {
+        next.push({ name: row.path.replace(/\.[^.]+$/, ""), rows: [row] });
+      } else next[Number(choice)].rows.push(row);
+    }
     setGroups(next.filter((group) => group.rows.length || group.project));
   }
   function finish(paths: string[], skippedFiles = duplicates) {
@@ -184,7 +221,14 @@ export function ImportMaterials({
     const { primary, destination, formats, model } = groupUpload(group);
     return {
       url: "/api/import?" + new URLSearchParams({ name: destination }),
-      bundle: importBody(credits, primary, formats, [], license, model),
+      bundle: importBody(
+        credits,
+        primary,
+        formats,
+        group.previews ?? [],
+        license,
+        model,
+      ),
     };
   }
   async function submit() {
@@ -272,6 +316,39 @@ export function ImportMaterials({
         }}
       >
         <fieldset disabled={busy || reading}>
+          {unassigned.map((file, index) => (
+            <div className="import-row" key={index}>
+              <FileChip
+                file={file}
+                remove={() =>
+                  setUnassigned(unassigned.filter((_, i) => i !== index))
+                }
+              />
+              <select
+                aria-label={"Attach " + file.name + " to material"}
+                value=""
+                onChange={(event) => {
+                  const target = Number(event.target.value);
+                  const updated = attach(groups[target], [file], "formats");
+                  if (typeof updated === "string") return setError(updated);
+                  setError("");
+                  setGroups(
+                    groups.map((group, i) => (i === target ? updated : group)),
+                  );
+                  setUnassigned(unassigned.filter((_, i) => i !== index));
+                }}
+              >
+                <option disabled value="">
+                  Attach as other format…
+                </option>
+                {groups.map((group, i) => (
+                  <option value={i} key={i}>
+                    {group.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ))}
           {skipped > 0 && (
             <small role="status">
               Skipped {skipped} non-texture {skipped === 1 ? "file" : "files"}{" "}
@@ -386,11 +463,9 @@ export function ImportMaterials({
                     />
                     <select
                       aria-label={"Move " + row.path}
-                      title="Move to another material"
+                      title="Move to another material, previews or other formats"
                       value=""
-                      onChange={(event) =>
-                        move(row, Number(event.target.value))
-                      }
+                      onChange={(event) => move(row, event.target.value)}
                     >
                       <option value="" disabled>
                         Move…
@@ -404,6 +479,7 @@ export function ImportMaterials({
                           ),
                       )}
                       <option value={groups.length}>New material</option>
+                      <AttachmentOptions groups={groups} row={row} />
                     </select>
                     <button
                       className="remove-file"
@@ -415,6 +491,14 @@ export function ImportMaterials({
                     </button>
                   </div>
                 ))}
+                <MaterialAttachments
+                  group={group}
+                  change={(next) => {
+                    setError("");
+                    setGroups(groups.map((g) => (g === group ? next : g)));
+                  }}
+                  error={setError}
+                />
               </section>
             );
           })}

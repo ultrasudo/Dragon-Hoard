@@ -117,7 +117,7 @@ Choose **Import asset** and select the main file. You can rename the copy and cl
 
 The upload bar shows the percentage and bytes sent for the main file and its attachments. **Finishing import** means the library is still saving or checking the asset. Files already in the network drive’s download inbox show a moving status instead of counting toward the upload total. To cancel an import, click **Stop**.
 
-For an asset with multiple files, use the same dialog.
+For an asset with multiple files, drop files directly into the matching field in the import dialog or use its file picker.
 
 - **Add formats** (or **Add models** for a 3D model) attaches other versions you already have, such as OBJ and GLB copies of an FBX. Each file keeps its own name. Dragon Hoard does not convert between formats.
 - Enter **Publisher / creator**, **Source** and **License** as needed. The license can be a name or URL.
@@ -183,6 +183,9 @@ Source archives stay intact. To unpack a model, select its format and choose **E
 Drag several texture images or folders onto the library, or select several images with **Import asset**. For example, drop `Brick_BaseColor_2K.png`, `Brick_NormalDX_2K.png`, `Brick_Roughness_2K.png` and `Moss_Albedo_4K.tif` together. Dragon Hoard proposes **Brick** and **Moss** as separate material cards. For generic names like `Normal.png` and `Color.png`, drop their containing folders so the folder names identify each material. Folder imports skip non-texture files.
 
 1. Review the suggested names, map types and resolutions. Dimensions take priority over filename hints. Use **Move…** to correct a group, **Other** for an unrecognized map, or **Shared** for a file used at every resolution.
+   - Drop PNG, JPEG, WebP, MP4 or WebM files onto a material’s **Previews** area for its gallery. The first image is the cover.
+   - Drop alternate images, archives, documents or other supporting files into **Other formats**. Select them from **File format** in the inspector. Files dropped with the maps that aren’t texture images or material sources go here when there’s one material. For several materials, choose which one gets each extra file.
+   - If you dropped a PNG with the maps, open **Move…** on its row and choose the material under **Use as preview** or **Attach as other format**.
 2. Add the creator, source and license if they apply to the whole batch. Confirm the import. Each card has its own folder with one original map at the root, the other maps under `Materials/<quality>/` and a portable `.dragon-hoard.json` file beside the main map.
 3. Select a material and choose **Sphere**, **Cube**, **Cylinder**, **Torus** or **Plane** below the preview. Drag to rotate and scroll to zoom. Switching models reuses the loaded maps. Dragon Hoard remembers your choice in your layout settings. The preview uses thumbnails and supports normal maps (OpenGL or DirectX), color, roughness, metallic, occlusion, height, bump, displacement, opacity, emission and packed ORM or RMA maps. The dropdown shows the individual maps. When WebGL or a thumbnail is unavailable, you can still download the originals.
 4. Select **Material quality** to download **Texture maps (ZIP)** or keep that resolution offline. Expand the file count to download individual maps. To add more later, drop them into **Texture maps** under **Edit files & textures**.

@@ -25,6 +25,8 @@ export interface MaterialGroup {
   name: string;
   rows: TextureRow[];
   project?: MaterialProject;
+  formats?: File[];
+  previews?: File[];
 }
 export function dependency(file: File, path: string): MaterialInput<File> {
   return { file, path, dependency: true, quality: "Shared" };
@@ -253,8 +255,12 @@ export async function materialGroups(input: TextureDrop, signal: AbortSignal) {
       ...p.dependencies.map((d) => d.file),
     ]),
   );
-  const maps = input.files.filter(
-    (file) => !taken.has(file) && (!projects.length || rasterFormat(file.name)),
+  const remaining = input.files.filter((file) => !taken.has(file));
+  const maps = remaining.filter((file) => rasterFormat(file.name));
+  // Only attach explicitly dropped files. Unrelated documents inside scanned
+  // directories are still skipped, after resolving all Substance dependencies.
+  const extras = remaining.filter(
+    (file) => !input.paths.has(file) && !rasterFormat(file.name),
   );
   const rows = await sortTextures(maps, signal, input.paths);
   const byName = new Map<string, MaterialGroup>();
@@ -302,11 +308,17 @@ export async function materialGroups(input: TextureDrop, signal: AbortSignal) {
   }
   return {
     groups,
-    skipped: input.skipped + input.files.length - taken.size - maps.length,
+    extras,
+    skipped: input.skipped + remaining.length - maps.length - extras.length,
   };
 }
 
-export function groupUpload({ name, rows, project }: MaterialGroup): {
+export function groupUpload({
+  name,
+  rows,
+  project,
+  formats: extra = [],
+}: MaterialGroup): {
   primary: File;
   destination: string;
   formats: File[];
@@ -314,7 +326,7 @@ export function groupUpload({ name, rows, project }: MaterialGroup): {
 } {
   if (!project) {
     const { primary, model } = materialUpload(name.trim(), rows);
-    return { primary, destination: primary.name, formats: [], model };
+    return { primary, destination: primary.name, formats: extra, model };
   }
   const { primary, formats, dependencies } = project;
   const destination =
@@ -322,7 +334,7 @@ export function groupUpload({ name, rows, project }: MaterialGroup): {
   return {
     primary,
     destination,
-    formats,
+    formats: [...formats, ...extra],
     model: {
       ...(project.materialSet && { materialSet: project.materialSet }),
       variants: [

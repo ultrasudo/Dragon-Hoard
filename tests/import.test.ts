@@ -2514,6 +2514,88 @@ test("a material reimport sends only new maps, dependencies and formats, keeping
   assert.match(await missing.text(), /missing files/);
 });
 
+test("material imports keep preview PNGs, alternate PNGs and documents separate and append new files atomically", async (t) => {
+  const { base, library, root, send, gallery } = await setup(t);
+  const signal = new AbortController().signal;
+  const {
+    groups: [group],
+  } = await materialGroups(
+    {
+      files: [
+        new File(["map"], "Clay_height.exr"),
+        new File(["disp"], "Clay_Disp.tif"),
+      ],
+      paths: new Map(),
+      skipped: 0,
+    },
+    signal,
+  );
+  group.formats = [new File([png], "Alternate.png")];
+  group.previews = [image];
+  const { primary, model, formats } = groupUpload(group);
+  const res = await send(
+    importBody(credits, primary, formats, group.previews, undefined, model),
+    primary.name,
+  );
+  assert.equal(res.status, 201, res.ok ? "" : await res.text());
+  const headers = {
+    authorization: "Bearer test",
+    "x-hoard-library": library.id,
+    "x-hoard-compare-previews": "1",
+  };
+  const current = async () =>
+    (await fetch(base + "/api/material-check?folder=Clay", { headers })).json();
+  const stored = await current();
+  assert.equal(stored.files.model.materials.length, 1);
+  assert.deepEqual(stored.files.formats, ["Alternate.png"]);
+  assert.deepEqual(stored.files.previews, [image.name]);
+  assert.deepEqual(await planReimport(group, stored, signal), {
+    kind: "unchanged",
+    duplicates: 4,
+  });
+  const next = {
+    ...group,
+    formats: [...formats, new File(["notes"], "Guide.txt")],
+  };
+  async function append(file: File) {
+    const plan = await planReimport(
+      { ...next, previews: [image, file] },
+      stored,
+      signal,
+    );
+    assert.equal(plan.kind, "append");
+    const { size, body } = plan.bundle;
+    return fetch(base + plan.url, {
+      method: "POST",
+      headers: { ...headers, [manifestHeader]: String(size) },
+      body,
+    });
+  }
+  assert.equal((await append(new File(["malformed"], "More.png"))).status, 400);
+  await assert.rejects(readFile(join(root, "Clay/Formats/Guide.txt")), {
+    code: "ENOENT",
+  });
+  const more = new File([png], "More.png");
+  const updated = await append(more);
+  assert.equal(updated.status, 200, updated.ok ? "" : await updated.text());
+  const page = await gallery("refresh=1");
+  assert.equal(page.total, 1);
+  assert.equal(page.assets[0].previews.length, 2);
+  assert.equal(
+    await readFile(join(root, "Clay/Formats/Guide.txt"), "utf8"),
+    "notes",
+  );
+  assert.deepEqual(await readFile(join(root, "Clay/Previews/More.png")), png);
+  assert.deepEqual(
+    await planReimport(
+      { ...next, previews: [image, more] },
+      await current(),
+      signal,
+    ),
+    { kind: "unchanged", duplicates: 6 },
+  );
+});
+
 test("a higher resolution can become the suggested main map without replacing the existing material", async (t) => {
   const { base, library, root, send, gallery } = await setup(t);
   const signal = new AbortController().signal;

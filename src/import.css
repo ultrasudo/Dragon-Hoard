@@ -63,6 +63,20 @@ dialog[open]:has(> .import-content) {
 .import-row b {
   font-weight: 550;
 }
+.import-row.attachment-field {
+  border: 1px dashed var(--edge);
+  border-radius: var(--radius);
+  padding: 10px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+.attachment-field[data-dragging="true"] {
+  background-color: var(--highlight);
+  border-color: var(--accent);
+}
+.attachment-field > div {
+  flex: 1 1 145px;
+}
 .import-destination {
   background: var(--well);
   border-radius: var(--radius);

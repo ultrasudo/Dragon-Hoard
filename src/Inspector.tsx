@@ -14,6 +14,7 @@ import { SaveView, type PreviewOwner } from "./SaveView";
 import { BlendPreview } from "./BlendPreview";
 import { hdriCandidate } from "./hdri";
 import { HdriPreview } from "./HdriPreview";
+import { usdLayer } from "./materialLayout";
 import {
   ModelChoices,
   ModelMaterials,
@@ -383,7 +384,9 @@ export function Inspector({
             openPack={openPack}
           />
         ) : entry.kind === "Materials" &&
-          (path === entry.path || entry.files?.model?.materialSet) &&
+          (path === entry.path ||
+            (entry.files?.model?.materialSet &&
+              (usdLayer(path) || substanceFormat(path)))) &&
           materials.files.some((m) => !m.dependency && rasterFormat(m.path)) ? (
           <LivePreview entry={entry}>
             <Suspense fallback="Loading maps…">

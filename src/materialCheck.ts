@@ -13,6 +13,7 @@ async function lookup(
   catalog: Catalog,
   folder: string,
   signal: AbortSignal,
+  comparePreviews: boolean,
 ): Promise<StoredMaterial | null> {
   if (!validLibraryName(folder))
     throw new ImportError("Choose a valid material folder name.");
@@ -45,11 +46,12 @@ async function lookup(
   if (!files?.model)
     throw new ImportError("Rescan the library and try again.", 409);
   const hashes: Record<string, string> = {};
-  const { formats, model } = assetPaths(path, files);
+  const { formats, model, previews } = assetPaths(path, files);
   // Compare originals, even when a local offline copy is available.
   for (const item of [
     path,
     ...formats,
+    ...(comparePreviews ? previews : []),
     ...model!.materials.map((m) => m.path),
   ]) {
     signal.throwIfAborted();
@@ -74,7 +76,13 @@ export async function serveMaterialCheck(
     return;
   }
   try {
-    const match = await lookup(library, catalog, folder, signal);
+    const match = await lookup(
+      library,
+      catalog,
+      folder,
+      signal,
+      req.headers["x-hoard-compare-previews"] === "1",
+    );
     res
       .writeHead(200, { "Content-Type": "application/json" })
       .end(JSON.stringify(match));

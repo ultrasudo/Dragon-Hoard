@@ -18,6 +18,28 @@ export function ModelChoices({
   choose: (path: string) => void;
 }) {
   const model = entry.files?.model;
+  const primaryMap = model?.primaryMap;
+  if (primaryMap) {
+    if (versions.length < 2) return null;
+    return (
+      <label className="field asset-formats">
+        File format
+        <select
+          aria-label="File format"
+          value={path}
+          onChange={(e) => choose(e.target.value)}
+        >
+          {versions.map((file) => (
+            <option key={file} value={file}>
+              {file === entry.path
+                ? "Material · " + primaryMap.name
+                : file.split("/").pop()}
+            </option>
+          ))}
+        </select>
+      </label>
+    );
+  }
   const choices = versions.map((file) => {
     const variant = variantFor(model, entry.path, file);
     return { ...variant, path: file };

@@ -7,16 +7,16 @@ import { UnityImport, useUnityReview } from "./unity/UnityImport";
 import type { UnityLicense } from "./unity/review";
 import { NetworkImport } from "./NetworkImport";
 import { useEffect, useRef, useState } from "react";
-import { FolderOpen, Layers, ImagePlus, Link2, Upload } from "lucide-react";
+import { FolderOpen, Link2, Upload } from "lucide-react";
 import { bytes } from "./api";
 import { postAssetFiles, type UploadProgress } from "./upload";
 import { UploadBar } from "./UploadBar";
 import { assetFolder, importBody, type SavedLicense } from "./assetFiles";
-import { previewTypes, videoTypes } from "./artwork";
+import { AttachmentField, previewProblem } from "./AttachmentField";
 import { CreditFields } from "./CreditFields";
 import { Dialog } from "./Dialog";
 import { modelQualities } from "./modelFiles";
-import { isModelFile, mediaType } from "./formats";
+import { isModelFile } from "./formats";
 import { LicenseField } from "./LicensePicker";
 import { LearningFields } from "./LearningFields";
 import { learningItems, type LearningUpload } from "./learning";
@@ -25,13 +25,6 @@ import { MaterialFields, VariantFields, useModelImport } from "./ImportModel";
 import { ImportPreviews } from "./ImportPreviews";
 import { HdriReview } from "./HdriReview";
 import { hdriCandidate } from "./hdri";
-import {
-  imageLimit,
-  maxPreviews,
-  maxUploadBytes,
-  maxVideoBytes,
-  videoLimit,
-} from "./limits";
 import "./import.css";
 import { droppedFiles, type TextureSource } from "./textureDrop";
 import { ImportMaterials } from "./ImportMaterials";
@@ -326,21 +319,8 @@ function ImportDialog({
         );
       setFormats(next);
     } else {
-      if (next.length > maxPreviews)
-        return setError("Choose up to " + maxPreviews + " previews.");
-      for (const item of files) {
-        const mime = mediaType(item.name);
-        if (!previewTypes.includes(mime))
-          return setError("Choose PNG, JPEG, WebP, MP4 or WebM previews.");
-        const video = videoTypes.includes(mime);
-        if (!item.size || item.size > (video ? maxVideoBytes : maxUploadBytes))
-          return setError(
-            item.name +
-              " must be nonempty and no larger than " +
-              (video ? videoLimit : imageLimit) +
-              ".",
-          );
-      }
+      const problem = previewProblem([...previews, ...files]);
+      if (problem) return setError(problem);
       setPreviews([...previews, ...files]);
     }
     setError("");
@@ -459,7 +439,14 @@ function ImportDialog({
               error={setError}
             />
           )}
-          <div className="import-row model-add">
+          <AttachmentField
+            className="model-add"
+            title={
+              model.upload && !model.substance ? "Add models" : "Add formats"
+            }
+            choose={(files) => add(files, "formats")}
+            error={setError}
+          >
             <div>
               <b>
                 {model.substance
@@ -470,10 +457,10 @@ function ImportDialog({
               </b>
               <small>
                 {model.substance
-                  ? "Keep the source (.sbs) and published archive (.sbsar) together."
+                  ? "Drop source files and published archives here."
                   : model.upload
-                    ? "Add mesh files for each quality or format."
-                    : "Keep alternate files on the same asset card."}
+                    ? "Drop mesh files for each quality or format."
+                    : "Drop alternate files here to keep them on this card."}
               </small>
             </div>
             {model.upload && !model.substance && (
@@ -494,17 +481,7 @@ function ImportDialog({
                   ))}
               </select>
             )}
-            <Picker
-              title={
-                model.upload && !model.substance ? "Add models" : "Add formats"
-              }
-              inputLabel="Other formats"
-              multiple
-              choose={(files) => add(files, "formats")}
-            >
-              <Layers />
-            </Picker>
-          </div>
+          </AttachmentField>
           {model.variants.length > 0 && (
             <VariantFields
               model={model}
@@ -556,23 +533,18 @@ function ImportDialog({
               choose={chooseLicense}
             />
           </div>
-          <div className="import-row">
+          <AttachmentField
+            previews
+            choose={(files) => add(files, "previews")}
+            error={setError}
+          >
             <div>
               <b>
                 Previews{previews.length ? " (" + previews.length + ")" : ""}
               </b>
-              <small>PNG, JPEG, WebP, MP4 or WebM</small>
+              <small>Drop PNG, JPEG, WebP, MP4 or WebM</small>
             </div>
-            <Picker
-              title="Add previews"
-              inputLabel="Preview files"
-              accept={previewTypes.join(",")}
-              multiple
-              choose={(files) => add(files, "previews")}
-            >
-              <ImagePlus />
-            </Picker>
-          </div>
+          </AttachmentField>
           <ImportPreviews files={previews} change={setPreviews} />
         </fieldset>
         {batch && (

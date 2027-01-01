@@ -17,6 +17,20 @@ dialog[open]:has(> .texture-batch) {
 .texture-set {
   margin-bottom: 16px;
 }
+.material-attachments {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
+  gap: 8px;
+  margin: 6px 0;
+}
+.material-attachments .attachment-field {
+  margin: 0;
+  padding: 8px;
+}
+.material-attachments .import-pick {
+  font-size: 12px;
+  padding: 5px 8px;
+}
 .texture-set + .texture-set {
   border-top: 1px solid var(--edge);
   padding-top: 16px;

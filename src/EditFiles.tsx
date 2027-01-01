@@ -1,17 +1,11 @@
 import { useEffect, useState } from "react";
-import {
-  Layers,
-  Paperclip,
-  RefreshCw,
-  RotateCcw,
-  Trash2,
-  X,
-} from "lucide-react";
+import { Paperclip, RefreshCw, RotateCcw, Trash2, X } from "lucide-react";
 import { bytes } from "./api";
 import { manifestLimit } from "./assetFiles";
 import { postAssetFiles, type UploadProgress } from "./upload";
 import { UploadBar } from "./UploadBar";
 import { Dialog } from "./Dialog";
+import { AttachmentField } from "./AttachmentField";
 import { HdriReview } from "./HdriReview";
 import { hdriCandidate } from "./hdri";
 import {
@@ -364,26 +358,24 @@ function FileForm({
               />
             </>
           )}
-          <div className="import-row">
-            <b>
-              {model.substance
-                ? "Substance material"
-                : model.upload && !model.standalone
-                  ? "Models & formats"
-                  : "Other formats"}
-            </b>
-            <Picker
-              title="Add formats"
-              inputLabel="Other formats"
-              multiple
-              choose={(files) => {
-                setFormats([...formats, ...files]);
-                setError("");
-              }}
-            >
-              <Layers />
-            </Picker>
-          </div>
+          <AttachmentField
+            choose={(files) => {
+              setFormats([...formats, ...files]);
+              setError("");
+            }}
+            error={setError}
+          >
+            <div>
+              <b>
+                {model.substance
+                  ? "Substance material"
+                  : model.upload && !model.standalone
+                    ? "Models & formats"
+                    : "Other formats"}
+              </b>
+              <small>Drop alternate files here</small>
+            </div>
+          </AttachmentField>
           {!!model.variants.length && (
             <VariantFields
               model={model}

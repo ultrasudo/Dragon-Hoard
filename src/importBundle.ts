@@ -113,11 +113,7 @@ function parseManifest(text: string, name: string, size: number) {
     }));
     for (const file of files) {
       if (!file.path.startsWith("Previews/")) continue;
-      const limit = videoTypes.includes(mediaType(file.path))
-        ? maxVideoBytes
-        : maxUploadBytes;
-      if (!file.size || file.size > limit)
-        throw new ImportError("Invalid preview size for " + file.path + ".");
+      checkPreviewSize(file.path, file.size);
     }
     return { metadata, files, licenseFrom, primary };
   } catch (error) {
@@ -128,7 +124,19 @@ function parseManifest(text: string, name: string, size: number) {
   }
 }
 
-async function checkPreview(path: string, file: string, signal: AbortSignal) {
+export function checkPreviewSize(path: string, size: number) {
+  const limit = videoTypes.includes(mediaType(path))
+    ? maxVideoBytes
+    : maxUploadBytes;
+  if (!size || size > limit)
+    throw new ImportError("Invalid preview size for " + path + ".");
+}
+
+export async function checkPreview(
+  path: string,
+  file: string,
+  signal: AbortSignal,
+) {
   try {
     const type = mediaType(path);
     if (videoTypes.includes(type)) await checkVideoFile(file, type);

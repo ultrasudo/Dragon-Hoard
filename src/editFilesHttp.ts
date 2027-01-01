@@ -30,7 +30,7 @@ import {
   ImportError,
   type LicenseMatch,
 } from "./fileStorage";
-import { reader } from "./importBundle";
+import { checkPreview, checkPreviewSize, reader } from "./importBundle";
 import {
   occupied,
   validLibraryName,
@@ -133,6 +133,7 @@ export async function inventory(
 type Source = string | number;
 interface Plan {
   files: AssetFiles;
+  newPreviews: Set<string>;
   changes: Map<string, Source>;
   retire: string[];
   credits?: ReturnType<typeof readCredits>;
@@ -144,9 +145,14 @@ function plan(
   proposed: AssetFiles,
   sources: Source[],
   bytes: number,
+  addPreviews: string[] = [],
 ): Plan {
   const [primary] = current.items;
-  const files = { ...proposed, previews: current.files.previews };
+  if (!Array.isArray(addPreviews)) throw invalid();
+  const files = {
+    ...proposed,
+    previews: [...current.files.previews, ...addPreviews],
+  };
   try {
     checkFiles(files, validLibraryName, primary.name);
     if (files.model?.materialSet !== current.files.model?.materialSet)
@@ -154,7 +160,12 @@ function plan(
   } catch {
     throw invalid();
   }
-  const paths = editablePaths(primary.path, files);
+  const newPreviews = new Set(
+    assetPaths(primary.path, files).previews.slice(
+      current.files.previews.length,
+    ),
+  );
+  const paths = [...editablePaths(primary.path, files), ...newPreviews];
   if (!Array.isArray(sources) || sources.length !== paths.length)
     throw invalid();
   if (
@@ -170,6 +181,10 @@ function plan(
   const originals = new Map(current.items.map((item) => [item.path, item]));
   for (const [index, target] of paths.entries()) {
     const source = sources[index];
+    if (newPreviews.has(target)) {
+      if (typeof source !== "number") throw invalid();
+      checkPreviewSize(target, source);
+    }
     if (typeof source === "string") {
       const old = originals.get(source);
       if (
@@ -196,7 +211,7 @@ function plan(
   const retire = current.items
     .filter((item) => owned.has(item.path) && !unchanged.has(item.path))
     .map((item) => item.path);
-  return { files, changes, retire };
+  return { files, changes, retire, newPreviews };
 }
 
 // Only the license is replaceable from Metadata. Keep every other attachment
@@ -261,7 +276,13 @@ async function receive(
   } else {
     if (value?.version !== current.version) throw stale();
     if (action === "save")
-      edit = plan(current, value.files, value.sources, bytes);
+      edit = plan(
+        current,
+        value.files,
+        value.sources,
+        bytes,
+        value.addPreviews,
+      );
     else if (bytes) throw invalid();
   }
   if (edit && !edit.licenseFrom)
@@ -277,6 +298,7 @@ async function receive(
       } finally {
         await file.close();
       }
+      if (edit.newPreviews.has(path)) await checkPreview(path, dest, signal);
     }
   await input.finish();
   return edit;

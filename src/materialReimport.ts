@@ -63,6 +63,9 @@ export async function planReimport(
   files.formats.forEach((name, i) =>
     originals.set("format/" + key(name), existing.formats[i]),
   );
+  files.previews.forEach((name, i) =>
+    originals.set("preview/" + key(name), existing.previews[i]),
+  );
   model.materials.forEach((item, i) =>
     originals.set(
       mapKey(item, model.materialSet),
@@ -71,6 +74,7 @@ export async function planReimport(
   );
 
   const formats: File[] = [];
+  const previews: File[] = [];
   const materials: MaterialInput<File>[] = [];
   let duplicates = 0;
   async function compare(id: string, file: File) {
@@ -94,12 +98,27 @@ export async function planReimport(
       if (match === "new") formats.push(file);
     }
   }
+  const variants = formats.map((f) => suggestVariant(f.name));
+  for (const file of group.formats ?? []) {
+    const match = await compare("format/" + key(file.name), file);
+    if (match === "changed") return changed(file.name);
+    if (match === "new") formats.push(file);
+  }
+  for (const file of group.previews ?? []) {
+    const match = await compare("preview/" + key(file.name), file);
+    if (match === "changed")
+      return conflict(
+        file.name +
+          " already exists as a different preview. Rename it or remove it from this import.",
+      );
+    if (match === "new") previews.push(file);
+  }
   for (const item of [...(project?.dependencies ?? []), ...rows]) {
     const match = await compare(mapKey(item, model.materialSet), item.file);
     if (match === "changed") return changed(item.path);
     if (match === "new") materials.push(item);
   }
-  if (!formats.length && !materials.length)
+  if (!formats.length && !materials.length && !previews.length)
     return { kind: "unchanged" as const, duplicates };
   if (!duplicates)
     return conflict(
@@ -117,10 +136,7 @@ export async function planReimport(
       licenseFile: files.licenseFile,
       model: {
         ...model,
-        variants: [
-          ...model.variants,
-          ...formats.map((f) => suggestVariant(f.name)),
-        ],
+        variants: [...model.variants, ...variants],
         materials: [...model.materials, ...materials.map(materialMetadata)],
       },
     },
@@ -132,6 +148,7 @@ export async function planReimport(
       ...existing.model!.materials,
       ...materials.map((m) => m.file),
     ],
+    previews,
   );
   return {
     kind: "append" as const,
@@ -151,7 +168,10 @@ export async function checkMaterial(
     "/api/material-check?" + new URLSearchParams({ folder: group.name.trim() }),
     {
       signal,
-      headers: { "X-Hoard-Library": library },
+      headers: {
+        "X-Hoard-Library": library,
+        ...(group.previews?.length ? { "X-Hoard-Compare-Previews": "1" } : {}),
+      },
     },
   );
   if (!response.ok) {
@@ -247,5 +267,17 @@ export async function addMaterialDrop(
     }
   }
   for (const group of groups) group.rows.sort(compareTextures);
-  return { groups, duplicates, skipped: result.skipped };
+  const unassigned: File[] = [];
+  for (const file of result.extras) {
+    if (groups.length !== 1) {
+      unassigned.push(file);
+      continue;
+    }
+    const [group] = groups;
+    const formats = group.formats ?? [];
+    const existing = formats.find((f) => key(f.name) === key(file.name));
+    if (await sameFile(existing, file, signal)) duplicates++;
+    else group.formats = [...formats, file];
+  }
+  return { groups, duplicates, skipped: result.skipped, unassigned };
 }

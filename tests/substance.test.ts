@@ -285,6 +285,48 @@ test("separate releases and overlapping names keep independent texture and depen
   }
 });
 
+test("loose extra files stay separate from maps and folder contents, with a choice for multiple materials", async () => {
+  const signal = new AbortController().signal;
+  const mixed = await readTextureDrop(
+    fixture({
+      "Stone_Height.exr": "height",
+      "Stone_Disp.png": "displacement",
+      "Guide.pdf": "notes",
+      "Stone/ignored.txt": "not explicitly dropped",
+    }),
+    signal,
+  );
+  const first = await addMaterialDrop([], mixed, signal);
+  assert.equal(first.skipped, 1);
+  assert.equal(first.groups.length, 1);
+  assert.deepEqual(
+    groupUpload(first.groups[0]).formats.map((f) => f.name),
+    ["Guide.pdf"],
+  );
+  assert.deepEqual(
+    first.groups[0].rows.map((r) => r.map),
+    ["Height", "Displacement"],
+  );
+  const repeat = await addMaterialDrop(first.groups, mixed, signal);
+  assert.equal(repeat.duplicates, 3);
+  const more = await addMaterialDrop(
+    first.groups,
+    await readTextureDrop(
+      fixture({
+        "Brick_BaseColor.png": "brick",
+        "Notes.txt": "other",
+      }),
+      signal,
+    ),
+    signal,
+  );
+  assert.equal(more.groups.length, 2);
+  assert.deepEqual(
+    more.unassigned.map((f) => f.name),
+    ["Notes.txt"],
+  );
+});
+
 test("repeat drops in one dialog skip matching files and retain corrections, new maps and different sources", async () => {
   const signal = new AbortController().signal;
   const batch = {

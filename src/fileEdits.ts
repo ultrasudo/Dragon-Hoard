@@ -3,7 +3,8 @@ import { assetPaths, type AssetFiles } from "./assetFiles";
 import { learningItems } from "./learning";
 
 // The order is shared by the inspector and the streaming upload reader.
-// Previews have a separate editor and are never part of a file edit.
+// The preview editor owns existing previews. Material reimports can append new
+// previews after this list, without moving or replacing any existing preview.
 export function editablePaths(path: string, files: AssetFiles) {
   const paths = assetPaths(path, files);
   return [
@@ -52,6 +53,7 @@ export function editBody(
   version: string,
   files?: FileChanges,
   items: (File | Pick<StoredFile, "path">)[] = [],
+  previews: File[] = [],
 ) {
   const parts: File[] = [];
   const sources = items.map((item) => {
@@ -59,6 +61,12 @@ export function editBody(
     parts.push(item);
     return item.size;
   });
-  const prefix = new Blob([JSON.stringify({ version, files, sources })]);
-  return { body: new Blob([prefix, ...parts]), size: prefix.size };
+  const addPreviews = previews.length
+    ? previews.map((file) => file.name)
+    : undefined;
+  for (const file of previews) sources.push(file.size);
+  const prefix = new Blob([
+    JSON.stringify({ version, files, sources, addPreviews }),
+  ]);
+  return { body: new Blob([prefix, ...parts, ...previews]), size: prefix.size };
 }

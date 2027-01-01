@@ -1,3 +1,4 @@
+import { materialBranch } from "./materialLayout";
 import { rasterFormat, substanceFormat } from "./formats";
 
 export type TextureSource = File | FileSystemDirectoryEntry;
@@ -70,12 +71,15 @@ export async function readTextureDrop(
 ) {
   const { files, paths } = await readDroppedFiles(sources, signal);
   // Keep the whole drop until links from any Substance graphs are resolved.
-  const selected = files.some((file) => substanceFormat(file.name))
+  const selected = files.some(
+    (file) =>
+      substanceFormat(file.name) || materialBranch(paths.get(file) ?? ""),
+  )
     ? files
     : files.filter((file) => !paths.has(file) || rasterFormat(file.name));
   if (!selected.length)
     throw new Error(
-      "No supported texture images or Substance files in the selected folders.",
+      "No supported texture images or material files in the selected folders.",
     );
   return { files: selected, paths, skipped: files.length - selected.length };
 }

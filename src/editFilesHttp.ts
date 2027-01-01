@@ -149,6 +149,8 @@ function plan(
   const files = { ...proposed, previews: current.files.previews };
   try {
     checkFiles(files, validLibraryName, primary.name);
+    if (files.model?.materialSet !== current.files.model?.materialSet)
+      throw invalid();
   } catch {
     throw invalid();
   }

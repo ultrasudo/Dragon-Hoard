@@ -1,3 +1,4 @@
+import { materialRoot, usdLayer } from "./materialLayout";
 import type { ImportFile } from "./inboxFiles";
 import type { Entry } from "./library";
 import type { TextureSize } from "./textureSize";
@@ -88,6 +89,7 @@ export function materialMetadata({
   };
 }
 export interface ModelFiles {
+  materialSet?: string;
   primaryMap?: { name: string; quality: MaterialQuality; map: MapRole };
   variants: Variant[];
   materials: Material[];
@@ -130,7 +132,9 @@ export function materialQuality(
   }
   const quality = qualityOf(path);
   if (quality !== "Default") return quality;
-  const parts = tokens(path);
+  const parts = tokens(path).map((part) =>
+    part.replace(/^(?:png|exr|jpe?g|tiff?|tga|dds|webp)(?=\d)/, ""),
+  );
   if (parts.includes("shared")) return "Shared";
   return (
     resolutionLabels.find(({ labels }) =>
@@ -222,7 +226,8 @@ export function variantFor(
 ) {
   const name = path.split("/").pop()!;
   const folder = asset.slice(0, asset.lastIndexOf("/") + 1) + "Formats/";
-  const key = path === asset ? name : path.slice(folder.length);
+  const key =
+    path === asset || model?.materialSet ? name : path.slice(folder.length);
   const variant = model?.variants.find((v) => v.name === key);
   return variant ? { ...variant, name } : suggestVariant(name);
 }
@@ -240,7 +245,7 @@ export function materialsFor(
     !model.materials.some((m) => m.quality === level)
   )
     return [];
-  const folder = asset.slice(0, asset.lastIndexOf("/") + 1);
+  const folder = materialRoot(asset, model.materialSet);
   const files = new Map<string, Material & { name: string }>();
   if (primary && (primary.quality === level || primary.quality === "Shared")) {
     const name = asset.split("/").pop()!;
@@ -252,9 +257,10 @@ export function materialsFor(
   }
   for (const item of model.materials) {
     if (item.quality !== level && item.quality !== "Shared") continue;
-    const root = item.dependency
-      ? folder
-      : folder + "Materials/" + item.quality + "/";
+    const root =
+      model.materialSet || item.dependency
+        ? folder
+        : folder + "Materials/" + item.quality + "/";
     const name = item.path.slice(root.length);
     const key = name.normalize().toLowerCase();
     if (!files.has(key) || item.quality === level)
@@ -316,7 +322,8 @@ export function checkModel(
     !Array.isArray(model.variants) ||
     !Array.isArray(model.materials) ||
     Object.keys(model).some(
-      (k) => !["variants", "materials", "primaryMap"].includes(k),
+      (k) =>
+        !["variants", "materials", "primaryMap", "materialSet"].includes(k),
     )
   )
     throw invalid;
@@ -352,6 +359,14 @@ export function checkModel(
     names.add(name);
     levels.add(key);
   }
+  if (
+    model.materialSet !== undefined &&
+    (typeof model.materialSet !== "string" ||
+      !valid(model.materialSet) ||
+      !(substanceFormat(primary) || usdLayer(primary)) ||
+      !names.has(primary))
+  )
+    throw invalid;
   const first = model.primaryMap;
   if (
     first !== undefined &&
@@ -426,7 +441,7 @@ export function checkModel(
       allFolders.has(key) ||
       used.has(quality + key) ||
       dependencies.has(key) ||
-      (item.dependency && allFiles.has(key))
+      ((item.dependency || model.materialSet) && allFiles.has(key))
     )
       throw invalid;
     if (item.dependency) dependencies.add(key);

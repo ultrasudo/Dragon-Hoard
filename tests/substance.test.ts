@@ -187,3 +187,65 @@ test("a source with generic loose maps owns them and a reference outside the pro
   });
   assert.equal(siblings.groups.length, 2);
 });
+
+test("versioned material libraries join parallel USD, Substance and texture trees without mixing dependencies", async () => {
+  const names = [
+    "KB3D_ASK_TRArmoredGlass",
+    "KB3D_ASK_TrimHeatShield",
+    "KB3D_ASK_TrimHeatShieldB",
+  ];
+  const batch: Record<string, string> = {};
+  for (const name of names) {
+    batch["7.0.0/Materials/" + name + "/" + name + ".usd"] = "usd";
+    batch["7.0.0/Substances/" + name + "/" + name + ".sbs"] =
+      '<filename v="dependencies/Blend_[HR].sbsar"/><filepath v="../../Textures/exr4k/' +
+      name +
+      '_height.exr"/>';
+    batch["7.0.0/Substances/" + name + "/dependencies/Blend_[HR].sbsar"] = name;
+    batch["7.0.0/Substances/" + name + "/dependencies/Curvature_Advanced.sbs"] =
+      name;
+    batch["7.0.0/Textures/exr4k/" + name + "_height.exr"] = "height";
+    batch["7.0.0/Textures/png4k/" + name + "_basecolor.png"] = "color";
+    batch["7.0.0/Textures/png4k/" + name + "_normal.png"] = "normal";
+  }
+  const { groups, skipped } = await drop(batch);
+  assert.equal(groups.length, 3);
+  assert.equal(skipped, 0);
+  for (const name of names) {
+    const group = groups.find((group) => group.name === name)!;
+    const { primary, formats, model } = groupUpload(group);
+    assert.equal(primary.name, name + ".sbs");
+    assert.deepEqual(
+      formats.map((f) => f.name),
+      [name + ".usd"],
+    );
+    assert.equal(model.materialSet, name);
+    assert.deepEqual(group.rows.map((m) => m.map).sort(), [
+      "Base color",
+      "Height",
+      "Normal",
+    ]);
+    assert.ok(group.rows.every((row) => row.quality === "4K"));
+    assert.equal(group.project?.dependencies.length, 2);
+    for (const item of group.project!.dependencies)
+      assert.equal(await item.file.text(), name);
+    assert.ok(!group.project!.required.some((path) => path.startsWith("../")));
+    assert.ok(group.rows.every((row) => row.file.name.startsWith(name + "_")));
+  }
+});
+
+test("USD material definitions without a Substance source still own their maps and unrelated models stay out", async () => {
+  const { groups, skipped } = await drop({
+    "Materials/Wood/Wood.usda": "usd",
+    "Textures/png4k/Wood_metallic.png": "metal",
+    "Textures/exr2k/Wood_height.exr": "height",
+    "Models/Table.usd": "model",
+  });
+  assert.equal(skipped, 1);
+  assert.equal(groups.length, 1);
+  assert.equal(groupUpload(groups[0]).primary.name, "Wood.usda");
+  assert.deepEqual(groups[0].rows.map((row) => row.quality).sort(), [
+    "2K",
+    "4K",
+  ]);
+});

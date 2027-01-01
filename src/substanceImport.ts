@@ -1,4 +1,6 @@
 import { extension, rasterFormat, substanceFormat } from "./formats";
+import { materialBranch, textureBranch, usdLayer } from "./materialLayout";
+import { identifyMap } from "./materialMaps";
 import { assetFolder } from "./assetFiles";
 import {
   materialUpload,
@@ -13,7 +15,8 @@ import {
 import type { readTextureDrop } from "./textureDrop";
 
 type Drop = Awaited<ReturnType<typeof readTextureDrop>>;
-interface SubstanceProject {
+interface MaterialProject {
+  materialSet?: string;
   primary: File;
   formats: File[];
   dependencies: MaterialInput<File>[];
@@ -22,7 +25,7 @@ interface SubstanceProject {
 export interface MaterialGroup {
   name: string;
   rows: TextureRow[];
-  project?: SubstanceProject;
+  project?: MaterialProject;
 }
 export function dependency(file: File, path: string): MaterialInput<File> {
   return { file, path, dependency: true, quality: "Shared" };
@@ -74,7 +77,9 @@ function resolveLink(from: string, ref: string) {
 async function projectsFor({ files, paths }: Drop, signal: AbortSignal) {
   const pathOf = (file: File) => paths.get(file) ?? file.name;
   const byPath = new Map<string, File>();
-  const packages = files.filter((file) => substanceFormat(file.name));
+  const packages = files.filter(
+    (file) => substanceFormat(file.name) || materialBranch(pathOf(file)),
+  );
   if (!packages.length) return [];
   for (const file of files) {
     const path = key(pathOf(file));
@@ -107,24 +112,38 @@ async function projectsFor({ files, paths }: Drop, signal: AbortSignal) {
   if (!roots.length) roots.push(packages[0]);
   const byName = new Map<string, File[]>();
   for (const file of roots) {
-    const id = key(folder(pathOf(file))) + packageName(file.name);
+    const path = pathOf(file);
+    const branch = materialBranch(path);
+    const id = branch
+      ? JSON.stringify([key(branch.root), key(branch.set)])
+      : key(folder(path)) + packageName(file.name);
     const group = byName.get(id) ?? [];
     group.push(file);
     byName.set(id, group);
   }
   // Assign a conventional inputs folder only to its closest project. When
   // graphs share a directory, require a matching prefix or an explicit link.
-  const projects = [...byName.values()].map((versions) => ({
-    root: folder(pathOf(versions[0])),
-    versions,
-    stem: packageName(versions[0].name),
-    extras: [] as File[],
-  }));
+  const projects = [...byName.values()].map((versions) => {
+    const primary =
+      versions.find((file) => extension(file.name) === "sbs") ??
+      versions.find((file) => substanceFormat(file.name)) ??
+      versions[0];
+    return {
+      primary,
+      root: folder(pathOf(primary)),
+      versions,
+      stem: packageName(primary.name),
+      extras: [] as File[],
+    };
+  });
   for (const file of files) {
     const path = pathOf(file);
     if (!inputs.test(path) || roots.includes(file)) continue;
     const candidates = projects.filter(
-      (p) => path.startsWith(p.root) && inputs.test(path.slice(p.root.length)),
+      (p) =>
+        !usdLayer(p.primary.name) &&
+        path.startsWith(p.root) &&
+        inputs.test(path.slice(p.root.length)),
     );
     const depth = Math.max(...candidates.map((p) => p.root.length));
     const closest = candidates.filter((p) => p.root.length === depth);
@@ -140,9 +159,8 @@ async function projectsFor({ files, paths }: Drop, signal: AbortSignal) {
           });
     owner?.extras.push(file);
   }
-  return projects.map(({ versions, root, extras }) => {
-    const primary =
-      versions.find((f) => extension(f.name) === "sbs") ?? versions[0];
+  return projects.map(({ primary, versions, root, extras }) => {
+    const branch = materialBranch(pathOf(primary));
     const required = new Set<string>();
     const dependencies = new Map<string, MaterialInput<File>>();
     const queue = versions.map((file) => ({ file, path: file.name }));
@@ -165,7 +183,8 @@ async function projectsFor({ files, paths }: Drop, signal: AbortSignal) {
         if (relative && found) attach(found, relative);
       }
     }
-    const project: SubstanceProject = {
+    const project: MaterialProject = {
+      materialSet: branch?.set,
       primary,
       formats: versions.filter((f) => f !== primary),
       dependencies: [...dependencies.values()],
@@ -173,6 +192,7 @@ async function projectsFor({ files, paths }: Drop, signal: AbortSignal) {
     };
     return {
       root,
+      branch,
       project,
       name: assetFolder(primary.name),
       rows: [] as TextureRow[],
@@ -195,9 +215,50 @@ export async function materialGroups(input: Drop, signal: AbortSignal) {
   );
   const rows = await sortTextures(maps, signal, input.paths);
   const byName = new Map<string, MaterialGroup>();
+  // The texture tree is shared by every material in a release. Match a
+  // complete stem before a separator, preferring the longest possible name.
+  const sets = new Map<string, Map<string, (typeof projects)[number]>>();
+  for (const project of projects) {
+    if (!project.branch) continue;
+    const root = key(project.branch.root);
+    const names = sets.get(root) ?? new Map();
+    names.set(key(project.branch.set), project);
+    names.set(key(project.name), project);
+    sets.set(root, names);
+  }
   for (const row of rows) {
     const name = key(row.group);
     const path = input.paths.get(row.file) ?? row.file.name;
+    const texture = textureBranch(path);
+    if (texture) {
+      const owners = sets.get(key(texture.root));
+      const stem = assetFolder(row.file.name);
+      let match = false;
+      if (owners) {
+        const boundaries = [...stem.matchAll(/[_. -]+/g)].map((m) => m.index);
+        for (const end of [stem.length, ...boundaries.reverse()]) {
+          const owner = owners.get(key(stem.slice(0, end)));
+          if (!owner) continue;
+          const role =
+            end === stem.length
+              ? "Base color"
+              : identifyMap(row.file.name.slice(end)).map;
+          owner.rows.push({
+            ...row,
+            path: texture.path,
+            map: role,
+            group: owner.name,
+          });
+          const link = "../../Textures/" + texture.path;
+          owner.project.required = owner.project.required.filter(
+            (ref) => key(ref) !== key(link),
+          );
+          match = true;
+          break;
+        }
+      }
+      if (match) continue;
+    }
     const candidates = projects.filter((p) => path.startsWith(p.root));
     const owner =
       candidates.find(
@@ -242,6 +303,7 @@ export function groupUpload({ name, rows, project }: MaterialGroup): {
     destination,
     formats,
     model: {
+      ...(project.materialSet && { materialSet: project.materialSet }),
       variants: [
         suggestVariant(destination),
         ...formats.map((f) => suggestVariant(f.name)),

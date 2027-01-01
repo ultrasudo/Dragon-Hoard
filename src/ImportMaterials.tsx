@@ -15,6 +15,7 @@ import {
   type TextureSource,
 } from "./textureDrop";
 import { bytes } from "./api";
+import { substanceFormat } from "./formats";
 import { reservedDependencyPath } from "./modelFiles";
 import { DependencyFields } from "./DependencyFields";
 import {
@@ -59,7 +60,8 @@ function problem(groups: Group[]) {
     for (const row of rows) {
       if (dependencies.has(keyOf(row.path)))
         return row.path + " is already a dependency. Remove the extra copy.";
-      const key = row.quality + "/" + keyOf(row.path);
+      const key =
+        (project?.materialSet ? "" : row.quality + "/") + keyOf(row.path);
       if (files.has(key))
         return (
           row.path +
@@ -288,26 +290,28 @@ export function ImportMaterials({
                         <X />
                       </button>
                     </div>
-                    <DependencyFields<File>
-                      source={project.primary}
-                      required={project.required}
-                      items={project.dependencies}
-                      change={(dependencies) => {
-                        setError("");
-                        setGroups(
-                          groups.map((other) =>
-                            other === group
-                              ? {
-                                  ...group,
-                                  project: { ...project, dependencies },
-                                }
-                              : other,
-                          ),
-                        );
-                      }}
-                      error={setError}
-                      reading={setReading}
-                    />
+                    {substanceFormat(project.primary.name) && (
+                      <DependencyFields<File>
+                        source={project.primary}
+                        required={project.required}
+                        items={project.dependencies}
+                        change={(dependencies) => {
+                          setError("");
+                          setGroups(
+                            groups.map((other) =>
+                              other === group
+                                ? {
+                                    ...group,
+                                    project: { ...project, dependencies },
+                                  }
+                                : other,
+                            ),
+                          );
+                        }}
+                        error={setError}
+                        reading={setReading}
+                      />
+                    )}
                   </>
                 )}
                 {rows.map((row, j) => (

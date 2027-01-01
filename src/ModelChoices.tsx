@@ -141,6 +141,12 @@ export function useMaterialSelection(
     files,
     cached,
     primaryMap,
+    materialSet: model?.materialSet,
+    canBundle:
+      !!model?.materialSet &&
+      !!entry.files?.formats.length &&
+      (!offline ||
+        [entry.path, ...entry.files.formats].every((file) => local.has(file))),
   };
 }
 
@@ -160,7 +166,10 @@ export function ModelMaterials({
   request?: RequestTransfer;
 }) {
   const { options, levels, selected, select, level, files, cached } = selection;
-  const standalone = !!selection.primaryMap || assetKind(asset) === "Materials";
+  const standalone =
+    !!selection.materialSet ||
+    !!selection.primaryMap ||
+    assetKind(asset) === "Materials";
   const keep = request && (
     <section className="offline-actions">
       <button
@@ -243,6 +252,11 @@ export function ModelMaterials({
                 : standalone
                   ? "Material + maps (ZIP)"
                   : "Model + materials (ZIP)"}
+          </a>
+        )}
+        {available && selection.canBundle && (
+          <a className="asset-license" href={url + "&bundle=1"} download>
+            <Download /> All formats + maps (ZIP)
           </a>
         )}
       </section>

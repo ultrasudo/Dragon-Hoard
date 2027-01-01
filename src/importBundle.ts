@@ -1,3 +1,4 @@
+import { setFile } from "./materialLayout";
 import { checkUnrealPaths } from "./unrealImport";
 import { ImportError, matchingLicense, stageLicense } from "./fileStorage";
 import { mkdir, mkdtemp, open, readFile, rename, rm } from "node:fs/promises";
@@ -54,7 +55,9 @@ function parseManifest(text: string, name: string, size: number) {
       ...readCredits(value),
       files: value.files,
     };
-    const paths = assetPaths(name, value.files);
+    const set = metadata.files?.model?.materialSet;
+    const primary = set ? setFile(set, name) : name;
+    const paths = assetPaths(primary, value.files);
     if (
       companions(paths).some(
         (path) => path.split("/")[0].toLowerCase() === name.toLowerCase(),
@@ -74,7 +77,7 @@ function parseManifest(text: string, name: string, size: number) {
       value.unreal ?? [],
       validLibraryName,
     );
-    const ordered = [name, ...companions(paths), ...members];
+    const ordered = [primary, ...companions(paths), ...members];
     const sizes: number[] = value.sizes;
     if (
       !Array.isArray(sizes) ||
@@ -116,7 +119,7 @@ function parseManifest(text: string, name: string, size: number) {
       if (!file.size || file.size > limit)
         throw new ImportError("Invalid preview size for " + file.path + ".");
     }
-    return { metadata, files, licenseFrom };
+    return { metadata, files, licenseFrom, primary };
   } catch (error) {
     if (error instanceof ImportError) throw error;
     throw new ImportError(
@@ -155,7 +158,7 @@ export async function importBundle(
   const input = reader(req);
   const chunks: Buffer[] = [];
   for await (const part of input.take(prefix)) chunks.push(part);
-  const { metadata, files, licenseFrom } = parseManifest(
+  const { metadata, files, licenseFrom, primary } = parseManifest(
     Buffer.concat(chunks).toString("utf8"),
     name,
     size - prefix,
@@ -222,10 +225,10 @@ export async function importBundle(
       );
       if (match) await stageLicense(library, match, staged, signal);
     }
-    await writeSidecar(join(stage, name), metadata, null);
+    await writeSidecar(join(stage, primary), metadata, null);
     if (library.synology) {
       await library.synology.publish(stage, folder, true, signal);
-      return folder + "/" + name;
+      return folder + "/" + primary;
     }
     await checkTarget();
     signal.throwIfAborted();
@@ -235,7 +238,7 @@ export async function importBundle(
       await finish().catch(() =>
         console.warn("Original kept in the network inbox."),
       );
-    return folder + "/" + name;
+    return folder + "/" + primary;
   } finally {
     if (!published) await rm(stage, { recursive: true, force: true });
   }

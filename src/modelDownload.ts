@@ -1,3 +1,4 @@
+import { materialRoot } from "./materialLayout";
 import { createReadStream } from "node:fs";
 import type { ServerResponse } from "node:http";
 import { basename, extname } from "node:path";
@@ -22,12 +23,29 @@ export async function downloadModel(
   const entry = entries.find((e) => e.path === params.get("asset"));
   const variant = params.get("variant") ?? "";
   const quality = params.get("quality");
+  if (!entry?.files?.model) throw new Error("Unknown model");
   const materials = variantMaterials(entry, variant, quality);
   const name = basename(variant);
-  const material = entry?.files?.model?.primaryMap;
-  const files = material ? materials : [{ path: variant, name }, ...materials];
+  const model = entry.files.model;
+  const set = model.materialSet;
+  const bundle = set && params.get("bundle") === "1";
+  const selected = bundle ? [entry.path, ...entry.files.formats] : [variant];
+  const root = set ? materialRoot(entry.path, set) : "";
+  const files = model.primaryMap
+    ? materials
+    : [
+        ...selected.map((path) => ({
+          path,
+          name: set ? path.slice(root.length) : basename(path),
+        })),
+        ...materials,
+      ];
   const download =
-    (material?.name ?? basename(name, extname(name))) + "-" + quality + ".zip";
+    (model.primaryMap?.name ?? basename(name, extname(name))) +
+    (bundle ? "-bundle" : "") +
+    "-" +
+    quality +
+    ".zip";
   await downloadZip(res, library, signal, download, files);
 }
 

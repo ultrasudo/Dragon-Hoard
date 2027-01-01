@@ -2145,3 +2145,135 @@ test("a Substance bundle keeps linked paths across rescan, ZIP, offline selectio
     "replacement",
   );
 });
+
+test("parallel material folders retain sibling paths through import, rescan, offline use, editing and export", async (t) => {
+  const { base, root, library, catalog, send, get, gallery } = await setup(t);
+  const set = "KB3D_ASK_TRArmoredGlass";
+  const graph = new File(["graph"], set + ".sbs");
+  const usd = new File(
+    ["@../../Textures/png4k/" + set + "_basecolor.png@"],
+    set + ".usd",
+  );
+  const model: ModelUpload = {
+    materialSet: set,
+    variants: [suggestVariant(graph.name), suggestVariant(usd.name)],
+    materials: [
+      {
+        path: "dependencies/Blend_[HR].sbsar",
+        quality: "Shared",
+        dependency: true,
+        file: new File(["node"], "Blend_[HR].sbsar"),
+      },
+      {
+        path: "png4k/" + set + "_basecolor.png",
+        quality: "4K",
+        map: "Base color",
+        file: new File(["base4"], set + "_basecolor.png"),
+      },
+      {
+        path: "exr4k/" + set + "_height.exr",
+        quality: "4K",
+        map: "Height",
+        file: new File(["height4"], set + "_height.exr"),
+      },
+      {
+        path: "png2k/" + set + "_basecolor.png",
+        quality: "2K",
+        map: "Base color",
+        file: new File(["base2"], set + "_basecolor.png"),
+      },
+    ],
+  };
+  const upload = () =>
+    send(importBody(credits, graph, [usd], [], terms, model), graph.name);
+  model.materialSet = "../escape";
+  assert.equal((await upload()).status, 400);
+  model.materialSet = set;
+  const response = await upload();
+  assert.equal(response.status, 201, response.ok ? "" : await response.text());
+  const { path } = await response.json();
+  const source = "Substances/" + set + "/" + set + ".sbs";
+  const layer = "Materials/" + set + "/" + set + ".usd";
+  const dep = "Substances/" + set + "/dependencies/Blend_[HR].sbsar";
+  const color = "Textures/png4k/" + set + "_basecolor.png";
+  const height = "Textures/exr4k/" + set + "_height.exr";
+  assert.equal(path, set + "/" + source);
+  for (const file of [
+    layer,
+    source,
+    dep,
+    color,
+    height,
+    source + ".dragon-hoard.json",
+  ])
+    assert.ok((await lstat(join(root, set, file))).isFile());
+  const data = await gallery("refresh=1&kind=Materials");
+  assert.equal(data.total, 1);
+  assert.equal(data.matched, 1);
+  assert.deepEqual(data.assets[0].files?.formats, [set + "/" + layer]);
+  assert.ok(assetArt(data.assets[0])?.includes("basecolor.png"));
+  const fresh = new Catalog();
+  t.after(() => fresh.close());
+  const reload = await fresh.gallery(
+    await Library.open(root),
+    new URLSearchParams(),
+  );
+  assert.equal(reload.total, 1);
+  assert.deepEqual(reload.assets[0].files, data.assets[0].files);
+  const zip = async (variant: string, bundle = false) => {
+    const res = await get(
+      "/api/model?" +
+        new URLSearchParams({
+          asset: path,
+          variant,
+          quality: "4K",
+          library: library.id,
+          ...(bundle ? { bundle: "1" } : {}),
+        }),
+    );
+    assert.equal(res.status, 200);
+    return Buffer.from(await res.arrayBuffer());
+  };
+  const selected = await zip(set + "/" + layer);
+  assert.ok(
+    selected.includes(layer) &&
+      selected.includes(color) &&
+      selected.includes(height) &&
+      !selected.includes(source) &&
+      !selected.includes("base2"),
+  );
+  const whole = await zip(path, true);
+  for (const file of [source, layer, dep, color, height])
+    assert.ok(whole.includes(file), file);
+  assert.ok(!whole.includes("base2"));
+  await transfer(
+    catalog,
+    library,
+    { kind: "variant", path, variant: path, quality: "4K" },
+    new AbortController().signal,
+    () => {},
+  );
+  assert.deepEqual(
+    library.drive!.copies.paths(),
+    new Set(
+      [source, dep, color, height, "License/Terms.txt"].map(
+        (file) => set + "/" + file,
+      ),
+    ),
+  );
+  const { load, save } = fileEditor(base, library, path);
+  const { version, files, items } = await load();
+  const replacement = new File(["updated"], "height.exr");
+  const changed = await save(
+    {
+      version,
+      files,
+      sources: items.map((m: { path: string }) =>
+        m.path === set + "/" + height ? replacement.size : m.path,
+      ),
+    },
+    [replacement],
+  );
+  assert.equal(changed.status, 200, changed.ok ? "" : await changed.text());
+  assert.equal(await readFile(join(root, set, height), "utf8"), "updated");
+});

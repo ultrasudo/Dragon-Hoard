@@ -299,7 +299,7 @@ export function Inspector({
             openPack={openPack}
           />
         ) : entry.kind === "Materials" &&
-          path === entry.path &&
+          (path === entry.path || entry.files?.model?.materialSet) &&
           materials.files.some((m) => !m.dependency && rasterFormat(m.path)) ? (
           <Suspense fallback="Loading maps…">
             <MaterialPreview key={materials.level} files={materials.files} />

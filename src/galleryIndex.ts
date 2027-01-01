@@ -22,7 +22,8 @@ function galleryKind(entry: Entry, archive?: ArchiveSummary): Kind {
   const primary = assetKind(entry.name);
   if (primary === "Video" && entry.files?.learning) return "Tutorials";
   const model = entry.files?.model;
-  if (model?.primaryMap || primary === "Materials") return "Materials";
+  if (model?.primaryMap || model?.materialSet || primary === "Materials")
+    return "Materials";
   if (
     archive?.projects ||
     model?.variants.some(

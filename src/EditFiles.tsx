@@ -232,7 +232,7 @@ function FileForm({
     primary.name,
     initial.materials,
     initial.variants,
-    current.files.model?.primaryMap,
+    current.files.model,
   );
   const selected = [
     primary,

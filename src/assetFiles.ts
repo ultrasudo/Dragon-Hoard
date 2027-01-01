@@ -1,3 +1,4 @@
+import { materialRoot, setFile, usdLayer } from "./materialLayout";
 import type { UnrealFile } from "./unrealImport";
 import { unrealProject } from "./unreal";
 import type { ImportFile } from "./inboxFiles";
@@ -8,7 +9,7 @@ import {
   type ModelFiles,
   type ModelUpload,
 } from "./modelFiles";
-import { mediaType } from "./formats";
+import { mediaType, substanceFormat } from "./formats";
 import { maxPreviews } from "./limits";
 import {
   checkLearning,
@@ -96,18 +97,28 @@ export function checkFiles(
 }
 
 export function assetPaths(primary: string, files: AssetFiles): AssetFiles {
-  const folder = primary.slice(0, primary.lastIndexOf("/") + 1);
+  const set = files.model?.materialSet;
+  const folder = materialRoot(primary, set);
+  const inputs = set ? folder + "Substances/" + set + "/" : folder;
   return {
     model: files.model && {
       ...files.model,
       materials: files.model.materials.map((item) => ({
         ...item,
         path: item.dependency
-          ? folder + item.path
-          : folder + "Materials/" + item.quality + "/" + item.path,
+          ? inputs + item.path
+          : set
+            ? folder + "Textures/" + item.path
+            : folder + "Materials/" + item.quality + "/" + item.path,
       })),
     },
-    formats: files.formats.map((name) => folder + "Formats/" + name),
+    formats: files.formats.map(
+      (name) =>
+        folder +
+        (set && (usdLayer(name) || substanceFormat(name))
+          ? setFile(set, name)
+          : "Formats/" + name),
+    ),
     previews: files.previews.map((name) => folder + "Previews/" + name),
     licenseFile: files.licenseFile && folder + "License/" + files.licenseFile,
     learning: files.learning && {

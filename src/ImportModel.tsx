@@ -1,3 +1,4 @@
+import { usdLayer } from "./materialLayout";
 import type { ReactNode } from "react";
 import { FolderPlus, Plus, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -41,19 +42,25 @@ export function useModelImport<T extends FileInfo>(
   destination: string,
   initial: Materials<T> = [],
   initialVariants = new Map<T, Variant>(),
-  first?: ModelFiles["primaryMap"],
+  initialModel?: ModelFiles,
 ) {
   const [newQuality, setNewQuality] = useState<Variant["quality"] | "Auto">(
     "Auto",
   );
-  const [primaryMap, setPrimaryMap] = useState(first);
+  const [primaryMap, setPrimaryMap] = useState(initialModel?.primaryMap);
+  const materialSet = initialModel?.materialSet;
   const [materials, setMaterials] = useState<Materials<T>>(initial);
   const [readingTextures, setReadingTextures] = useState(false);
   const [edits, setEdits] = useState(initialVariants);
   const substance = !!substanceFormat(primary.name);
-  const standalone = !!primaryMap || assetKind(primary.name) === "Materials";
+  const standalone =
+    !!materialSet || !!primaryMap || assetKind(primary.name) === "Materials";
   const isVariant = (name: string) =>
-    substance ? !!substanceFormat(name) : !standalone && isModelFile(name);
+    materialSet
+      ? usdLayer(name) || !!substanceFormat(name)
+      : substance
+        ? !!substanceFormat(name)
+        : !standalone && isModelFile(name);
   const variants = [];
   const other = [];
   for (const file of [primary, ...formats]) {
@@ -66,6 +73,7 @@ export function useModelImport<T extends FileInfo>(
   const upload = active
     ? {
         ...(primaryMap && { primaryMap }),
+        ...(materialSet && { materialSet }),
         variants: [...plan.variants.values()],
         materials,
       }
@@ -85,6 +93,7 @@ export function useModelImport<T extends FileInfo>(
   return {
     primary,
     primaryMap,
+    materialSet,
     setPrimaryMap,
     standalone,
     substance,
@@ -138,7 +147,8 @@ export function VariantFields<T extends FileInfo>({
   addRaw: (file: File) => void;
   error: (message: string) => void;
 }) {
-  const { primary, variants, edit, substance } = model;
+  const { primary, variants, edit } = model;
+  const substance = model.substance || !!model.materialSet;
   const unmarked = variants.filter(
     ({ variant }) =>
       isArchive(variant.name) &&
@@ -197,7 +207,9 @@ export function VariantFields<T extends FileInfo>({
             ) : (
               <span title={substanceFormat(file.name)}>{variant.format}</span>
             )}
-            {substance ? (
+            {model.materialSet && usdLayer(file.name) ? (
+              <span>USD layer</span>
+            ) : substance ? (
               <select
                 aria-label={"Projection of " + file.name}
                 value={variant.projection ?? ""}
@@ -288,7 +300,9 @@ export function MaterialFields<T extends FileInfo>({
   function update(proposed: Materials<T>) {
     const next = separateHdriSizes(proposed);
     const paths = next.map(
-      (m) => m.quality + "/" + m.path.normalize().toLowerCase(),
+      (m) =>
+        (model.materialSet ? "" : m.quality + "/") +
+        m.path.normalize().toLowerCase(),
     );
     if (new Set(paths).size !== paths.length)
       return error(

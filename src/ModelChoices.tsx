@@ -181,6 +181,7 @@ export function ModelMaterials({
   );
   if (!level) return keep;
   const available = !offline || cached;
+  const hasInputs = files.some((file) => file.dependency);
   const url =
     "/api/model?" +
     new URLSearchParams({ library, asset, variant: path, quality: level });
@@ -217,15 +218,17 @@ export function ModelMaterials({
                 href={fileUrl(file.path) + "&download"}
               >
                 <Download />
+                {file.dependency && "Dependency · "}
                 {file.map && file.map + " · "}
                 {file.name}
-                {file.quality !== level && " (shared)"}
+                {!file.dependency && file.quality !== level && " (shared)"}
               </a>
             ) : (
               <p key={file.path}>
+                {file.dependency && "Dependency · "}
                 {file.map && file.map + " · "}
                 {file.name}
-                {file.quality !== level && " (shared)"}
+                {!file.dependency && file.quality !== level && " (shared)"}
               </p>
             ),
           )}
@@ -235,9 +238,11 @@ export function ModelMaterials({
             <Download />{" "}
             {selection.primaryMap
               ? "Texture maps (ZIP)"
-              : standalone
-                ? "Material + maps (ZIP)"
-                : "Model + materials (ZIP)"}
+              : hasInputs
+                ? "Material + dependencies (ZIP)"
+                : standalone
+                  ? "Material + maps (ZIP)"
+                  : "Model + materials (ZIP)"}
           </a>
         )}
       </section>

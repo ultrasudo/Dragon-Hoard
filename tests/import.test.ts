@@ -2034,3 +2034,114 @@ test("standalone map sets rescan as one material, export only the chosen resolut
     ]),
   );
 });
+
+test("a Substance bundle keeps linked paths across rescan, ZIP, offline selection and editing", async (t) => {
+  const { base, root, library, catalog, send, get, gallery } = await setup(t);
+  const source = new File(
+    ['<filename v="Dependencies/Noise.sbs"/>'],
+    "Rock.sbs",
+  );
+  const archive = new File(["compiled"], "Rock.sbsrar");
+  const path = "Rock/Rock.sbs";
+  const input = "Dependencies/Noise.sbs";
+  const linked = "Inputs/Mask.png";
+  const model: ModelUpload = {
+    variants: [suggestVariant(source.name), suggestVariant(archive.name)],
+    materials: [
+      {
+        quality: "Shared",
+        dependency: true,
+        path: input,
+        file: new File(["linked"], "Noise.sbs"),
+      },
+      {
+        quality: "Shared",
+        dependency: true,
+        path: linked,
+        file: new File(["input"], "Mask.png"),
+      },
+      {
+        quality: "2K",
+        map: "Normal",
+        path: "Rock_N.png",
+        file: new File(["normal2"], "Rock_N.png"),
+      },
+      {
+        quality: "4K",
+        map: "Normal",
+        path: "Rock_N.png",
+        file: new File(["normal4"], "Rock_N.png"),
+      },
+    ],
+  };
+  const upload = await send(
+    importBody(credits, source, [archive], [], undefined, model),
+    source.name,
+  );
+  assert.equal(upload.status, 201, upload.ok ? "" : await upload.text());
+  assert.equal((await upload.json()).path, path);
+  assert.equal(await readFile(join(root, "Rock", input), "utf8"), "linked");
+  assert.equal((await gallery("kind=Materials&refresh=1&q=Noise")).matched, 1);
+  const fresh = new Catalog();
+  t.after(() => fresh.close());
+  const snapshot = await fresh.gallery(
+    await Library.open(root),
+    new URLSearchParams(),
+  );
+  assert.equal(snapshot.total, 1);
+  const entry = snapshot.assets[0];
+  assert.equal(entry.files?.model?.materials[0].dependency, true);
+  assert.equal(entry.files?.model?.materials[1].path, "Rock/" + linked);
+  const download = await get(
+    "/api/model?" +
+      new URLSearchParams({
+        library: library.id,
+        asset: path,
+        variant: path,
+        quality: "2K",
+      }),
+  );
+  assert.equal(download.status, 200);
+  const zip = Buffer.from(await download.arrayBuffer());
+  assert.ok(
+    zip.includes(source.name) &&
+      zip.includes(input) &&
+      zip.includes(linked) &&
+      zip.includes("normal2") &&
+      !zip.includes("normal4"),
+  );
+  await transfer(
+    catalog,
+    library,
+    { kind: "variant", path, variant: path, quality: "2K" },
+    new AbortController().signal,
+    () => {},
+  );
+  assert.deepEqual(
+    library.drive!.copies.paths(),
+    new Set([
+      path,
+      "Rock/" + input,
+      "Rock/" + linked,
+      "Rock/Materials/2K/Rock_N.png",
+    ]),
+  );
+  const { load, save } = fileEditor(base, library, path);
+  const { version, files, items } = await load();
+  const updated = new File(["replacement"], "Noise.sbs");
+  const res = await save(
+    {
+      version,
+      files,
+      sources: items.map((item: { path: string }) =>
+        item.path === "Rock/" + input ? updated.size : item.path,
+      ),
+    },
+    [updated],
+  );
+  assert.equal(res.status, 200, res.ok ? "" : await res.text());
+  assert.equal(
+    await readFile(join(root, "Rock", input), "utf8"),
+    "replacement",
+  );
+});

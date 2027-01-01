@@ -169,7 +169,7 @@ function Surface({
 
 export default function MaterialPreview({ files }: { files: Material[] }) {
   const images = useMemo(
-    () => files.filter((item) => rasterFormat(item.path)),
+    () => files.filter((item) => !item.dependency && rasterFormat(item.path)),
     [files],
   );
   const maps = useMemo(() => surfaceMaps(images), [images]);

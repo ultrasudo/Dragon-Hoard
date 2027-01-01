@@ -69,14 +69,23 @@ export interface Material {
   path: string;
   hdri?: true | TextureSize;
   map?: MapRole;
+  // A Substance input keeps its path relative to the graph on disk and in ZIPs.
+  dependency?: true;
 }
 export function materialMetadata({
   quality,
   path,
   hdri,
   map,
+  dependency,
 }: Material): Material {
-  return { quality, path, ...(hdri && { hdri }), ...(map && { map }) };
+  return {
+    quality,
+    path,
+    ...(hdri && { hdri }),
+    ...(map && { map }),
+    ...(dependency && { dependency }),
+  };
 }
 export interface ModelFiles {
   primaryMap?: { name: string; quality: MaterialQuality; map: MapRole };
@@ -231,7 +240,7 @@ export function materialsFor(
     !model.materials.some((m) => m.quality === level)
   )
     return [];
-  const root = asset.slice(0, asset.lastIndexOf("/") + 1) + "Materials/";
+  const folder = asset.slice(0, asset.lastIndexOf("/") + 1);
   const files = new Map<string, Material & { name: string }>();
   if (primary && (primary.quality === level || primary.quality === "Shared")) {
     const name = asset.split("/").pop()!;
@@ -243,7 +252,10 @@ export function materialsFor(
   }
   for (const item of model.materials) {
     if (item.quality !== level && item.quality !== "Shared") continue;
-    const name = item.path.slice(root.length + item.quality.length + 1);
+    const root = item.dependency
+      ? folder
+      : folder + "Materials/" + item.quality + "/";
+    const name = item.path.slice(root.length);
     const key = name.normalize().toLowerCase();
     if (!files.has(key) || item.quality === level)
       files.set(key, { ...item, name });
@@ -353,6 +365,7 @@ export function checkModel(
   const used = new Set<string>();
   const allFiles = new Set<string>();
   const allFolders = new Set<string>();
+  const dependencies = new Set<string>();
   const reserved = new Set(
     (first ? formats : [...allowed]).map((n) =>
       n.split("/").pop()!.normalize().toLowerCase(),
@@ -371,9 +384,16 @@ export function checkModel(
       !validHdri(item) ||
       (item.map !== undefined &&
         (!mapRoles.includes(item.map) || !rasterFormat(path) || item.hdri)) ||
+      (item.dependency !== undefined &&
+        (item.dependency !== true ||
+          !substanceFormat(primary) ||
+          quality !== "Shared" ||
+          item.map ||
+          item.hdri ||
+          /^(?:license|previews|formats|materials)(?:\/|$)/i.test(path))) ||
       (first && !item.map) ||
       Object.keys(item).some(
-        (k) => !["quality", "path", "hdri", "map"].includes(k),
+        (k) => !["quality", "path", "hdri", "map", "dependency"].includes(k),
       )
     )
       throw invalid;
@@ -392,7 +412,15 @@ export function checkModel(
         allFolders.add(key);
       }
     }
-    if (allFolders.has(key) || used.has(quality + key)) throw invalid;
+    // A per-quality map can override an exported shared map, never a linked input.
+    if (
+      allFolders.has(key) ||
+      used.has(quality + key) ||
+      dependencies.has(key) ||
+      (item.dependency && allFiles.has(key))
+    )
+      throw invalid;
+    if (item.dependency) dependencies.add(key);
     allFiles.add(key);
     used.add(quality + key);
   }

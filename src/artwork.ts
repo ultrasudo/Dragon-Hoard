@@ -44,8 +44,9 @@ export function unityUrl(id: string, path: string) {
 export function assetArt(
   asset: Asset,
   pack?: Pack,
-  materials: { path: string; map?: MapRole }[] | undefined = asset.files?.model
-    ?.materials,
+  materials:
+    { path: string; map?: MapRole; dependency?: true }[] | undefined = asset
+    .files?.model?.materials,
 ) {
   const cover = coverId(asset.previews);
   if (cover) return previewUrl(cover, true);
@@ -61,7 +62,9 @@ export function assetArt(
   if (asset.kind === "Audio" && pack) return packArt(pack);
   if (asset.kind === "Materials") {
     const primary = asset.files?.model?.primaryMap;
-    const maps = (materials ?? []).filter((m) => rasterFormat(m.path));
+    const maps = (materials ?? []).filter(
+      (m) => !m.dependency && rasterFormat(m.path),
+    );
     if (primary) maps.unshift({ path: asset.path, map: primary.map });
     const color = maps.find(
       (m) => (m.map ?? identifyMap(m.path).map) === "Base color",

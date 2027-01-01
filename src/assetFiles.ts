@@ -102,7 +102,9 @@ export function assetPaths(primary: string, files: AssetFiles): AssetFiles {
       ...files.model,
       materials: files.model.materials.map((item) => ({
         ...item,
-        path: folder + "Materials/" + item.quality + "/" + item.path,
+        path: item.dependency
+          ? folder + item.path
+          : folder + "Materials/" + item.quality + "/" + item.path,
       })),
     },
     formats: files.formats.map((name) => folder + "Formats/" + name),

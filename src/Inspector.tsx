@@ -300,7 +300,7 @@ export function Inspector({
           />
         ) : entry.kind === "Materials" &&
           path === entry.path &&
-          materials.files.some((m) => rasterFormat(m.path)) ? (
+          materials.files.some((m) => !m.dependency && rasterFormat(m.path)) ? (
           <Suspense fallback="Loading maps…">
             <MaterialPreview key={materials.level} files={materials.files} />
           </Suspense>

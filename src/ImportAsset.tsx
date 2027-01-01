@@ -42,8 +42,21 @@ export function ImportAsset(props: Props) {
   const [textures, setTextures] = useState<TextureSource[]>();
   const [dragging, setDragging] = useState(false);
   function chooseFiles(files: TextureSource[]) {
-    if (files.length === 1 && files[0] instanceof File) setFile(files[0]);
-    else if (files.length) setTextures(files);
+    if (files.length === 1 && files[0] instanceof File) {
+      setFile(files[0]);
+    } else if (
+      files.some(
+        (file) =>
+          file instanceof File &&
+          (unrealPackage(file.name) || unrealProject(file.name)),
+      )
+    ) {
+      setInvalid(
+        "Import asset accepts one Unreal package at a time. Use Add companions for matching .uexp, .ubulk or .uptnl files.",
+      );
+    } else if (files.length) {
+      setTextures(files);
+    }
   }
   useEffect(() => {
     function over(event: DragEvent) {
@@ -124,14 +137,30 @@ export function ImportAsset(props: Props) {
       )}
       {invalid && (
         <Dialog
-          title="Import Unreal project"
+          title="Import Unreal files"
           busy={false}
           close={() => setInvalid("")}
         >
-          <p role="alert">{invalid}</p>
+          <p role="status">{invalid}</p>
+          <p>
+            <b>Several .uasset or .umap files</b>
+            <br />
+            Copy the folder into your library, keeping the original subfolders
+            and companion files together. Click{" "}
+            <b>{props.library.drive ? "Rescan" : "Refresh library"}</b>, then{" "}
+            <b>Add pack → Link folder</b> to group them.
+          </p>
+          <p>
+            <b>Unreal project</b>
+            <br />
+            Choose the folder containing the .uproject file.
+          </p>
           <footer>
+            <button className="cancel" onClick={() => setInvalid("")}>
+              Done
+            </button>
             <Picker
-              title="Choose folder"
+              title="Choose project folder"
               inputLabel="Choose another Unreal project"
               directory
               multiple

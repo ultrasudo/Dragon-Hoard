@@ -2507,3 +2507,39 @@ test("a higher resolution can become the suggested main map without replacing th
     duplicates: 2,
   });
 });
+
+test("releasing an inherited HDRI keeps the model and its license available offline", async (t) => {
+  const { catalog, library, send, gallery } = await setup(t);
+  const model: ModelUpload = {
+    variants: [suggestVariant(primary.name)],
+    materials: [
+      {
+        quality: "Shared",
+        path: "Forest.exr",
+        hdri: true,
+        file: new File(["sky"], "Forest.exr"),
+      },
+    ],
+  };
+  const { path } = await (
+    await send(importBody(credits, primary, [], [], terms, model))
+  ).json();
+  const [card] = (await gallery("kind=HDRIs")).assets;
+  const signal = new AbortController().signal;
+  await transfer(catalog, library, { kind: "asset", path }, signal, () => {});
+  const free = (file: string) =>
+    transfer(
+      catalog,
+      library,
+      { kind: "free-file", path: card.path, file },
+      signal,
+      () => {},
+    );
+  await assert.rejects(free(card.files!.licenseFile!), /from this asset/);
+  assert.equal(await free(card.path), 1);
+  assert.deepEqual(
+    library.drive!.copies.paths(),
+    new Set([path, card.files!.licenseFile!]),
+  );
+  assert.equal((await gallery("kind=HDRIs&view=local")).matched, 0);
+});

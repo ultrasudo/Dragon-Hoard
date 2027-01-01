@@ -1,11 +1,17 @@
 import { materialsFor } from "./modelFiles";
-import { groupPaths, hasLocalFiles, ownedPaths } from "./offlineGroup";
+import {
+  groupPaths,
+  hasLocalFiles,
+  localMembers,
+  ownedPaths,
+} from "./offlineGroup";
 import type { Catalog } from "./catalog";
 import type { Entry, Library } from "./library";
 import { CopyError } from "./offlineFiles";
 
 export type Transfer =
   | { kind: "asset" | "free"; path: string }
+  | { kind: "free-file"; path: string; file: string }
   | { kind: "variant"; path: string; variant: string; quality?: string }
   | { kind: "pack"; pack: string }
   | { kind: "all" | "sync" };
@@ -16,6 +22,21 @@ export interface Progress {
   count: number;
   done: number;
   total: number;
+}
+
+// A project can contain thousands of files. Only send the list when the
+// user opens the removal dialog, never with every gallery page.
+export async function localCopies(
+  catalog: Catalog,
+  library: Library,
+  path: string,
+) {
+  if (!library.drive) return [];
+  const { entries } = await catalog.scan(library);
+  const entry = entries.find((item) => item.path === path);
+  return entry
+    ? [...new Set(localMembers(entry, library.drive.copies.paths()))]
+    : [];
 }
 
 function releasePaths(entry: Entry, entries: Entry[], copies: Set<string>) {
@@ -77,8 +98,25 @@ export async function transfer(
   if (!drive || !(await drive.check()))
     throw new CopyError("Reconnect the network drive first.");
   const { entries } = await catalog.scan(library);
+  const removing = action.kind === "free" || action.kind === "free-file";
   let paths: string[];
   switch (action.kind) {
+    case "free-file": {
+      const entry = entries.find((item) => item.path === action.path);
+      const copies = drive.copies.paths();
+      const members = entry && new Set(localMembers(entry, copies));
+      if (!entry || !members?.has(action.file))
+        throw new CopyError("Choose a downloaded file from this asset.");
+      // Until the last file goes, leave every sibling and the supporting
+      // cover and Unity folder metadata in place. The normal release rules
+      // retain shared support files while other assets still need them.
+      if (members.size === 1) {
+        paths = releasePaths(entry, entries, copies);
+      } else {
+        paths = [action.file];
+      }
+      break;
+    }
     case "free":
     case "asset": {
       const entry = entries.find((entry) => entry.path === action.path);
@@ -165,7 +203,7 @@ export async function transfer(
     try {
       // Even releasing a copy requires the original to still exist.
       const remote = library.synology;
-      if (action.kind === "free") {
+      if (removing) {
         await library.checkOriginal(path, signal);
         const remove = await drive.copies.prepareRemoval(path, signal);
         if (remove) removals.push({ path, remove });
@@ -190,7 +228,7 @@ export async function transfer(
           (cause instanceof CopyError
             ? cause.message
             : "Check the original and local folder permissions.");
-      if (action.kind === "free") break;
+      if (removing) break;
     }
   }
   if (failed)

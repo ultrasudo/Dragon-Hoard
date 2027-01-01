@@ -9,13 +9,17 @@ export function* ownedPaths(entry: Entry) {
   if (entry.unrealFiles) yield* entry.unrealFiles;
 }
 
+// A linked HDRI can inherit its parent's license. That document alone does
+// not make the HDRI local and must not be removable from the child card.
+export function* localMembers(entry: Entry, copies: Set<string>) {
+  if (!copies.size) return;
+  const inherited = entry.hdri?.inheritedLicense && entry.files?.licenseFile;
+  for (const path of ownedPaths(entry))
+    if (path !== inherited && copies.has(path)) yield path;
+}
+
 export function hasLocalFiles(entry: Entry, copies: Set<string>) {
-  if (!copies.size) return false;
-  if (copies.has(entry.path)) return true;
-  if (entry.unrealFiles?.some((path) => copies.has(path))) return true;
-  return (
-    !!entry.files && companions(entry.files).some((path) => copies.has(path))
-  );
+  return !localMembers(entry, copies).next().done;
 }
 
 export function groupPaths(entries: Entry[]) {
@@ -37,6 +41,9 @@ export function partialCopy(entry: Entry, copies: Set<string>) {
     count: local.length,
     total: group.length,
     first: local[0],
-    missingUnreal: !!entry.unrealFiles?.some((path) => !copies.has(path)),
+    missingUnreal:
+      !!entry.unrealFiles &&
+      (!copies.has(entry.path) ||
+        entry.unrealFiles.some((path) => !copies.has(path))),
   };
 }

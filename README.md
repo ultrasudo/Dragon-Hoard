@@ -102,7 +102,8 @@ The extension runs on Fab and uses Brave's downloads permission to check transfe
 - Open an asset and click **Make available offline**. Dragon Hoard copies the original file to your desktop storage, preserving its relative path. Use **Show in folder** to find it. **Local only** includes assets with at least one downloaded file. An amber drive badge shows a partial copy. Check the file count in the inspector after selecting one variant or interrupting a transfer. Use **Update local copy** or **Keep all versions offline** to fetch the rest. Artist-supplied covers travel with offline assets. A shared cover stays until you free its last local asset.
 - Choose **Keep pack offline** for a pack or **Settings → Keep entire library offline** to copy all indexed assets, including preview-only files. Check free space before starting a large copy. Click **Stop transfer** to stop after keeping completed files.
 - The desktop app uses the local copy when available. **Update local copy** refreshes one file. **Settings → Sync local copies** checks existing copies against NAS file sizes and modification times. To include newly added files, rescan and copy the pack or library again.
-- **Free up space** removes all local copies for the selected asset after checking the NAS original is accessible and the local file still matches its saved checksum. Dragon Hoard also checks the checksum before replacing a local file. If you edit a downloaded file, move your work to a separate project folder before replacing it.
+- Choose **Local only**, open an asset, and click **Remove local copy** in the inspector. For multiple files, **One file** lets you select a format, texture or project file by its path. Search large projects by filename. **Whole asset** releases the entire offline group. The originals stay on the NAS. Removing a dependency can leave an incomplete offline asset. **Sync local copies** skips removed files. To get them back, use **Update local copy** or **Keep all versions offline**.
+- Removal requires access to the original and a local copy that matches its saved checksum. Dragon Hoard also checks the checksum before replacing a local file. If you edit a downloaded file, move your work to a separate project folder before replacing it.
 
 Sync runs on demand from the drive to this computer. Edits to offline copies stay local. Removed or renamed originals leave the previous copies on disk, accessible via **Settings → Open offline folder**. Each network library has its own folder under `Network/<library ID>/files` in Electron's user data directory. Transfers copy the selected asset files. Related textures and dependencies need to be selected separately or included in the same pack. JSON metadata, saved previews and the offline index stay in the desktop catalog or cache.
 
@@ -248,7 +249,7 @@ Select the asset and click **Edit files & textures** in the inspector. The libra
 
 ### Delete an asset or recover files
 
-Click the trash icon beside **Edit files & textures**. Expand the file count to review the paths, then choose **Move to trash**. This affects the shared library. To remove only a local copy, use **Free up space** instead.
+Click the trash icon beside **Edit files & textures**. Expand the file count to review the paths, then choose **Move to trash**. This affects the shared library. To keep the shared original, use **Remove local copy** in the offline section.
 
 ![Delete confirmation with the nine files belonging to the lantern](docs/screenshots/delete-asset.png)
 

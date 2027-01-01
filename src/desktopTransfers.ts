@@ -4,7 +4,7 @@ import { ipcMain, shell, type BrowserWindow } from "electron";
 import type { Catalog } from "./catalog";
 import type { Library } from "./library";
 import { CopyError } from "./offlineFiles";
-import { transfer, type Transfer } from "./transfer";
+import { localCopies, transfer, type Transfer } from "./transfer";
 
 export function desktopTransfers(
   win: BrowserWindow,
@@ -77,6 +77,18 @@ export function desktopTransfers(
     if (event.senderFrame === win.webContents.mainFrame) downloading?.abort();
   });
   win.on("closed", () => downloading?.abort());
+
+  ipcMain.handle("local-copies", async (event, id: unknown, path: unknown) => {
+    const library = current();
+    if (
+      event.senderFrame !== win.webContents.mainFrame ||
+      !library?.drive ||
+      library.id !== id ||
+      typeof path !== "string"
+    )
+      return [];
+    return localCopies(catalog, library, path);
+  });
 
   ipcMain.handle("reveal-copy", async (event, id: unknown, path: unknown) => {
     const library = current();

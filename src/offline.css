@@ -51,3 +51,27 @@
 .drive-bar button[aria-pressed="true"] {
   border-color: var(--accent);
 }
+dialog > header + .switch {
+  margin-top: 0;
+}
+.local-removal {
+  display: flex;
+  gap: 10px;
+  padding: 12px;
+  border-radius: var(--radius);
+  background: var(--well);
+  margin-bottom: 12px;
+}
+.local-removal strong {
+  display: block;
+  user-select: text;
+}
+.local-removal svg {
+  color: var(--accent);
+}
+.offline-actions small {
+  padding: 4px 9px;
+}
+dialog > .search-field + .field {
+  margin-top: 12px;
+}

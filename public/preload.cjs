@@ -30,6 +30,7 @@ contextBridge.exposeInMainWorld("desktop", {
     }
   },
   stopTransfer: () => ipcRenderer.send("stop-transfer"),
+  localCopies: (id, path) => ipcRenderer.invoke("local-copies", id, path),
   reveal: (id, path) => ipcRenderer.invoke("reveal-copy", id, path),
   layout: () => ipcRenderer.invoke("layout"),
   saveLayout: (value) => ipcRenderer.invoke("save-layout", value),

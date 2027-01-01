@@ -4,8 +4,9 @@ import {
   FolderOpen,
   HardDrive,
   RefreshCw,
-  Trash2,
+  Cloud,
 } from "lucide-react";
+import { RemoveLocalCopy } from "./RemoveLocalCopy";
 import { Dialog } from "./Dialog";
 import { bytes } from "./api";
 import type { Gallery, Asset } from "./catalog";
@@ -19,7 +20,8 @@ const title = {
   pack: "Keep pack offline",
   all: "Keep entire library offline",
   sync: "Sync local copies",
-  free: "Free up space",
+  free: "Remove all local copies",
+  "free-file": "Remove local copy",
 };
 
 export function useTransfers(library: string | undefined, reload: () => void) {
@@ -57,68 +59,80 @@ export function useTransfers(library: string | undefined, reload: () => void) {
   }
 
   const close = () => setAction(undefined);
-  const dialog = action && (
+  const dialog = action && library && (
     <Dialog title={title[action.kind]} close={close} busy={busy}>
       {busy ? (
-        <>
-          <p role="status">
-            {progress ? progress.path : "Checking the drive…"}
-          </p>
-          <progress
-            className="copy-progress"
-            aria-label="Transfer progress"
-            max={progress?.count || 1}
-            value={
-              progress && progress.index + progress.done / (progress.total || 1)
-            }
-          />
-          {progress && (
-            <small>
-              File {progress.index + 1} of {progress.count}
-              {progress.total > 0 &&
-                " · " + bytes(progress.done) + " / " + bytes(progress.total)}
-            </small>
-          )}
-        </>
+        <TransferProgress progress={progress} />
       ) : message ? (
-        <p role="alert">{message}</p>
-      ) : action.kind === "free" ? (
-        <p>
-          Remove the local copy of <b>{action.path}</b>? The original will stay
-          on the network drive.
-        </p>
-      ) : (
-        <p>
-          Copy every indexed file in{" "}
-          {action.kind === "pack" ? "this pack" : "this library"} to this
-          computer, including preview-only files? Large collections can use
-          substantial disk space. You can stop the transfer at any time.
-        </p>
-      )}
-      <footer>
-        {busy ? (
-          <button
-            className="cancel"
-            onClick={() => window.desktop?.stopTransfer()}
-          >
-            Stop transfer
-          </button>
-        ) : message ? (
-          <button className="cancel" onClick={close}>
-            Close message
-          </button>
-        ) : (
-          <>
-            <button onClick={close}>Cancel</button>
-            <button className="cancel primary" onClick={() => start(action)}>
-              {action.kind === "free" ? "Remove local copy" : "Start copying"}
+        <>
+          <p role="alert">{message}</p>
+          <footer>
+            <button className="cancel" onClick={close}>
+              Close message
             </button>
-          </>
-        )}
-      </footer>
+          </footer>
+        </>
+      ) : action.kind === "free-file" || action.kind === "free" ? (
+        <RemoveLocalCopy
+          library={library}
+          path={action.path}
+          preferred={action.kind === "free-file" ? action.file : action.path}
+          start={start}
+          close={close}
+        />
+      ) : (
+        <>
+          <p>
+            Copy every indexed file in{" "}
+            {action.kind === "pack" ? "this pack" : "this library"} to this
+            computer, including preview-only files? Large collections can use
+            substantial disk space. You can stop the transfer at any time.
+          </p>
+          <footer>
+            <button className="cancel" onClick={close}>
+              Cancel
+            </button>
+            <button className="primary" onClick={() => start(action)}>
+              Start copying
+            </button>
+          </footer>
+        </>
+      )}
     </Dialog>
   );
   return { request, dialog };
+}
+
+function TransferProgress({ progress }: { progress?: Progress }) {
+  return (
+    <>
+      <p role="status">{progress ? progress.path : "Checking the drive…"}</p>
+      <progress
+        className="copy-progress"
+        aria-label="Transfer progress"
+        max={progress?.count || 1}
+        value={
+          progress && progress.index + progress.done / (progress.total || 1)
+        }
+      />
+      {progress && (
+        <small>
+          File {progress.index + 1} of {progress.count}
+          {progress.total > 0 &&
+            " · " + bytes(progress.done) + " / " + bytes(progress.total)}
+        </small>
+      )}
+
+      <footer>
+        <button
+          className="cancel"
+          onClick={() => window.desktop?.stopTransfer()}
+        >
+          Stop transfer
+        </button>
+      </footer>
+    </>
+  );
 }
 
 function Reveal({ library, path = "" }: { library: string; path?: string }) {
@@ -236,11 +250,23 @@ export function OfflineAsset({
           />
           <button
             disabled={offline}
-            onClick={() => request({ kind: "free", path: asset.path })}
+            title={
+              offline
+                ? "Reconnect to verify the original before removing a copy"
+                : "Free up space on this computer"
+            }
+            onClick={() =>
+              request({ kind: "free-file", path: asset.path, file: variant })
+            }
           >
-            <Trash2 />
-            {title.free}
+            <Cloud />
+            {title["free-file"]}
           </button>
+          {offline && (
+            <small>
+              Reconnect to verify the original before removing a local copy.
+            </small>
+          )}
         </>
       )}
     </section>

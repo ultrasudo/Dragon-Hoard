@@ -591,3 +591,32 @@ test("material comparisons read the File Station original without granting edit 
     403,
   );
 });
+
+test("File Station can release one format and requires a reachable NAS original", async (t) => {
+  const { catalog, library, state, files, gallery } = await setup(t);
+  const path = "Tree/Tree.obj";
+  const file = "Tree/Formats/Oak.fbx";
+  const original = files.get(file);
+  assert.ok(original);
+  const signal = new AbortController().signal;
+  await transfer(catalog, library, { kind: "asset", path }, signal, () => {});
+  const free = () =>
+    transfer(
+      catalog,
+      library,
+      { kind: "free-file", path, file },
+      signal,
+      () => {},
+    );
+  state.connected = false;
+  await assert.rejects(free(), /Reconnect|original/);
+  assert.equal(library.drive!.copies.paths().size, 2);
+  state.connected = true;
+  await gallery("refresh=1");
+  assert.equal(await free(), 1);
+  assert.deepEqual(library.drive!.copies.paths(), new Set([path]));
+  assert.deepEqual(files.get(file), original);
+  const [asset] = (await gallery("view=local")).assets;
+  assert.deepEqual(asset.localFiles, [path]);
+  assert.equal(asset.partialCopy?.total, 2);
+});

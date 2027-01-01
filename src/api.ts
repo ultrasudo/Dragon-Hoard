@@ -18,6 +18,7 @@ declare global {
         report: (value: Progress) => void,
       ) => Promise<string>;
       stopTransfer: () => void;
+      localCopies: (id: string, path: string) => Promise<string[]>;
       reveal: (id: string, path: string) => Promise<boolean>;
       layout: () => Promise<Layout>;
       saveLayout: (value: Layout) => Promise<void>;

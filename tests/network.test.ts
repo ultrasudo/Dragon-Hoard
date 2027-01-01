@@ -1,5 +1,5 @@
 import { DatabaseSync } from "node:sqlite";
-import { transfer, type Transfer } from "../src/transfer";
+import { localCopies, transfer, type Transfer } from "../src/transfer";
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import { once } from "node:events";
@@ -391,4 +391,63 @@ test("an edit made after the offline checksum was checked is never removed", asy
   assert.equal(await readFile(local, "utf8"), "edits");
   assert.equal(await readFile(join(root, path), "utf8"), "hello");
   assert.ok(copies.paths().has(path));
+});
+
+test("remove one local Unreal file without touching the rest of the project or the originals", async (t) => {
+  const { root, library, catalog, gallery } = await fixture(t);
+  const path = "Forest/Forest.uproject";
+  const mesh = "Forest/Content/Meshes/Oak.uasset";
+  const payload = "Forest/Content/Meshes/Oak.uexp";
+  await mkdir(join(root, "Forest/Content/Meshes"), { recursive: true });
+  for (const file of [path, mesh, payload])
+    await writeFile(join(root, file), file);
+  const run = (action: Transfer) =>
+    transfer(catalog, library, action, new AbortController().signal, () => {});
+  const free = (file: string) => run({ kind: "free-file", path, file });
+  const copies = library.drive!.copies;
+  await run({ kind: "asset", path });
+  await run({ kind: "asset", path: "Notes.md" });
+  assert.deepEqual(
+    new Set(await localCopies(catalog, library, path)),
+    new Set([path, mesh, payload]),
+  );
+  await assert.rejects(free("Notes.md"), /from this asset/);
+  await assert.rejects(free("../Notes.md"), /from this asset/);
+  await assert.rejects(free(""), /from this asset/);
+  assert.equal(await free(mesh), 1);
+  assert.equal(await readFile(join(root, mesh), "utf8"), mesh);
+  assert.equal(await copies.find(mesh), undefined);
+  assert.deepEqual(copies.paths(), new Set([path, payload, "Notes.md"]));
+  await assert.rejects(free(mesh), /from this asset/);
+  const project = (await gallery("view=local")).assets.find(
+    (a) => a.path === path,
+  );
+  assert.equal(project?.partialCopy?.count, 2);
+  assert.equal(project?.partialCopy?.missingUnreal, true);
+  await run({ kind: "sync" });
+  assert.equal(await copies.find(mesh), undefined);
+  await run({ kind: "asset", path });
+  assert.ok(await copies.find(mesh));
+  await writeFile(join(copies.root, mesh), "my work");
+  await assert.rejects(free(mesh), /local copy has edits/);
+  assert.equal(await readFile(join(copies.root, mesh), "utf8"), "my work");
+  await unlink(join(root, payload));
+  await assert.rejects(free(payload), /Oak.uexp/);
+  assert.ok(await copies.find(payload));
+});
+
+test("releasing just the main package marks the local Unreal group incomplete", async (t) => {
+  const { root, library, catalog, gallery } = await fixture(t);
+  const path = "Scene/Chair.uasset";
+  const other = "Scene/Chair.ubulk";
+  for (const file of [path, other]) await writeFile(join(root, file), file);
+  const run = (action: Transfer) =>
+    transfer(catalog, library, action, new AbortController().signal, () => {});
+  await run({ kind: "asset", path });
+  assert.equal(await run({ kind: "free-file", path, file: path }), 1);
+  const [asset] = (await gallery("view=local")).assets;
+  assert.equal(asset.partialCopy?.first, other);
+  assert.equal(asset.partialCopy?.missingUnreal, true);
+  assert.equal(await run({ kind: "free-file", path, file: other }), 1);
+  assert.equal((await gallery("view=local")).matched, 0);
 });

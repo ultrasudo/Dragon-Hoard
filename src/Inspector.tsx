@@ -484,7 +484,9 @@ export function Inspector({
       {request && (
         <OfflineAsset
           asset={entry}
-          variant={path}
+          variant={
+            materials.primaryMap ? (materials.files[0]?.path ?? path) : path
+          }
           library={library}
           offline={offline}
           request={request}

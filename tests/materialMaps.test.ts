@@ -13,6 +13,18 @@ test("map hints recognize common texture naming conventions without swallowing m
   for (const [suffix, map] of [
     ["Base_Color", "Base color"],
     ["diff", "Base color"],
+    ["Diffuse", "Base color"],
+    ["Diffuse_Color", "Base color"],
+    ["DiffuseMap", "Base color"],
+    ["Diffusion", "Diffusion"],
+    ["Diffusion_Map", "Diffusion"],
+    ["Diffusion16", "Diffusion"],
+    ["SSS", "Diffusion"],
+    ["SSS_Mask", "Diffusion"],
+    ["Subsurface", "Diffusion"],
+    ["SubSurface_Color", "Diffusion"],
+    ["SubsurfaceScattering", "Diffusion"],
+    ["Sub_Surface_Scattering_Weight", "Diffusion"],
     ["COL", "Base color"],
     ["BC", "Base color"],
     ["Normal", "Normal"],
@@ -353,4 +365,88 @@ test("the preview uses refraction as a transmission mask, keeps opacity independ
   const plain = surfaceMaterial(new Map([["Opacity", opacity]]));
   assert.equal(plain.transmission, 0);
   assert.equal(surfaceMaps([{ path: "Glass_ior.png", quality: "4K" }]).size, 0);
+});
+
+test("diffusion maps stay with diffuse color and select the right resolution without becoming HDRIs", async () => {
+  const rows = await sortTextures(
+    [
+      "Wax_Diffuse_4K.png",
+      "WaxDiffusion_4K.exr",
+      "Wax_SSS_2K.tif",
+      "Wax_Transmission_4K.png",
+    ].map((name) => new File(["map"], name)),
+  );
+  assert.ok(rows.every((row) => row.group === "Wax"));
+  const { primary, model } = materialUpload("Wax", rows);
+  assert.equal(primary.name, "Wax_Diffuse_4K.png");
+  assert.equal(model.primaryMap?.map, "Base color");
+  const path = "Wax/" + primary.name;
+  const files = assetPaths(path, { model, formats: [], previews: [] });
+  const high = surfaceMaps(materialsFor(path, files.model!, "4K"));
+  assert.equal(high.get("Base color")?.path, path);
+  assert.equal(
+    high.get("Diffusion")?.path,
+    "Wax/Materials/4K/WaxDiffusion_4K.exr",
+  );
+  assert.equal(
+    high.get("Transmission")?.path,
+    "Wax/Materials/4K/Wax_Transmission_4K.png",
+  );
+  const low = surfaceMaps(materialsFor(path, files.model!, "2K"));
+  assert.equal(low.get("Diffusion")?.path, "Wax/Materials/2K/Wax_SSS_2K.tif");
+  assert.equal(
+    suggestHdri("Sky_SSS.exr", { width: 4096, height: 2048 }, "Auto"),
+    false,
+  );
+  assert.deepEqual(identifyMap("Wax/Textures/2K/Subsurface_Scattering.tif"), {
+    name: "Wax",
+    map: "Diffusion",
+  });
+  assert.equal(identifyMap("Diffusion_Stone_Normal.png").map, "Normal");
+  assert.equal(
+    surfaceMaps([{ path: "Wax_SSS.png", quality: "Shared", map: "Other" }])
+      .size,
+    0,
+  );
+});
+
+test("the surface shader uses diffusion independently of base color and transmission", async () => {
+  const { surfaceMaterial } = await import("../src/MaterialPreview");
+  const { ShaderLib, Texture, Uniform } = await import("three");
+  const color = new Texture(),
+    diffusion = new Texture(),
+    transmission = new Texture();
+  const strength = new Uniform(1);
+  const material = surfaceMaterial(
+    new Map([
+      ["Base color", color],
+      ["Diffusion", diffusion],
+      ["Transmission", transmission],
+    ]),
+    strength,
+  );
+  assert.equal(material.map, color);
+  assert.equal(material.transmissionMap, transmission);
+  assert.equal(material.alphaMap, null);
+  const shader = {
+    ...ShaderLib.physical,
+    uniforms: { ...ShaderLib.physical.uniforms },
+  } as Parameters<typeof material.onBeforeCompile>[0];
+  material.onBeforeCompile(
+    shader,
+    {} as Parameters<typeof material.onBeforeCompile>[1],
+  );
+  assert.match(shader.fragmentShader, /texture2D\(diffusionMap, vUv\)/);
+  assert.equal(shader.uniforms.diffusionMap.value, diffusion);
+  strength.value = 0;
+  assert.equal(shader.uniforms.diffusionStrength.value, 0);
+  const maskOnly = surfaceMaterial(new Map([["Diffusion", diffusion]]));
+  assert.equal(maskOnly.map, null);
+  assert.equal(maskOnly.transmission, 0);
+  assert.equal(maskOnly.defines?.USE_UV, 1);
+  const plain = surfaceMaterial(new Map([["Base color", color]]));
+  assert.notEqual(
+    plain.customProgramCacheKey(),
+    material.customProgramCacheKey(),
+  );
 });

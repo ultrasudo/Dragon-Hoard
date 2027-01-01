@@ -1,8 +1,24 @@
 // Match complete tokens, preferring the longest suffix. "Metal_Plate_rough"
 // describes a roughness map, even though the material name contains "Metal".
+const diffusionNames = [
+  "diffusion",
+  "sss",
+  "subsurface",
+  "subsurfacescattering",
+];
+const diffusionSuffixes = [
+  "",
+  "map",
+  "mask",
+  "color",
+  "colour",
+  "weight",
+  "strength",
+  "amount",
+];
 const aliases = {
   "Base color":
-    "basecolor basecolour basecol albedo albedotransparency diffuse diff color colour col clr bc alb d",
+    "basecolor basecolour basecol albedo albedotransparency diffuse diffusemap diffusecolor diffusecolour diff color colour col clr bc alb d",
   Normal: "normal normals normalmap nor nrm norm n",
   "Normal GL":
     "normalgl normalopengl openglnormal glnormal norgl noropengl nrmgl nrmopengl normgl ngl",
@@ -15,6 +31,9 @@ const aliases = {
   Displacement: "displacement displacementmap displace displ disp dispmap dis",
   Bump: "bump bumpmap bmp",
   Opacity: "opacity alpha transparency mask opac",
+  Diffusion: diffusionNames
+    .flatMap((name) => diffusionSuffixes.map((suffix) => name + suffix))
+    .join(" "),
   Refraction:
     "refraction refract refr refractionmap refractionmask refractioncolor refractioncolour refractionweight refractionamount refractionlevel",
   Transmission:
@@ -53,7 +72,7 @@ export function identifyMap(path: string): { name: string; map: MapRole } {
         .join("")
         .toLowerCase()
         .replace(
-          /(disp|displ|displace|displacement|height|bump|nor|nrm|normal)(8|16|32)$/,
+          /(disp|displ|displace|displacement|height|bump|nor|nrm|normal|diffusion|sss|subsurface(?:scattering)?)(8|16|32)$/,
           "$1",
         );
       const role = roles.get(key);

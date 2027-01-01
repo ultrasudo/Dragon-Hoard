@@ -158,3 +158,16 @@ test("assigning materials locks the main download across polls and resets on an 
     ["Skip", "Skip", "Main"],
   );
 });
+
+test("matching diffusion masks are attached to a model in the download inbox", () => {
+  assert.deepEqual(
+    plan([
+      "Wax.glb",
+      "Wax_4K_diffusion.exr",
+      "Wax_SSS_Color.tif",
+      "Wax_SubSurface_Scattering_Weight.png",
+      "Other_SSS.png",
+    ]),
+    ["Main", "Materials", "Materials", "Materials", "Skip"],
+  );
+});

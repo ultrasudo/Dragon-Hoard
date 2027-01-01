@@ -5,6 +5,7 @@ import {
   isModelFile,
   substanceFormat,
 } from "./formats";
+import { identifyMap } from "./materialMaps";
 import type { InboxFile } from "./inboxFiles";
 import { qualityOf, resolutionLabels } from "./modelFiles";
 import {
@@ -33,11 +34,10 @@ const modelSuffix = new RegExp(
 );
 
 function modelKey(name: string) {
-  const stem = name
-    .replace(/\.[^.]+$/, "")
-    .normalize()
-    .toLowerCase();
-  return stem.replace(modelSuffix, "");
+  const hint = assetKind(name) === "Images" && identifyMap(name);
+  const stem =
+    hint && hint.map === "Diffusion" ? hint.name : name.replace(/\.[^.]+$/, "");
+  return stem.normalize().toLowerCase().replace(modelSuffix, "");
 }
 
 export function planInbox(

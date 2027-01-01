@@ -17,6 +17,7 @@ import {
   FrontSide,
   SRGBColorSpace,
   Texture,
+  Uniform,
   ImageLoader,
   WebGLRenderer,
 } from "three";
@@ -31,11 +32,15 @@ import { surfaceMaps, unpackChannels } from "./surfaceMaps";
 import { Box, Cylinder, Globe, Square, Torus } from "lucide-react";
 import { previewModels, type PreviewModel } from "./layout";
 import { previewGeometry } from "./previewGeometry";
+import { applyDiffusion } from "./diffusion";
 import { prepareDisplacement } from "./displacement";
 
 const shapeIcons = { Sphere: Globe, Cube: Box, Cylinder, Torus, Plane: Square };
 
 type Maps = Map<MapRole, Material>;
+const adjustable = ["Displacement", "Diffusion"] as const;
+type Adjustable = (typeof adjustable)[number];
+type Strengths = Record<Adjustable, number>;
 
 async function loadMap(role: MapRole, path: string) {
   const image = await new ImageLoader().loadAsync(thumbnailUrl(path));
@@ -59,7 +64,10 @@ async function loadMap(role: MapRole, path: string) {
   return texture;
 }
 
-export function surfaceMaterial(textures: Map<MapRole, Texture>) {
+export function surfaceMaterial(
+  textures: Map<MapRole, Texture>,
+  diffusionStrength = new Uniform(1),
+) {
   const get = (role: MapRole) => textures.get(role) ?? null;
   const packed = get("ORM") ?? get("RMA");
   const normal = get("Normal GL") ?? get("Normal") ?? get("Normal DX");
@@ -87,6 +95,8 @@ export function surfaceMaterial(textures: Map<MapRole, Texture>) {
     emissive: get("Emission") ? 0xffffff : 0,
   });
   if (normal && normal === get("Normal DX")) material.normalScale.y = -1;
+  const diffusion = get("Diffusion");
+  if (diffusion) applyDiffusion(material, diffusion, diffusionStrength);
   return material;
 }
 
@@ -95,7 +105,7 @@ function setup(
   textures: Map<MapRole, Texture>,
   initial: PreviewModel,
   pixels: ImageData | undefined,
-  strength: number,
+  strengths: Strengths,
 ) {
   const renderer = new WebGLRenderer({ antialias: true, alpha: true });
   const scene = new Scene();
@@ -109,19 +119,21 @@ function setup(
   scene.environment = light.texture;
   const key = new DirectionalLight(0xffffff, 1.6);
   key.position.set(3, 4, 4);
-  const material = surfaceMaterial(textures);
+  const diffusion = new Uniform(strengths.Diffusion / 100);
+  const material = surfaceMaterial(textures, diffusion);
   if (material.transmission) {
     // The transparent canvas has no backdrop to refract. Reuse the studio.
     scene.background = light.texture;
     scene.backgroundBlurriness = 0.2;
     scene.backgroundIntensity = 0.35;
   }
+  let displacement = strengths.Displacement / 100;
   let displace: ReturnType<typeof prepareDisplacement> | undefined;
   function geometry(model: PreviewModel) {
     const shape = previewGeometry(model, !!pixels);
     if (pixels) {
       displace = prepareDisplacement(shape, pixels);
-      displace(strength);
+      displace(displacement);
     }
     return shape;
   }
@@ -144,9 +156,12 @@ function setup(
   });
   observer.observe(container);
   return {
-    setStrength(next: number) {
-      strength = next;
-      displace?.(strength);
+    setStrength(role: Adjustable, percent: number) {
+      if (role === "Diffusion") diffusion.value = percent / 100;
+      else {
+        displacement = percent / 100;
+        displace?.(displacement);
+      }
       draw();
     },
     changeModel(model: PreviewModel) {
@@ -185,10 +200,13 @@ function Surface({
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [status, setStatus] = useState("loading");
-  const [canDisplace, setCanDisplace] = useState(false);
-  const [strength, setStrength] = useState(50);
+  const [sliders, setSliders] = useState<Adjustable[]>([]);
+  const [strengths, setStrengths] = useState<Strengths>({
+    Displacement: 50,
+    Diffusion: 100,
+  });
   const viewer = useRef<ReturnType<typeof setup> | null>(null);
-  const current = useEffectEvent(() => ({ model, strength }));
+  const current = useEffectEvent(() => ({ model, strengths }));
   useEffect(() => {
     viewer.current?.changeModel(model);
   }, [model]);
@@ -196,7 +214,7 @@ function Surface({
     let stopped = false;
     const textures = new Map<MapRole, Texture>();
     setStatus("loading");
-    setCanDisplace(false);
+    setSliders([]);
     async function render() {
       let displacement: ImageData | undefined;
       await Promise.all(
@@ -220,9 +238,13 @@ function Surface({
         textures,
         initial.model,
         displacement,
-        initial.strength / 100,
+        initial.strengths,
       );
-      setCanDisplace(!!displacement);
+      setSliders(
+        adjustable.filter((role) =>
+          role === "Displacement" ? !!displacement : textures.has(role),
+        ),
+      );
       setStatus(loaded === maps.size ? "ready" : "partial");
     }
     void render().catch(() => {
@@ -249,25 +271,25 @@ function Surface({
       {status === "partial" && (
         <small>Some map previews are unavailable.</small>
       )}
-      {canDisplace && (
-        <label className="displacement-strength">
-          Displacement
+      {sliders.map((role) => (
+        <label className="map-strength" key={role}>
+          {role}
           <input
             type="range"
-            aria-label="Displacement strength"
+            aria-label={role + " strength"}
             min="0"
             max="100"
-            value={strength}
-            aria-valuetext={strength + "%"}
+            value={strengths[role]}
+            aria-valuetext={strengths[role] + "%"}
             onChange={(event) => {
               const next = event.target.valueAsNumber;
-              setStrength(next);
-              viewer.current?.setStrength(next / 100);
+              setStrengths((previous) => ({ ...previous, [role]: next }));
+              viewer.current?.setStrength(role, next);
             }}
           />
-          <output>{strength}%</output>
+          <output>{strengths[role]}%</output>
         </label>
-      )}
+      ))}
     </>
   );
 }

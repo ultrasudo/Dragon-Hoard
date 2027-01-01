@@ -11,7 +11,8 @@ const aliases = {
   Roughness: "roughness rough rgh r",
   Metallic: "metallic metalness metal met mtl m",
   "Ambient occlusion": "ambientocclusion occlusion ambientocc ao occ",
-  Height: "height heightmap displacement disp displace dis h",
+  Height: "height heightmap h",
+  Displacement: "displacement displacementmap displace displ disp dispmap dis",
   Bump: "bump bumpmap bmp",
   Opacity: "opacity alpha transparency mask opac",
   Refraction:
@@ -51,7 +52,10 @@ export function identifyMap(path: string): { name: string; map: MapRole } {
         .map(([word]) => word)
         .join("")
         .toLowerCase()
-        .replace(/(disp|height|bump|nor|nrm|normal)(8|16|32)$/, "$1");
+        .replace(
+          /(disp|displ|displace|displacement|height|bump|nor|nrm|normal)(8|16|32)$/,
+          "$1",
+        );
       const role = roles.get(key);
       if (!role || (end < tokens.length && key.length === 1)) continue;
       map = role;

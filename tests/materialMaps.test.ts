@@ -24,7 +24,12 @@ test("map hints recognize common texture naming conventions without swallowing m
     ["ao", "Ambient occlusion"],
     ["Rough", "Roughness"],
     ["Metalness", "Metallic"],
-    ["DISP16", "Height"],
+    ["Height", "Height"],
+    ["HeightMap", "Height"],
+    ["DISP16", "Displacement"],
+    ["Displacement32", "Displacement"],
+    ["Displacement_Map", "Displacement"],
+    ["Displace", "Displacement"],
     ["opacity", "Opacity"],
     ["refraction", "Refraction"],
     ["Refract", "Refraction"],
@@ -71,6 +76,38 @@ test("map hints recognize common texture naming conventions without swallowing m
     name: "Bark_Custom",
     map: "Other",
   });
+});
+
+test("height and displacement coexist on one card and explicit map assignments take priority", async () => {
+  const rows = await sortTextures(
+    ["Rock_Height_4K.png", "Rock_Disp_4K.exr", "Rock_Displacement_2K.tif"].map(
+      (name) => new File(["map"], name),
+    ),
+  );
+  assert.ok(rows.every((row) => row.group === "Rock"));
+  const { primary, model } = materialUpload("Rock", rows);
+  assert.equal(model.primaryMap?.map, "Height");
+  assert.deepEqual(
+    model.materials.map((m) => m.map),
+    ["Displacement", "Displacement"],
+  );
+  const path = "Rock/" + primary.name;
+  const files = assetPaths(path, { model, formats: [], previews: [] });
+  const maps = surfaceMaps(materialsFor(path, files.model!, "4K"));
+  assert.equal(maps.get("Height")?.path, path);
+  assert.equal(
+    maps.get("Displacement")?.path,
+    "Rock/Materials/4K/Rock_Disp_4K.exr",
+  );
+  assert.equal(
+    suggestHdri("Sky_Displacement.exr", { width: 2048, height: 1024 }, "Auto"),
+    false,
+  );
+  const legacy = surfaceMaps([
+    { path: "Rock_disp.exr", map: "Height", quality: "4K" },
+  ]);
+  assert.equal(legacy.get("Height")?.path, "Rock_disp.exr");
+  assert.ok(!legacy.has("Displacement"));
 });
 
 test("a mixed drop yields one card per material, keeps unrecognized maps, and never promotes EXRs to HDRIs", async () => {

@@ -54,6 +54,9 @@ export async function references(file: File) {
     } catch {
       /* A literal percent in a filename. */
     }
+    // Designer uses ?himself for the containing package. Filter it before
+    // a nested graph's directory can turn it into a fake dependency path.
+    if (/(?:^|[\\/])\?himself$/i.test(path)) continue;
     paths.add(path);
   }
   return [...paths];

@@ -10,7 +10,11 @@ import {
   type Material,
 } from "../src/modelFiles";
 
-import { materialGroups, groupUpload } from "../src/substanceImport";
+import {
+  materialGroups,
+  groupUpload,
+  references,
+} from "../src/substanceImport";
 import { readTextureDrop } from "../src/textureDrop";
 
 const dep: Material = {
@@ -358,4 +362,33 @@ test("a glass set keeps refraction maps with its USD and Substance files across 
     validLibraryName,
     primary.name,
   );
+});
+
+test("Substance package self references never request a file, even inside dependencies", async () => {
+  const internal = [
+    '<filename v="?himself"/>',
+    '<filepath v="./?himself"/>',
+    "<resourcepath v='dependencies/%3Fhimself'/>",
+  ].join("");
+  const input =
+    internal + '<filename v="himself.sbs"/><filename v="Missing.sbs"/>';
+  assert.deepEqual(await references(new File([input], "Glass.sbs")), [
+    "himself.sbs",
+    "Missing.sbs",
+  ]);
+
+  const { groups } = await drop({
+    "Substances/Glass/Glass.sbs":
+      internal + '<filename v="dependencies/Variation.sbs"/>',
+    "Substances/Glass/dependencies/Variation.sbs": input,
+    "Substances/Glass/dependencies/himself.sbs": internal,
+  });
+  assert.equal(groups.length, 1);
+  const project = groups[0].project!;
+  assert.equal(project.dependencies.length, 2);
+  assert.deepEqual(project.required, [
+    "dependencies/Variation.sbs",
+    "dependencies/himself.sbs",
+    "dependencies/Missing.sbs",
+  ]);
 });

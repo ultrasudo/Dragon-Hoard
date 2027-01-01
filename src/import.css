@@ -4,12 +4,6 @@ dialog[open]:has(> .import-content) {
   flex-direction: column;
   font-weight: 400;
 }
-dialog:has(> .import-content) header small {
-  white-space: normal;
-  overflow-wrap: anywhere;
-  font-weight: 400;
-  line-height: 1.4;
-}
 .import-content {
   overflow: auto;
   margin: 0 -5px;
@@ -31,7 +25,7 @@ dialog:has(> .import-content) header small {
   gap: 4px 10px;
 }
 .upload-progress span + span {
-  color: #b4bac4;
+  color: var(--muted);
 }
 .upload-progress strong {
   margin-left: auto;
@@ -70,8 +64,8 @@ dialog:has(> .import-content) header small {
   font-weight: 550;
 }
 .import-destination {
-  background: #14161a;
-  border-radius: 8px;
+  background: var(--well);
+  border-radius: var(--radius);
   padding: 10px 12px;
   font-size: 13px;
   overflow-wrap: anywhere;
@@ -90,19 +84,8 @@ dialog:has(> .import-content) header small {
   border-top: 1px solid var(--line);
   padding-top: 14px;
 }
-.import-credits .source-field a {
-  bottom: 12px;
-}
-.import-pick,
-.import-chip {
-  border: 1px solid #41444b;
-  font-size: 13px;
-  font-weight: 500;
-  justify-content: center;
-}
 .import-pick {
   flex: none;
-  padding: 9px 12px;
 }
 .license-field {
   min-width: 0;
@@ -118,13 +101,13 @@ dialog:has(> .import-content) header small {
 .license-picker {
   display: flex;
   gap: 6px;
-  margin: 8px 0 12px;
+  margin: 6px 0 12px;
 }
 .license-picker button {
   flex: 1 1 auto;
   padding: 6px;
   gap: 5px;
-  height: 40px;
+  min-height: var(--height);
 }
 .license-options {
   margin-top: 12px;
@@ -152,13 +135,15 @@ dialog:has(> .import-content) header small {
   gap: 6px;
 }
 .import-chip {
-  background: #242830;
+  font-size: 13px;
+  border: 1px solid var(--edge);
+  background: var(--control);
   max-width: 100%;
   padding: 6px 8px;
 }
 .import-chip svg {
   width: 14px;
-  color: #aaa;
+  color: var(--muted);
 }
 .import-previews {
   display: grid;
@@ -170,9 +155,9 @@ dialog:has(> .import-content) header small {
 }
 .import-tile {
   position: relative;
-  border-radius: 8px;
+  border-radius: var(--radius);
   overflow: hidden;
-  background: #111318;
+  background: var(--canvas);
   aspect-ratio: 1.2;
 }
 .import-tile img,
@@ -188,7 +173,7 @@ dialog:has(> .import-content) header small {
   justify-content: center;
   gap: 6px;
   font-size: 11px;
-  color: #b2bbca;
+  color: var(--muted);
 }
 .import-tile button {
   position: absolute;
@@ -198,7 +183,7 @@ dialog:has(> .import-content) header small {
   background: #141518dd;
 }
 .import-tile button:hover {
-  background: #41454f;
+  background: var(--edge);
 }
 .import-remove {
   top: 4px;
@@ -236,9 +221,6 @@ dialog:has(> .import-content) header small {
 .asset-formats.field {
   flex: none;
 }
-.asset-formats select {
-  cursor: pointer;
-}
 .asset-license {
   display: flex;
   align-items: center;
@@ -260,24 +242,17 @@ dialog:has(> .import-content) header small {
 .model-add > div {
   margin-right: auto;
 }
-.model-add select {
-  height: 36px;
-}
-.model-add select,
-.model-variants select,
+.variant-row select,
+.material-item select,
 .texture-row select,
-.materials select {
-  background: #15171a;
-  color: inherit;
-  font: inherit;
-  border-radius: 7px;
-  border: 1px solid #41444b;
-  padding: 6px 4px;
-  min-width: 0;
-  cursor: pointer;
+.inbox-files select {
+  min-height: var(--compact);
+  padding: 4px;
+  font-size: 12px;
 }
 .archive-batch {
   margin-bottom: 8px;
+  flex-wrap: wrap;
   justify-content: space-between;
 }
 .variant-list,
@@ -286,7 +261,7 @@ dialog:has(> .import-content) header small {
   overflow: auto;
 }
 .variant-head {
-  color: #abb0ba;
+  color: var(--muted);
   text-align: center;
   font-size: 12px;
   border-bottom: 1px solid var(--line);
@@ -317,7 +292,7 @@ dialog:has(> .import-content) header small {
   padding: 18px;
 }
 .substance-preview small {
-  color: #abb0ba;
+  color: var(--muted);
 }
 .variant-row span {
   display: block;
@@ -350,17 +325,18 @@ dialog:has(> .import-content) header small {
 }
 .material-actions select {
   margin-right: auto;
-  height: 36px;
 }
 .material-group,
-.model-materials {
+.model-materials,
+.delete-list,
+.resource-panel {
   margin-top: 9px;
-  border-radius: 8px;
-  padding: 9px 11px;
-  background: #14161a;
+  border-radius: var(--radius);
+  padding: 12px;
+  background: var(--well);
 }
 .material-row span {
-  color: #abb0ba;
+  color: var(--muted);
   margin-right: auto;
 }
 .material-list {
@@ -378,11 +354,6 @@ dialog:has(> .import-content) header small {
 }
 .asset-file-actions {
   margin: 4px 0 12px;
-}
-.asset-file-actions button {
-  border: 1px solid #41444b;
-  font-size: 13px;
-  min-height: 36px;
 }
 .asset-file-actions button:first-child {
   flex: 1;
@@ -420,6 +391,7 @@ dialog:has(> .import-content) header small {
   max-width: 60%;
 }
 .replace-file button {
+  min-height: var(--compact);
   font-size: 12px;
   padding: 4px 6px;
   gap: 5px;
@@ -443,27 +415,20 @@ dialog:has(> .import-content) header small {
 }
 .delete-list {
   margin-bottom: 16px;
-  border-radius: 8px;
-  background: #14161a;
-  padding: 12px;
   overflow-wrap: anywhere;
 }
 .delete-list summary {
   cursor: pointer;
 }
-.confirm-delete {
-  background: #ad4341;
-  color: white;
-}
 .file-notice {
   padding: 6px 18px;
   font-size: 13px;
-  background: #23362f;
-  color: #d0efdf;
+  background: var(--success-bg);
+  color: var(--success);
 }
 .material-list svg {
   width: 13px;
-  color: #abb0ba;
+  color: var(--muted);
 }
 .model-materials {
   margin: 0 0 10px;
@@ -476,7 +441,7 @@ dialog:has(> .import-content) header small {
 }
 .model-materials summary {
   cursor: pointer;
-  color: #bbc1cc;
+  color: var(--secondary);
 }
 .model-materials details {
   max-height: 200px;
@@ -540,19 +505,12 @@ dialog:has(> .import-content) header small {
 .inbox-files input {
   accent-color: var(--accent);
 }
-.inbox-files select {
-  background: #131517;
-  color: inherit;
-  border: 1px solid #41444b;
-  border-radius: 6px;
-  padding: 6px;
-}
 .direct-downloads {
   font-size: 13px;
   margin-bottom: 12px;
   padding: 10px;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--radius);
 }
 .direct-downloads summary {
   cursor: pointer;
@@ -574,13 +532,7 @@ dialog:has(> .import-content) header small {
   margin: 8px 0 0;
 }
 .direct-downloads textarea {
-  font: inherit;
-  color: inherit;
   width: 100%;
-  padding: 8px;
-  background: #131517;
-  border: 1px solid #41444b;
-  border-radius: 6px;
   resize: vertical;
 }
 
@@ -602,10 +554,7 @@ dialog:has(> .import-content) header small {
 }
 .resource-panel {
   margin: 0 0 12px;
-  padding: 12px;
   font-size: 13px;
-  background: #14161a;
-  border-radius: 8px;
 }
 .resource-panel summary {
   font-weight: 600;
@@ -618,7 +567,7 @@ dialog:has(> .import-content) header small {
   gap: 8px;
   margin-top: 9px;
   overflow-wrap: anywhere;
-  color: #c4c8d1;
+  color: var(--secondary);
   text-decoration: none;
 }
 .resource-panel > a,

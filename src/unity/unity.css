@@ -10,7 +10,7 @@
 .unity-peek > svg {
   width: 42px;
   height: 42px;
-  color: #abb7cb;
+  color: var(--muted);
 }
 .unity-peek > p {
   margin: 0;
@@ -23,7 +23,7 @@
 }
 .unity-peek > button {
   font-size: 13px;
-  background: #f9b76416;
+  background: var(--highlight);
   color: var(--accent);
 }
 dialog:has(> .unity-browser) {
@@ -57,7 +57,7 @@ dialog:has(> .unity-browser) {
   height: 48px;
   padding: 0;
   gap: 3px;
-  background: #14171c;
+  background: var(--well);
 }
 .unity-thumb small {
   font-size: 9px;
@@ -90,28 +90,11 @@ dialog:has(> .unity-browser) {
   max-height: 65dvh;
   object-fit: contain;
 }
-.unity-file input[type="checkbox"] {
-  flex: none;
-  width: 16px;
-  height: 16px;
-  margin: 0;
-  cursor: pointer;
-  accent-color: var(--accent);
-}
-.unity-file input:focus-visible {
-  outline: 1px solid var(--accent);
-  outline-offset: 3px;
-}
 .unity-file:has(:checked) {
-  background: #f9b7640d;
+  background: var(--highlight);
 }
 .unity-name {
   display: block;
-  color: inherit;
-  padding: 0;
-  height: auto;
-  border: 0;
-  background: none;
 }
 .unity-file:has(input) .unity-name {
   cursor: pointer;

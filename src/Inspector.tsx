@@ -286,7 +286,11 @@ export function Inspector({
     <aside className="inspector">
       <header>
         Inspector
-        <button aria-label="Close inspector" onClick={close}>
+        <button
+          className="icon-button"
+          aria-label="Close inspector"
+          onClick={close}
+        >
           <X />
         </button>
       </header>
@@ -494,7 +498,7 @@ export function Inspector({
       )}
       <button
         disabled={offline && !entry.previews.length}
-        className="preview-link"
+        className="secondary preview-link"
         onClick={previews}
       >
         {entry.previews.length ? (

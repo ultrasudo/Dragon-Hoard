@@ -82,7 +82,7 @@ function LicensePicker({ library, choose, close }: Props) {
       close={close}
     >
       <div className="picker-search">
-        <label>
+        <label className="search-field">
           <Search />
           <input
             type="search"

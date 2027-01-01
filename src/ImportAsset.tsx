@@ -91,6 +91,7 @@ export function ImportAsset(props: Props) {
         title="Import asset"
         inputLabel="Asset file"
         toolbarLabel="Import asset"
+        primary
         multiple
         choose={chooseFiles}
       >
@@ -145,7 +146,7 @@ export function ImportAsset(props: Props) {
         !props.library.drive.synology &&
         window.desktop && (
           <button
-            className="new-pack import-button"
+            className="toolbar-action secondary"
             title="Import from link"
             aria-label="Import from link"
             onClick={() => setInbox(true)}

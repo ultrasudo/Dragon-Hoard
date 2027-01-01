@@ -142,7 +142,7 @@ function PackageBrowser({
   return (
     <Dialog title="Package contents" subtitle={name} close={close} busy={false}>
       <div className="unity-browser">
-        <label>
+        <label className="search-field">
           <Search />
           <input
             type="search"

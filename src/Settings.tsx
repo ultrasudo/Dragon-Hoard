@@ -75,7 +75,7 @@ export function Settings({
   return (
     <>
       <button
-        className="settings-button"
+        className="settings-button icon-button"
         popoverTarget="settings"
         aria-label="Settings"
         title="Settings"

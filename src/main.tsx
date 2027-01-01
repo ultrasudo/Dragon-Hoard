@@ -1,3 +1,4 @@
+import "./theme.css";
 import { useTransfers, OfflineSettings } from "./OfflineControls";
 import { SynologyDialog } from "./SynologyDialog";
 import { ImportAsset } from "./ImportAsset";
@@ -14,6 +15,7 @@ import { MetadataDrafts } from "./MetadataEditor";
 import { createRoot } from "react-dom/client";
 import {
   Download,
+  FolderOpen,
   HardDrive,
   Network,
   Server,
@@ -106,8 +108,8 @@ function App() {
     offline,
   ].join("/");
   const add = (
-    <button className="primary" onClick={() => choose()}>
-      <Plus />
+    <button className={data ? "secondary" : "primary"} onClick={() => choose()}>
+      <FolderOpen />
       Open library
     </button>
   );
@@ -150,11 +152,12 @@ function App() {
       <main>
         <UpdatePrompt selecting={!!marked?.size} />
         <header>
-          <label>
+          <label className="search-field">
             <Search />
             <input
               type="search"
-              placeholder="Search assets, formats, tags, creators, sources and licenses"
+              placeholder="Search assets…"
+              title="Search assets, formats, tags, creators, sources and licenses"
               aria-label="Search assets and tags"
               value={q}
               onChange={(e) => filter({ q: e.target.value })}
@@ -171,14 +174,20 @@ function App() {
             <button
               title="Add pack"
               aria-label="Add pack"
-              className="new-pack"
+              className="toolbar-action secondary"
               onClick={() => setEditing("new")}
             >
               <Plus />
               <span>Add pack</span>
             </button>
           )}
-          <button title="Refresh library" disabled={busy} onClick={refresh}>
+          <button
+            className="icon-button"
+            aria-label="Refresh library"
+            title="Refresh library"
+            disabled={busy}
+            onClick={refresh}
+          >
             <RefreshCw />
           </button>
           <Settings preferences={preferences}>
@@ -337,7 +346,9 @@ function App() {
             )}
             <div className="title">
               <div>
-                {!current && <small>{data.root}</small>}
+                {!current && !data.drive && (
+                  <small title={data.root}>{data.root}</small>
+                )}
                 <h2>
                   {previewOnly
                     ? "Preview only"
@@ -359,7 +370,9 @@ function App() {
               )}
               {!offline && !marked && media.length > 1 && (
                 <button
-                  className="select-images"
+                  className="secondary select-images"
+                  aria-label={previewOnly ? "Restore media" : "Hide media"}
+                  title={previewOnly ? "Restore media" : "Hide media"}
                   disabled={busy}
                   onClick={() => {
                     select(undefined);
@@ -367,7 +380,7 @@ function App() {
                   }}
                 >
                   {previewOnly ? <Eye /> : <EyeOff />}
-                  {previewOnly ? "Restore media" : "Hide media"}
+                  <span>{previewOnly ? "Restore media" : "Hide media"}</span>
                 </button>
               )}
               {busy && <small>Updating…</small>}

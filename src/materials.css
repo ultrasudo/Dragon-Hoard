@@ -7,7 +7,7 @@
   background: #14161ae8;
   color: var(--accent);
   border: 2px dashed currentColor;
-  border-radius: 14px;
+  border-radius: var(--panel-radius);
   font-size: 18px;
   pointer-events: none;
 }
@@ -18,7 +18,7 @@ dialog[open]:has(> .texture-batch) {
   margin-bottom: 16px;
 }
 .texture-set + .texture-set {
-  border-top: 1px solid #41444b;
+  border-top: 1px solid var(--edge);
   padding-top: 16px;
 }
 .texture-title,
@@ -32,22 +32,12 @@ dialog[open]:has(> .texture-batch) {
   grid-template-columns: minmax(0, 1fr) auto 28px;
   margin-bottom: 6px;
 }
-.texture-title input {
-  padding: 8px 10px;
-  border: 1px solid #41444b;
-  border-radius: 7px;
-  background: #15171a;
-  font-weight: 550;
-}
-.texture-title input:focus {
-  border-color: var(--accent);
-}
 .texture-head,
 .texture-row {
   grid-template-columns: minmax(0, 1fr) 155px 88px 84px 28px;
 }
 .texture-head {
-  color: #abb0ba;
+  color: var(--muted);
   font-size: 12px;
   padding-block: 4px 8px;
 }
@@ -66,11 +56,6 @@ dialog[open]:has(> .texture-batch) {
 .texture-title input,
 .material-item select {
   min-width: 0;
-}
-.texture-row select,
-.material-item select {
-  font-size: 12px;
-  padding: 6px;
 }
 .texture-batch fieldset > details > summary {
   cursor: pointer;
@@ -111,6 +96,8 @@ dialog[open]:has(> .texture-batch) {
   display: grid;
   place-items: center;
   contain: size;
+  margin-inline: auto;
+  touch-action: none;
   cursor: grab;
 }
 .surface-view:active {
@@ -121,8 +108,7 @@ dialog[open]:has(> .texture-batch) {
 }
 .map-preview select {
   width: 100%;
-  font-size: 13px;
-  padding: 7px;
+  background-color: var(--raised);
 }
 .substance-files {
   display: flex;
@@ -136,7 +122,7 @@ dialog[open]:has(> .texture-batch) {
   font-weight: 550;
 }
 .substance-files span {
-  color: #b4bac4;
+  color: var(--muted);
   white-space: normal;
   overflow-wrap: anywhere;
 }
@@ -156,7 +142,7 @@ dialog[open]:has(> .texture-batch) {
 .substance-inputs[data-dragging] {
   outline: 1px dashed var(--accent);
   outline-offset: -1px;
-  background: #f8bd720a;
+  background: var(--highlight);
 }
 .material-toolbar,
 .material-toolbar h3 {
@@ -170,7 +156,7 @@ dialog[open]:has(> .texture-batch) {
 }
 .material-toolbar h3,
 .texture-head h3 {
-  color: #e7e9ed;
+  color: var(--text);
   margin: 0;
   font-size: 13px;
   font-weight: 600;
@@ -178,7 +164,7 @@ dialog[open]:has(> .texture-batch) {
 .material-toolbar h3 span {
   font-size: 12px;
   font-weight: 400;
-  color: #abb0ba;
+  color: var(--muted);
 }
 .material-toolbar .material-actions {
   margin: 0;
@@ -186,7 +172,7 @@ dialog[open]:has(> .texture-batch) {
 .material-toolbar .import-pick,
 .material-toolbar .material-actions select {
   font-size: 12px;
-  height: 32px;
+  min-height: var(--compact);
   padding: 6px 9px;
   gap: 6px;
 }
@@ -196,8 +182,8 @@ dialog[open]:has(> .texture-batch) {
 }
 .dependency-folder {
   margin-top: 10px;
-  border-radius: 8px;
-  background: #14161a;
+  border-radius: var(--radius);
+  background: var(--well);
 }
 .dependency-folder summary {
   display: flex;
@@ -207,7 +193,7 @@ dialog[open]:has(> .texture-batch) {
   padding: 9px 11px;
   font-size: 12px;
   font-weight: 550;
-  color: #ccd0d8;
+  color: var(--secondary);
 }
 .dependency-folder summary:hover {
   color: var(--accent);
@@ -253,7 +239,7 @@ dialog[open]:has(> .texture-batch) {
   height: 28px;
   padding: 6px;
   justify-content: center;
-  color: #abb0ba;
+  color: var(--muted);
   flex: none;
 }
 .import-content .remove-file svg {
@@ -262,20 +248,20 @@ dialog[open]:has(> .texture-batch) {
   color: inherit;
 }
 .import-content .remove-file:hover {
-  color: #ff9f94;
-  background: #ff9f9414;
+  color: var(--danger);
+  background: var(--danger-bg);
 }
 .missing-inputs {
   display: flex;
   gap: 9px;
   margin-top: 10px;
   padding: 10px 12px;
-  border-radius: 7px;
-  background: #f8bd7210;
+  border-radius: var(--radius);
+  background: var(--highlight);
   color: var(--accent);
 }
 .missing-inputs small {
-  color: #ced1d7;
+  color: var(--secondary);
 }
 .missing-inputs ul {
   padding: 0;
@@ -318,10 +304,7 @@ dialog[open]:has(> .texture-batch) {
   min-width: 0;
   text-align: center;
 }
-.surface-view {
-  margin-inline: auto;
-  touch-action: none;
-}
+
 .shape-picker {
   display: flex;
   align-items: center;

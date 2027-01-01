@@ -36,7 +36,12 @@ export function Dialog({
           <h2>{title}</h2>
           {subtitle && <small>{subtitle}</small>}
         </div>
-        <button aria-label="Close" disabled={busy} onClick={close}>
+        <button
+          className="icon-button"
+          aria-label="Close"
+          disabled={busy}
+          onClick={close}
+        >
           <X />
         </button>
       </header>

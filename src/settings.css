@@ -1,37 +1,13 @@
-.view-switch {
-  display: inline-flex;
-  flex: none;
-  padding: 3px;
-  gap: 2px;
-  border-radius: 9px;
-  border: 1px solid var(--line);
-  background: #17191c;
-}
-.view-switch button {
-  padding: 6px 9px;
-}
-.view-switch [aria-pressed="true"],
-main:has(#settings:popover-open) .settings-button {
-  color: var(--accent);
-  background: #f8bd721a;
-}
 #settings {
-  inset: 54px 16px auto auto;
-  width: min(316px, 94vw);
-  max-height: calc(100dvh - 70px);
-  background: #1c1f24;
-  color: #e7e9ed;
-  border: 1px solid #3c4047;
-  border-radius: 14px;
-  box-shadow: 0 16px 50px #0008;
-  padding: 16px 18px;
+  inset: calc(var(--header) - 6px) var(--gutter) auto auto;
+  width: min(320px, 94vw);
+  max-height: calc(100dvh - var(--header) - 12px);
+  padding: 16px;
   margin: 0;
-  font-size: 13px;
-  font-weight: 450;
 }
 @media (min-width: 951px) {
   #root:has(aside) #settings {
-    right: calc(clamp(275px, 26vw, 420px) + 16px);
+    right: calc(var(--inspector) + var(--gutter));
   }
 }
 .settings-heading {
@@ -39,12 +15,8 @@ main:has(#settings:popover-open) .settings-button {
   align-items: center;
   justify-content: space-between;
 }
-.settings-heading h2 {
-  margin: 0;
-  font-size: 17px;
-}
 .settings-heading button {
-  color: #bcc3ce;
+  color: var(--secondary);
   font-size: 12px;
   padding: 6px;
 }
@@ -52,56 +24,23 @@ main:has(#settings:popover-open) .settings-button {
   width: 14px;
 }
 #settings fieldset {
-  margin: 16px 0 0;
-  padding: 6px 0 0;
+  margin: 14px 0 0;
+  padding: 8px 0 0;
   border: none;
   min-width: 0;
 }
 #settings legend {
-  text-transform: uppercase;
-  font-weight: 650;
-  font-size: 10px;
-  letter-spacing: 1.3px;
-  color: #adb4c1;
-  padding: 0;
+  width: 100%;
+  border-bottom: 1px solid var(--line);
+  padding: 0 0 8px;
 }
 #settings label {
-  height: 36px;
-  border: none;
-  padding: 0;
+  min-height: var(--height);
   justify-content: space-between;
-  background: transparent;
-  color: inherit;
   cursor: pointer;
-}
-#settings input {
-  flex: none;
-  cursor: pointer;
-  accent-color: var(--accent);
-  margin: 0;
 }
 #settings input[type="range"] {
   width: 45%;
-}
-#settings input[type="checkbox"] {
-  width: 16px;
-  height: 16px;
-}
-#settings input:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 3px;
-}
-main {
-  container-type: inline-size;
-}
-main > .title {
-  gap: 10px;
-}
-.title > div:first-child {
-  min-width: 0;
-}
-.title small {
-  display: block;
 }
 .grid {
   --thumb: calc(124px + var(--size, 2) * 32px);
@@ -118,7 +57,7 @@ main > .title {
 .list article {
   display: flex;
   align-items: center;
-  border-radius: 8px;
+  border-radius: var(--radius);
 }
 .list .card {
   display: grid;
@@ -168,13 +107,33 @@ main > .title {
   grid-row: span 2;
   align-self: center;
 }
-@container (max-width: 600px) {
-  main > header {
-    gap: 4px;
-    padding-inline: 8px;
-  }
-  main > header .new-pack span {
+/* Keep the search and main import action usable beside the inspector. */
+@container (max-width: 860px) {
+  main > header .toolbar-action.secondary span {
     display: none;
+  }
+  main > header .toolbar-action.secondary {
+    width: var(--height);
+    padding: 0;
+  }
+}
+@container (max-width: 640px) {
+  main > header,
+  main > .title,
+  main > .results,
+  .drive-bar,
+  .pack-heading,
+  .image-actions {
+    --gutter: 12px;
+  }
+  main > header {
+    gap: 5px;
+  }
+  .title h2 {
+    font-size: 20px;
+  }
+  main > .title {
+    padding-block: 14px;
   }
   .list article:has(audio) {
     flex-direction: column;
@@ -184,12 +143,6 @@ main > .title {
     width: 100%;
     margin: 0;
   }
-  main > .title {
-    padding: 16px 12px;
-  }
-  .title h2 {
-    font-size: 20px;
-  }
   .grid:not(.list) {
     gap: 10px;
     grid-template-columns: repeat(
@@ -198,18 +151,53 @@ main > .title {
     );
   }
 }
+@container (456px <= width <= 565px) or (width <= 362px) {
+  main > header .toolbar-action.primary span {
+    display: none;
+  }
+  main > header .toolbar-action.primary {
+    width: var(--height);
+    padding: 0;
+  }
+}
 @container (max-width: 455px) {
   main > header {
     height: auto;
-    padding-block: 8px;
+    padding-block: 10px;
     flex-wrap: wrap;
-    justify-content: space-between;
   }
-  main > header > label {
+  main > header > .search-field {
     flex-basis: 100%;
+    margin: 0 0 3px;
   }
-  main > header > button {
-    padding-inline: 8px;
+  main > header > .icon-button:not(.settings-button) {
+    margin-left: auto;
+  }
+  .title .pages {
+    margin-left: auto;
+  }
+  #settings {
+    --header: 100px;
+    right: min(3vw, var(--gutter));
+  }
+  .drive-bar {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    row-gap: 6px;
+  }
+  .drive-bar button:first-of-type {
+    grid-column: span 2;
+    justify-self: start;
+  }
+}
+@container (max-width: 370px) {
+  .title .select-images span {
+    display: none;
+  }
+}
+@media (max-width: 480px) {
+  aside {
+    width: 100vw;
   }
 }
 @media (max-width: 600px) {
@@ -222,9 +210,6 @@ main > .title {
   border: none;
   padding: 0;
   margin: 0;
-}
-button[hidden] {
-  display: none;
 }
 .library-settings p {
   margin: 4px 0 10px;
@@ -258,13 +243,18 @@ dialog[open]:has(> #synology-login) {
   flex: none;
   align-items: center;
   gap: 10px;
-  padding: 6px 20px;
+  padding: 6px var(--gutter);
+  background: var(--well);
   font-size: 13px;
   border-bottom: 1px solid var(--line);
 }
+.drive-bar span {
+  min-width: 0;
+  font-weight: 550;
+}
 .drive-bar small,
 .drive-bar svg {
-  color: #87d4ac;
+  color: var(--success);
   flex: none;
 }
 .drive-bar.offline small,
@@ -273,6 +263,8 @@ dialog[open]:has(> #synology-login) {
 }
 .drive-bar button {
   font-size: 12px;
-  padding: 6px;
+  padding: 5px 8px;
+  min-height: var(--compact);
   margin-left: auto;
+  flex: none;
 }

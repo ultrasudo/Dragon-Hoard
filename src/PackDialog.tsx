@@ -196,7 +196,7 @@ export function PackDialog({ library, pack, close, saved }: Props) {
             (!deleting &&
               (!options || !name.trim() || (!custom && folder == null)))
           }
-          className="primary"
+          className={deleting ? "confirm-delete" : "primary"}
           onClick={submit}
         >
           <Check />

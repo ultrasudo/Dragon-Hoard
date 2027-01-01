@@ -44,7 +44,7 @@ export function AssetPicker({ paths, onChange, pack, artwork }: PickerProps) {
   return (
     <div className="picker">
       <div className="picker-search">
-        <label>
+        <label className="search-field">
           <Search />
           <input
             type="search"

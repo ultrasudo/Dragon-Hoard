@@ -7,11 +7,11 @@
 .offline-actions {
   display: flex;
   flex-direction: column;
-  padding: 8px;
-  margin: 0 0 14px;
-  border: 1px solid #393c43;
-  background: #202328;
-  border-radius: 9px;
+  padding: 3px;
+  margin: 0 0 12px;
+  border: 1px solid var(--line);
+  background: var(--raised);
+  border-radius: var(--radius);
   font-size: 13px;
 }
 .offline-actions strong {
@@ -19,7 +19,7 @@
   gap: 9px;
   align-items: center;
   padding: 7px 9px;
-  color: #87d4ac;
+  color: var(--success);
   font-weight: 500;
 }
 .offline-actions button {
@@ -29,7 +29,7 @@
   position: absolute;
   left: 6px;
   top: 6px;
-  color: #87d4ac;
+  color: var(--success);
   background: #14171be6;
   padding: 4px;
   border-radius: 5px;
@@ -46,10 +46,8 @@
 }
 .drive-bar button[aria-pressed] {
   margin-left: 0;
-  border: 1px solid #404249;
+  border: 1px solid var(--edge);
 }
 .drive-bar button[aria-pressed="true"] {
-  color: var(--accent);
-  background: #f8bd721a;
   border-color: var(--accent);
 }

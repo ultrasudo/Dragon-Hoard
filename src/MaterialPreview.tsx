@@ -17,7 +17,7 @@ import {
   FrontSide,
   SRGBColorSpace,
   Texture,
-  TextureLoader,
+  ImageLoader,
   WebGLRenderer,
 } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
@@ -31,29 +31,31 @@ import { surfaceMaps, unpackChannels } from "./surfaceMaps";
 import { Box, Cylinder, Globe, Square, Torus } from "lucide-react";
 import { previewModels, type PreviewModel } from "./layout";
 import { previewGeometry } from "./previewGeometry";
+import { prepareDisplacement } from "./displacement";
 
 const shapeIcons = { Sphere: Globe, Cube: Box, Cylinder, Torus, Plane: Square };
 
 type Maps = Map<MapRole, Material>;
 
 async function loadMap(role: MapRole, path: string) {
-  const texture: Texture = await new TextureLoader().loadAsync(
-    thumbnailUrl(path),
-  );
-  if (role === "Base color" || role === "Emission" || role === "Specular")
-    texture.colorSpace = SRGBColorSpace;
-  if (role === "Glossiness" || role === "RMA") {
-    const image = texture.image as HTMLImageElement;
+  const image = await new ImageLoader().loadAsync(thumbnailUrl(path));
+  let source: HTMLImageElement | HTMLCanvasElement = image;
+  if (role === "Displacement" || role === "Glossiness" || role === "RMA") {
     const canvas = document.createElement("canvas");
     canvas.width = image.naturalWidth;
     canvas.height = image.naturalHeight;
     const context = canvas.getContext("2d")!;
     context.drawImage(image, 0, 0);
     const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
+    if (role === "Displacement") return pixels;
     unpackChannels(role, pixels.data);
     context.putImageData(pixels, 0, 0);
-    texture.image = canvas;
+    source = canvas;
   }
+  const texture = new Texture(source);
+  if (role === "Base color" || role === "Emission" || role === "Specular")
+    texture.colorSpace = SRGBColorSpace;
+  texture.needsUpdate = true;
   return texture;
 }
 
@@ -92,6 +94,8 @@ function setup(
   container: HTMLDivElement,
   textures: Map<MapRole, Texture>,
   initial: PreviewModel,
+  pixels: ImageData | undefined,
+  strength: number,
 ) {
   const renderer = new WebGLRenderer({ antialias: true, alpha: true });
   const scene = new Scene();
@@ -112,7 +116,16 @@ function setup(
     scene.backgroundBlurriness = 0.2;
     scene.backgroundIntensity = 0.35;
   }
-  const mesh = new Mesh(previewGeometry(initial), material);
+  let displace: ReturnType<typeof prepareDisplacement> | undefined;
+  function geometry(model: PreviewModel) {
+    const shape = previewGeometry(model, !!pixels);
+    if (pixels) {
+      displace = prepareDisplacement(shape, pixels);
+      displace(strength);
+    }
+    return shape;
+  }
+  const mesh = new Mesh(geometry(initial), material);
   material.side = initial === "Plane" ? DoubleSide : FrontSide;
   scene.add(key, mesh);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -131,10 +144,15 @@ function setup(
   });
   observer.observe(container);
   return {
+    setStrength(next: number) {
+      strength = next;
+      displace?.(strength);
+      draw();
+    },
     changeModel(model: PreviewModel) {
       // Keep the live material, texture uploads and studio when swapping shapes.
       const previous = mesh.geometry;
-      mesh.geometry = previewGeometry(model);
+      mesh.geometry = geometry(model);
       previous.dispose();
       const side = model === "Plane" ? DoubleSide : FrontSide;
       if (material.side !== side) {
@@ -167,8 +185,10 @@ function Surface({
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [status, setStatus] = useState("loading");
+  const [canDisplace, setCanDisplace] = useState(false);
+  const [strength, setStrength] = useState(50);
   const viewer = useRef<ReturnType<typeof setup> | null>(null);
-  const currentModel = useEffectEvent(() => model);
+  const current = useEffectEvent(() => ({ model, strength }));
   useEffect(() => {
     viewer.current?.changeModel(model);
   }, [model]);
@@ -176,22 +196,34 @@ function Surface({
     let stopped = false;
     const textures = new Map<MapRole, Texture>();
     setStatus("loading");
+    setCanDisplace(false);
     async function render() {
+      let displacement: ImageData | undefined;
       await Promise.all(
         [...maps].map(async ([role, item]) => {
           try {
-            const texture = await loadMap(role, item.path);
-            if (stopped) texture.dispose();
-            else textures.set(role, texture);
+            const map = await loadMap(role, item.path);
+            if (map instanceof ImageData) displacement = map;
+            else if (stopped) map.dispose();
+            else textures.set(role, map);
           } catch {
             // Some formats have no thumbnail on a remote server.
           }
         }),
       );
       if (stopped) return;
-      if (!textures.size) return unavailable();
-      viewer.current = setup(ref.current!, textures, currentModel());
-      setStatus(textures.size === maps.size ? "ready" : "partial");
+      const loaded = textures.size + (displacement ? 1 : 0);
+      if (!loaded) return unavailable();
+      const initial = current();
+      viewer.current = setup(
+        ref.current!,
+        textures,
+        initial.model,
+        displacement,
+        initial.strength / 100,
+      );
+      setCanDisplace(!!displacement);
+      setStatus(loaded === maps.size ? "ready" : "partial");
     }
     void render().catch(() => {
       if (!stopped) unavailable();
@@ -216,6 +248,25 @@ function Surface({
       </div>
       {status === "partial" && (
         <small>Some map previews are unavailable.</small>
+      )}
+      {canDisplace && (
+        <label className="displacement-strength">
+          Displacement
+          <input
+            type="range"
+            aria-label="Displacement strength"
+            min="0"
+            max="100"
+            value={strength}
+            aria-valuetext={strength + "%"}
+            onChange={(event) => {
+              const next = event.target.valueAsNumber;
+              setStrength(next);
+              viewer.current?.setStrength(next / 100);
+            }}
+          />
+          <output>{strength}%</output>
+        </label>
       )}
     </>
   );

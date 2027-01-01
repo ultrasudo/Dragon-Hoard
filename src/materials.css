@@ -304,6 +304,24 @@ dialog[open]:has(> .texture-batch) {
   min-width: 0;
   text-align: center;
 }
+.displacement-strength {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) 4ch;
+  gap: 8px;
+  align-items: center;
+  margin-top: 8px;
+  font-size: 12px;
+}
+.displacement-strength input {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+}
+.displacement-strength output {
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
 
 .shape-picker {
   display: flex;

@@ -1,3 +1,5 @@
+import { readTextureDrop } from "../src/textureDrop";
+import { surfaceMaps, unpackChannels } from "../src/surfaceMaps";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { identifyMap } from "../src/materialMaps";
@@ -82,6 +84,15 @@ test("a mixed drop yields one card per material, keeps unrecognized maps, and ne
     rows.filter((row) => row.group === "Rock"),
   );
   assert.equal(primary.name, "Rock_4K_diff.png");
+  assert.deepEqual(
+    model.materials.map((m) => [m.quality, m.map]),
+    [
+      ["4K", "Normal GL"],
+      ["2K", "Base color"],
+      ["2K", "Roughness"],
+      ["2K", "Other"],
+    ],
+  );
   assert.deepEqual(model.primaryMap, {
     name: "Rock",
     quality: "4K",
@@ -139,4 +150,97 @@ test("standalone material metadata is limited to safe names, map roles, and real
     assert.throws(() =>
       check({ ...model, materials: [{ ...model.materials[0], ...patch }] }),
     );
+});
+
+test("preview chooses level-specific roles over shared maps and unpacks channels without losing alpha", () => {
+  const selected = surfaceMaps([
+    { path: "Brick_normal.png", quality: "2K", map: "Roughness" },
+    { path: "Brick_rough.png", quality: "Shared" },
+    { path: "Brick_nor_dx.png", quality: "2K" },
+    { path: "unclassified.png", quality: "Shared" },
+  ]);
+  assert.equal(selected.get("Roughness")?.path, "Brick_normal.png");
+  assert.equal(selected.get("Normal DX")?.path, "Brick_nor_dx.png");
+  assert.equal(selected.size, 2);
+  const channels = new Uint8ClampedArray([11, 22, 33, 44, 55, 66, 77, 88]);
+  unpackChannels("RMA", channels);
+  assert.deepEqual([...channels], [33, 11, 22, 44, 77, 55, 66, 88]);
+  unpackChannels("Glossiness", channels);
+  assert.deepEqual([...channels], [33, 244, 22, 44, 77, 200, 66, 88]);
+});
+
+test("sorts camel case names, packed aliases and a plain color file alongside its named maps", async () => {
+  const rows = await sortTextures(
+    [
+      "DarkOakBaseColor.png",
+      "DarkOakNormalDX.png",
+      "DarkOakRoughness.png",
+      "Wall_ao_rough_metal_4k.jpg",
+      "Wall_diff_4k.jpg",
+      "Tile.png",
+      "Tile_ao.png",
+      "Tile_nrm.png",
+      "Unknown.png",
+    ].map((name) => new File(["map"], name)),
+  );
+  assert.deepEqual(
+    rows.map(({ group, map }) => [group, map]),
+    [
+      ["DarkOak", "Base color"],
+      ["DarkOak", "Normal DX"],
+      ["DarkOak", "Roughness"],
+      ["Wall", "ORM"],
+      ["Wall", "Base color"],
+      ["Tile", "Base color"],
+      ["Tile", "Ambient occlusion"],
+      ["Tile", "Normal"],
+      ["Unknown", "Other"],
+    ],
+  );
+});
+
+test("folder drops read every directory batch, separate generic names and skip non-images", async () => {
+  function folder(name: string, entries: unknown[]) {
+    return {
+      isDirectory: true,
+      name,
+      createReader() {
+        let i = 0;
+        return {
+          readEntries(resolve: (batch: unknown[]) => void) {
+            resolve(entries.slice(i, ++i));
+          },
+        };
+      },
+    } as unknown as FileSystemDirectoryEntry;
+  }
+  const sources = ["Brick", "Moss"].map((name) =>
+    folder(name, [
+      folder(
+        "Textures",
+        ["Color.png", "Normal.png", "LICENSE.txt"].map((file) => ({
+          name: file,
+          isFile: true,
+          fullPath: "/" + name + "/Textures/4K/" + file,
+          file: (resolve: (item: File) => void) =>
+            resolve(new File(["data"], file)),
+        })),
+      ),
+    ]),
+  );
+  const input = await readTextureDrop(sources, new AbortController().signal);
+  assert.equal(input.skipped, 2);
+  const rows = await sortTextures(input.files, undefined, input.paths);
+  assert.deepEqual(
+    rows.map((row) => [row.group, row.quality, row.map]),
+    [
+      ["Brick", "4K", "Base color"],
+      ["Brick", "4K", "Normal"],
+      ["Moss", "4K", "Base color"],
+      ["Moss", "4K", "Normal"],
+    ],
+  );
+  await assert.rejects(readTextureDrop(sources, AbortSignal.abort()), {
+    name: "AbortError",
+  });
 });

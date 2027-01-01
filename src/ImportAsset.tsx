@@ -29,6 +29,7 @@ import {
   videoLimit,
 } from "./limits";
 import "./import.css";
+import { droppedFiles, type TextureSource } from "./textureDrop";
 import { ImportMaterials } from "./ImportMaterials";
 
 interface Props {
@@ -37,10 +38,10 @@ interface Props {
 }
 
 export function ImportAsset(props: Props) {
-  const [textures, setTextures] = useState<File[]>();
+  const [textures, setTextures] = useState<TextureSource[]>();
   const [dragging, setDragging] = useState(false);
-  function chooseFiles(files: File[]) {
-    if (files.length === 1) setFile(files[0]);
+  function chooseFiles(files: TextureSource[]) {
+    if (files.length === 1 && files[0] instanceof File) setFile(files[0]);
     else if (files.length) setTextures(files);
   }
   useEffect(() => {
@@ -57,7 +58,7 @@ export function ImportAsset(props: Props) {
       if (!event.dataTransfer?.types.includes("Files")) return;
       event.preventDefault();
       if (!document.querySelector("dialog[open]"))
-        chooseFiles(Array.from(event.dataTransfer.files));
+        chooseFiles(droppedFiles(event.dataTransfer));
     }
     window.addEventListener("dragover", over);
     window.addEventListener("dragleave", leave);
@@ -106,7 +107,7 @@ export function ImportAsset(props: Props) {
       </Picker>
       {dragging && (
         <div className="texture-drop">
-          Drop an asset or multiple material maps
+          Drop an asset, texture maps or material folders
         </div>
       )}
       {textures && (

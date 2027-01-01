@@ -131,10 +131,7 @@ export function useMaterialSelection(
     () => (model && level ? materialsFor(asset, model, level) : []),
     [asset, model, level],
   );
-  const cached =
-    (!!primaryMap || local.has(path)) &&
-    !!(!primaryMap || level) &&
-    ready(level);
+  const cached = (primaryMap ? !!level : local.has(path)) && ready(level);
   return {
     options,
     levels,

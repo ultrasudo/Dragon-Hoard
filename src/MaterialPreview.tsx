@@ -1,0 +1,214 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  DirectionalLight,
+  Mesh,
+  MeshPhysicalMaterial,
+  PerspectiveCamera,
+  PMREMGenerator,
+  Scene,
+  SphereGeometry,
+  SRGBColorSpace,
+  Texture,
+  TextureLoader,
+  WebGLRenderer,
+} from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { thumbnailUrl } from "./artwork";
+import { rasterFormat } from "./formats";
+import { identifyMap, type MapRole } from "./materialMaps";
+import type { Material } from "./modelFiles";
+import { surfaceMaps, unpackChannels } from "./surfaceMaps";
+
+type Maps = Map<MapRole, Material>;
+
+async function loadMap(role: MapRole, path: string) {
+  const texture: Texture = await new TextureLoader().loadAsync(
+    thumbnailUrl(path),
+  );
+  if (role === "Base color" || role === "Emission" || role === "Specular")
+    texture.colorSpace = SRGBColorSpace;
+  if (role === "Glossiness" || role === "RMA") {
+    const image = texture.image as HTMLImageElement;
+    const canvas = document.createElement("canvas");
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    const context = canvas.getContext("2d")!;
+    context.drawImage(image, 0, 0);
+    const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
+    unpackChannels(role, pixels.data);
+    context.putImageData(pixels, 0, 0);
+    texture.image = canvas;
+  }
+  return texture;
+}
+
+function surface(textures: Map<MapRole, Texture>) {
+  const get = (role: MapRole) => textures.get(role) ?? null;
+  const packed = get("ORM") ?? get("RMA");
+  const normal = get("Normal GL") ?? get("Normal") ?? get("Normal DX");
+  const roughness = get("Roughness") ?? get("Glossiness") ?? packed;
+  const metallic = get("Metallic") ?? packed;
+  const material = new MeshPhysicalMaterial({
+    map: get("Base color"),
+    normalMap: normal,
+    bumpMap: get("Bump") ?? get("Height"),
+    bumpScale: 0.05,
+    aoMap: get("Ambient occlusion") ?? packed,
+    roughnessMap: roughness,
+    roughness: roughness ? 1 : 0.55,
+    metalnessMap: metallic,
+    metalness: metallic ? 1 : 0,
+    alphaMap: get("Opacity"),
+    transparent: !!get("Opacity"),
+    specularColorMap: get("Specular"),
+    emissiveMap: get("Emission"),
+    emissive: get("Emission") ? 0xffffff : 0,
+  });
+  if (normal && normal === get("Normal DX")) material.normalScale.y = -1;
+  return material;
+}
+
+function setup(container: HTMLDivElement, textures: Map<MapRole, Texture>) {
+  const renderer = new WebGLRenderer({ antialias: true, alpha: true });
+  const scene = new Scene();
+  const camera = new PerspectiveCamera(40, 1, 0.1, 20);
+  camera.position.z = 3.25;
+  const studio = new RoomEnvironment();
+  const generator = new PMREMGenerator(renderer);
+  const light = generator.fromScene(studio, 0.04);
+  studio.dispose();
+  generator.dispose();
+  scene.environment = light.texture;
+  const key = new DirectionalLight(0xffffff, 1.6);
+  key.position.set(3, 4, 4);
+  const material = surface(textures);
+  const geometry = new SphereGeometry(1, 96, 64);
+  scene.add(key, new Mesh(geometry, material));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  container.append(renderer.domElement);
+  const controls = new OrbitControls(camera, renderer.domElement);
+  controls.enablePan = false;
+  controls.minDistance = 1.3;
+  controls.maxDistance = 6;
+  const draw = () => renderer.render(scene, camera);
+  controls.addEventListener("change", draw);
+  const observer = new ResizeObserver(() => {
+    const width = container.clientWidth;
+    renderer.setSize(width, width);
+    draw();
+  });
+  observer.observe(container);
+  return () => {
+    observer.disconnect();
+    controls.dispose();
+    geometry.dispose();
+    material.dispose();
+    light.dispose();
+    renderer.dispose();
+    renderer.domElement.remove();
+  };
+}
+
+function Surface({
+  maps,
+  unavailable,
+}: {
+  maps: Maps;
+  unavailable: () => void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [status, setStatus] = useState("loading");
+  useEffect(() => {
+    let stopped = false;
+    let dispose: (() => void) | undefined;
+    const textures = new Map<MapRole, Texture>();
+    setStatus("loading");
+    async function render() {
+      await Promise.all(
+        [...maps].map(async ([role, item]) => {
+          try {
+            const texture = await loadMap(role, item.path);
+            if (stopped) texture.dispose();
+            else textures.set(role, texture);
+          } catch {
+            // Some formats have no thumbnail on a remote server.
+          }
+        }),
+      );
+      if (stopped) return;
+      if (!textures.size) return unavailable();
+      dispose = setup(ref.current!, textures);
+      setStatus(textures.size === maps.size ? "ready" : "partial");
+    }
+    void render().catch(() => {
+      if (!stopped) unavailable();
+    });
+    return () => {
+      stopped = true;
+      dispose?.();
+      textures.forEach((texture) => texture.dispose());
+    };
+  }, [maps, unavailable]);
+  return (
+    <>
+      <div
+        ref={ref}
+        className="surface-view"
+        data-status={status}
+        aria-label="Drag to rotate material"
+      >
+        {status === "loading" && <span>Loading maps…</span>}
+      </div>
+      {status === "partial" && (
+        <small>Some map previews are unavailable.</small>
+      )}
+    </>
+  );
+}
+
+export default function MaterialPreview({ files }: { files: Material[] }) {
+  const images = useMemo(
+    () => files.filter((item) => rasterFormat(item.path)),
+    [files],
+  );
+  const maps = useMemo(() => surfaceMaps(images), [images]);
+  const [path, setPath] = useState("");
+  const [failed, setFailed] = useState(false);
+  const [missing, setMissing] = useState("");
+  const fallback = useCallback(() => setFailed(true), []);
+  const canShade = maps.size > 0 && !failed;
+  const selected =
+    path || (canShade ? "" : (maps.get("Base color") ?? images[0])?.path);
+  return (
+    <div className="map-preview">
+      {!selected && canShade ? (
+        <Surface maps={maps} unavailable={fallback} />
+      ) : selected && missing !== selected ? (
+        <img
+          src={thumbnailUrl(selected)}
+          alt={selected.split("/").pop()}
+          onError={() => setMissing(selected)}
+        />
+      ) : (
+        <span>Map preview unavailable</span>
+      )}
+      {failed && (
+        <small>Surface preview unavailable. Showing individual maps.</small>
+      )}
+      <select
+        aria-label="Material preview"
+        value={selected}
+        onChange={(e) => setPath(e.target.value)}
+      >
+        {canShade && <option value="">Surface · drag to rotate</option>}
+        {images.map((item) => (
+          <option value={item.path} key={item.path}>
+            {item.map ?? identifyMap(item.path).map} ·{" "}
+            {item.path.split("/").pop()}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}

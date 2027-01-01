@@ -5,9 +5,9 @@ const aliases = {
     "basecolor basecolour basecol albedo albedotransparency diffuse diff color colour col clr bc alb d",
   Normal: "normal normals normalmap nor nrm norm n",
   "Normal GL":
-    "normalgl normalopengl norgl noropengl nrmgl nrmopengl normgl ngl",
+    "normalgl normalopengl openglnormal glnormal norgl noropengl nrmgl nrmopengl normgl ngl",
   "Normal DX":
-    "normaldx normaldirectx nordx nordirectx nrmdx nrmdirectx normdx ndx",
+    "normaldx normaldirectx directxnormal dxnormal nordx nordirectx nrmdx nrmdirectx normdx ndx",
   Roughness: "roughness rough rgh r",
   Metallic: "metallic metalness metal met mtl m",
   "Ambient occlusion": "ambientocclusion occlusion ambientocc ao occ",
@@ -17,7 +17,7 @@ const aliases = {
   Emission: "emission emissive emit emiss glow e",
   Specular: "specular spec spc s",
   Glossiness: "glossiness gloss smoothness smooth",
-  ORM: "orm arm occlusionroughnessmetallic ambientocclusionroughnessmetallic occlusionroughnessmetalness",
+  ORM: "orm arm aoroughmetal aoroughnessmetallic occlusionroughnessmetallic ambientocclusionroughnessmetallic occlusionroughnessmetalness",
   RMA: "rma roughnessmetallicao roughnessmetallicambientocclusion",
   Other: "",
 };
@@ -34,9 +34,10 @@ const descriptor =
 export function identifyMap(path: string): { name: string; map: MapRole } {
   const parts = path.split("/");
   const stem = parts.pop()!.replace(/\.[^.]+$/, "");
-  const tokens = [...stem.matchAll(/[^_. -]+/g)].filter(
-    ([word]) => !descriptor.test(word),
-  );
+  // Keep source offsets so splitting DarkOakBaseColor leaves the original DarkOak intact.
+  const tokens = [
+    ...stem.matchAll(/[^_. -]+?(?=$|[_. -]|(?<=[a-z])(?=[A-Z]))/g),
+  ].filter(([word]) => !descriptor.test(word));
   let map: MapRole = "Other";
   for (let end = tokens.length; end > 0 && map === "Other"; end--) {
     for (let start = Math.max(0, end - 4); start < end; start++) {
@@ -45,7 +46,7 @@ export function identifyMap(path: string): { name: string; map: MapRole } {
         .map(([word]) => word)
         .join("")
         .toLowerCase()
-        .replace(/(disp|height|bump|nor|normal)(8|16|32)$/, "$1");
+        .replace(/(disp|height|bump|nor|nrm|normal)(8|16|32)$/, "$1");
       const role = roles.get(key);
       if (!role || (end < tokens.length && key.length === 1)) continue;
       map = role;
@@ -68,7 +69,7 @@ export function identifyMap(path: string): { name: string; map: MapRole } {
         previous.index! + previous[0].length,
         token.index,
       );
-      return (/^[_. -]+$/.test(separator) ? separator : "_") + token[0];
+      return (/^[_. -]*$/.test(separator) ? separator : "_") + token[0];
     })
     .join("");
   return { name: name || parent || "Material", map };

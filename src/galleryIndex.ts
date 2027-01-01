@@ -1,13 +1,7 @@
 import { hasLocalFiles } from "./offlineGroup";
 import type { ArchiveSummary } from "./archives/reader";
 import { previewTypes } from "./artwork";
-import {
-  assetKind,
-  canHide,
-  mediaType,
-  substanceFormat,
-  type Kind,
-} from "./formats";
+import { assetKind, canHide, mediaType, type Kind } from "./formats";
 import type { Entry } from "./library";
 import { pageSize } from "./limits";
 import type { PackIndex } from "./packs";
@@ -37,8 +31,7 @@ function galleryKind(entry: Entry, archive?: ArchiveSummary): Kind {
   )
     return "Unreal projects";
   if (archive?.assets || archive?.maps) return "Unreal assets";
-  if (model && !primary.startsWith("Unreal") && !substanceFormat(entry.name))
-    return "3D models";
+  if (model && !primary.startsWith("Unreal")) return "3D models";
   return primary;
 }
 

@@ -9,10 +9,16 @@ import { UploadBar } from "./UploadBar";
 import { postAssetFiles, type UploadProgress } from "./upload";
 import { importBody, type SavedLicense } from "./assetFiles";
 import {
+  compareTextures,
   materialUpload,
   sortTextures,
   type TextureRow,
 } from "./materialImport";
+import {
+  droppedFiles,
+  readTextureDrop,
+  type TextureSource,
+} from "./textureDrop";
 import { bytes } from "./api";
 import "./materials.css";
 
@@ -48,12 +54,13 @@ export function ImportMaterials({
   close,
   imported,
 }: {
-  files: File[];
+  files: TextureSource[];
   library: string;
   close: () => void;
   imported: (path?: string) => void;
 }) {
   const [groups, setGroups] = useState<Group[]>([]);
+  const [skipped, setSkipped] = useState(0);
   const [reading, setReading] = useState(false);
   const [progress, setProgress] = useState<UploadProgress>();
   const [error, setError] = useState("");
@@ -68,15 +75,21 @@ export function ImportMaterials({
   const busy = !!progress;
   const count = groups.reduce((n, group) => n + group.rows.length, 0);
   const conflict = problem(groups);
-  async function add(batch: File[]) {
+  async function add(batch: TextureSource[]) {
     if (pending.current || !batch.length) return;
     const controller = new AbortController();
     pending.current = controller;
     setError("");
     setReading(true);
     try {
-      const rows = await sortTextures(batch, controller.signal);
+      const input = await readTextureDrop(batch, controller.signal);
+      const rows = await sortTextures(
+        input.files,
+        controller.signal,
+        input.paths,
+      );
       if (controller.signal.aborted) return;
+      setSkipped((n) => n + input.skipped);
       setGroups((previous) => {
         const next = previous.map((group) => ({
           ...group,
@@ -93,6 +106,7 @@ export function ImportMaterials({
           }
           group.rows.push(row);
         }
+        for (const group of next) group.rows.sort(compareTextures);
         return next;
       });
     } catch (reason) {
@@ -184,10 +198,16 @@ export function ImportMaterials({
         onDragOver={(event) => event.preventDefault()}
         onDrop={(event) => {
           event.preventDefault();
-          void add(Array.from(event.dataTransfer.files));
+          void add(droppedFiles(event.dataTransfer));
         }}
       >
         <fieldset disabled={busy || reading}>
+          {skipped > 0 && (
+            <small role="status">
+              Skipped {skipped} non-texture {skipped === 1 ? "file" : "files"}{" "}
+              in the dropped folders.
+            </small>
+          )}
           {groups.map(({ name, rows }, index) => {
             function update(item: TextureRow, change: Partial<TextureRow>) {
               setGroups(
@@ -278,7 +298,7 @@ export function ImportMaterials({
             <span>
               {reading
                 ? "Reading texture dimensions…"
-                : "Drop more texture images here"}
+                : "Drop more maps or folders here"}
             </span>
             <Picker
               title="Add maps"

@@ -1,6 +1,7 @@
 import type { Asset } from "./catalog";
 import type { Pack } from "./packs";
-import { mediaType, rasterFormat, substanceFormat } from "./formats";
+import { mediaType, rasterFormat } from "./formats";
+import { identifyMap, type MapRole } from "./materialMaps";
 
 export const videoTypes = ["video/mp4", "video/webm"];
 export const previewTypes = [
@@ -29,7 +30,7 @@ export function previewUrl(id: string, thumbnail = false) {
     (thumbnail ? "&thumb" : "")
   );
 }
-function thumbnailUrl(path: string) {
+export function thumbnailUrl(path: string) {
   return "/api/thumbnail?" + new URLSearchParams({ path });
 }
 export function packArt(pack: Pack) {
@@ -43,7 +44,8 @@ export function unityUrl(id: string, path: string) {
 export function assetArt(
   asset: Asset,
   pack?: Pack,
-  materials: { path: string }[] | undefined = asset.files?.model?.materials,
+  materials: { path: string; map?: MapRole }[] | undefined = asset.files?.model
+    ?.materials,
 ) {
   const cover = coverId(asset.previews);
   if (cover) return previewUrl(cover, true);
@@ -57,14 +59,14 @@ export function assetArt(
       asset.unity.cover
     );
   if (asset.kind === "Audio" && pack) return packArt(pack);
-  if (substanceFormat(asset.name)) {
-    const maps = materials?.filter((m) => rasterFormat(m.path));
-    const color = maps?.find((m) =>
-      /(?:^|[_. -])(?:base[_. -]?colou?r|albedo|diffuse)(?:[_. -]|$)/i.test(
-        m.path.split("/").pop()!,
-      ),
+  if (asset.kind === "Materials") {
+    const primary = asset.files?.model?.primaryMap;
+    const maps = (materials ?? []).filter((m) => rasterFormat(m.path));
+    if (primary) maps.unshift({ path: asset.path, map: primary.map });
+    const color = maps.find(
+      (m) => (m.map ?? identifyMap(m.path).map) === "Base color",
     );
-    const map = color ?? maps?.[0];
+    const map = color ?? maps[0];
     if (map) return thumbnailUrl(map.path);
   }
   if (rasterFormat(asset.name)) return thumbnailUrl(asset.path);

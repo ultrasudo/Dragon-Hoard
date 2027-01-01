@@ -41,11 +41,13 @@ import {
   extension,
   isArchive,
   mediaType,
+  rasterFormat,
   substanceFormat,
 } from "./formats";
 import type { Asset as Entry } from "./catalog";
 import { Tags, type EditTag } from "./Tags";
 
+const MaterialPreview = lazy(() => import("./MaterialPreview"));
 const Model = lazy(() => import("./Model"));
 const PdfBook = lazy(() => import("./PdfBook"));
 function Preview({
@@ -296,6 +298,12 @@ export function Inspector({
             synology={synology}
             openPack={openPack}
           />
+        ) : entry.kind === "Materials" &&
+          path === entry.path &&
+          materials.files.some((m) => rasterFormat(m.path)) ? (
+          <Suspense fallback="Loading maps…">
+            <MaterialPreview key={materials.level} files={materials.files} />
+          </Suspense>
         ) : size === undefined ? (
           "Loading…"
         ) : size < 0 ? (

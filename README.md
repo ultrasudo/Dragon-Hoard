@@ -177,6 +177,15 @@ In the inspector, **Model quality** switches the mesh used for previews and down
 
 Source archives stay intact. To unpack a model, select its format and choose **Extract archive** in the inspector. Attach separate downloads under **Materials & textures**. For glTF, keep the buffer and texture names and subfolders used in the model. The viewer looks in the selected material set first, then beside the model. Add these resources as materials if you want them copied with the model for offline use. Dragon Hoard leaves the original references untouched.
 
+### Import materials from texture maps
+
+Drag several texture images or folders onto the library, or select several images with **Import asset**. For example, drop `Brick_BaseColor_2K.png`, `Brick_NormalDX_2K.png`, `Brick_Roughness_2K.png` and `Moss_Albedo_4K.tif` together. Dragon Hoard proposes **Brick** and **Moss** as separate material cards. For generic names like `Normal.png` and `Color.png`, drop their containing folders so the folder names identify each material. Folder imports skip non-texture files.
+
+1. Review the suggested names, map types and resolutions. Dimensions take priority over filename hints. Use **Move…** to correct a group, **Other** for an unrecognized map, or **Shared** for a file used at every resolution.
+2. Add the creator, source and license if they apply to the whole batch. Confirm the import. Each card has its own folder with one original map at the root, the other maps under `Materials/<quality>/` and a portable `.dragon-hoard.json` file beside the main map.
+3. Select a card and drag the sphere to inspect the surface. The preview uses thumbnails and supports normal maps (OpenGL or DirectX), color, roughness, metallic, occlusion, height as bump, opacity, emission and packed ORM or RMA maps. The dropdown shows the individual maps. When WebGL or a thumbnail is unavailable, you can still download the originals.
+4. Select **Material quality** to download **Texture maps (ZIP)** or keep that resolution offline. Expand the file count to download individual maps. To add more later, drop them into **Texture maps** under **Edit files & textures**.
+
 ### Shared HDRIs
 
 To use the same environment with a model and on its own, attach the EXR, HDR or TIFF under **Materials & textures** and check **HDRI card**. For an existing asset, open **Edit files & textures**, check the box beside the file and click **Save changes**. The file lives once in `Materials/Shared/`. The parent asset's JSON records the link so a fresh library scan can rebuild the card.

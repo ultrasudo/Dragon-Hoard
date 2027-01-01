@@ -1,3 +1,4 @@
+import { maxAttempts, names, rank } from "./coverRank";
 import { basename } from "node:path";
 import type { ReadEntry } from "tar/core";
 import { maxUploadBytes } from "../limits";
@@ -6,30 +7,6 @@ import type { UnityItem } from "./package";
 
 // Reserved cache key. Asset preview keys are always 32 hexadecimal digits.
 export const packageCover = "package.webp";
-
-const maxAttempts = 12;
-const names = [
-  "cover",
-  "thumbnail",
-  "preview",
-  "artwork",
-  "banner",
-  "icon",
-  "package",
-  "folder",
-  "front",
-];
-
-function rank(name: string, stem: string) {
-  const match = /^\.?([^/]+)\.(png|jpe?g|webp)$/i.exec(name);
-  if (!match) return Infinity;
-  const base = match[1].toLowerCase();
-  if (base === stem) return 0;
-  const index = names.indexOf(
-    base.replace(/^(?:package|pack)[ ._-]?/, "") || base,
-  );
-  return index < 0 ? Infinity : index + 1;
-}
 
 // A package can carry loose artwork outside its GUID directories. These
 // files never become extractable assets or consume individual preview slots.

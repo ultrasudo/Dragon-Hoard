@@ -1,5 +1,9 @@
 import { useEffect, useState } from "react";
 import { readUnrealType, type UnrealType, typeLabel } from "./unrealType";
+import { EmbeddedPreview } from "./EmbeddedPreview";
+import type { ImportFile } from "./inboxFiles";
+import { embeddedImage, packageSource } from "./packageSource";
+import { thumbnailData } from "./unrealPackage";
 import { FolderOpen, Paperclip } from "lucide-react";
 import { Picker } from "./ImportPicker";
 import { packageMember, unrealProject } from "./unreal";
@@ -8,13 +12,17 @@ import { selectProject, type UnrealFile } from "./unrealImport";
 export function UnrealImportFields({
   name,
   file,
+  library,
+  save,
   members,
   change,
   error,
   skipped,
 }: {
   name: string;
-  file?: File;
+  file: ImportFile;
+  library: string;
+  save: (file: File) => void;
   members: UnrealFile[];
   change: (files: UnrealFile[], skipped: number) => void;
   error: (message: string) => void;
@@ -22,20 +30,22 @@ export function UnrealImportFields({
 }) {
   const project = unrealProject(name);
   const [type, setType] = useState<UnrealType>();
+  const [image, setImage] = useState<Blob | null>();
   useEffect(() => {
-    if (project || !file) return;
-    let active = true;
-    readUnrealType(
-      file.name,
-      async (offset, length) =>
-        new Uint8Array(await file.slice(offset, offset + length).arrayBuffer()),
-    ).then((value) => {
-      if (active) setType(value);
+    if (project) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const { read } = packageSource(file, library, signal);
+    readUnrealType(file.name, read).then((value) => {
+      if (!signal.aborted) setType(value);
     });
-    return () => {
-      active = false;
-    };
-  }, [file, project]);
+    thumbnailData(file.name, read)
+      .catch(() => undefined)
+      .then((bytes) => {
+        if (!signal.aborted) setImage((bytes && embeddedImage(bytes)) || null);
+      });
+    return () => controller.abort();
+  }, [file, project, library]);
   function choose(files: File[]) {
     if (project) {
       try {
@@ -60,12 +70,24 @@ export function UnrealImportFields({
     error("");
   }
   return (
-    <div className="import-row">
+    <div className="import-row package-review">
+      {image && (
+        <EmbeddedPreview image={image} title="Unreal thumbnail" save={save} />
+      )}
       <div>
         <b>
           {project ? "Unreal Engine project" : "Unreal Engine asset"}
           {type && " · " + typeLabel(type)}
         </b>
+        {!project && (
+          <small>
+            {image === undefined
+              ? "Reading thumbnail…"
+              : image
+                ? "Embedded thumbnail · Click to enlarge"
+                : "No readable embedded thumbnail."}
+          </small>
+        )}
         <small>
           {project
             ? members.length

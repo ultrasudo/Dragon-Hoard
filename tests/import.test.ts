@@ -1466,7 +1466,7 @@ test("a labeled Unreal project archive keeps its ZIP and library classification"
 });
 
 test("Unreal downloads move matching payloads from the network inbox and leave other files alone", async (t) => {
-  const { library, root, send, gallery } = await setup(t);
+  const { library, root, send, gallery, base } = await setup(t);
   const inbox = library.drive!.inbox;
   const { folder } = await inbox.list();
   const names = [
@@ -1483,6 +1483,24 @@ test("Unreal downloads move matching payloads from the network inbox and leave o
   await delay(1550);
   const { files } = await inbox.list();
   const main = files.find((item) => item.name === "Sword.uasset")!;
+  const preview = (token: string, id = library.id) =>
+    fetch(base + "/api/inbox-preview?" + new URLSearchParams({ token }), {
+      headers: {
+        authorization: "Bearer test",
+        "x-hoard-library": id,
+        Range: "bytes=0-4",
+      },
+    });
+  const slice = await preview(main.inboxToken);
+  assert.equal(slice.status, 206);
+  assert.equal(await slice.text(), "Sword");
+  assert.equal((await preview(main.inboxToken, "old")).status, 409);
+  assert.equal((await preview("../Sword.uasset")).status, 404);
+  assert.equal(
+    (await preview(files.find((f) => f.name === "Sword.uexp")!.inboxToken))
+      .status,
+    404,
+  );
   const parts = files
     .filter((item) => item !== main && item.name.startsWith("Sword."))
     .map((file) => ({ path: file.name, file }));
@@ -1505,6 +1523,7 @@ test("Unreal downloads move matching payloads from the network inbox and leave o
     "Sword.uexp",
   );
   assert.deepEqual((await readdir(folder)).sort(), names.slice(4).sort());
+  assert.equal((await preview(main.inboxToken)).status, 404);
   assert.equal(library.drive!.copies.paths().size, 0);
 });
 

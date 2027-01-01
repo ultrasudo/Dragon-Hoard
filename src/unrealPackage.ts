@@ -260,3 +260,52 @@ export async function packageClass(stem: string, read: ReadRange) {
     if ("registry" in t) return;
   }
 }
+
+// Editor packages point to FObjectThumbnail records from the thumbnail
+// index. Cooked packages often omit the index altogether.
+export async function thumbnailData(path: string, read: ReadRange) {
+  const t = summary(await read(0, 8192), 0);
+  if (
+    !t ||
+    !("thumbnails" in t) ||
+    t.thumbnails < t.names ||
+    t.thumbnails >= t.size
+  )
+    return;
+  const r = new Reader(
+    await read(t.thumbnails, Math.min(65536, t.size - t.thumbnails)),
+  );
+  const count = r.count();
+  const stem = path
+    .split("/")
+    .pop()!
+    .replace(/\.[^.]+$/, "")
+    .toLowerCase();
+  let offset = 0;
+  for (let i = 0; i < count; i++) {
+    r.string();
+    const name = r.string().split(".").pop()!.toLowerCase();
+    const position = r.int();
+    if (position < t.names || position + 12 > t.size) continue;
+    if (count === 1 || name === stem || name === t.savedName) {
+      offset = position;
+      break;
+    }
+  }
+  if (!offset) return;
+  const record = new Reader(await read(offset, 12));
+  const width = record.int(),
+    height = Math.abs(record.int());
+  const length = record.count(2 * 1024 ** 2);
+  if (
+    width <= 0 ||
+    !height ||
+    width > 2048 ||
+    height > 2048 ||
+    !length ||
+    offset + 12 + length > t.size
+  )
+    return;
+  const image = await read(offset + 12, length);
+  if (image.length === length) return image;
+}

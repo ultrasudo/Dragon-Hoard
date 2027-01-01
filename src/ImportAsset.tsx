@@ -3,6 +3,8 @@ import type { InboxBatch, ImportFile } from "./inboxFiles";
 import { unrealPackage, unrealProject } from "./unreal";
 import { selectProject, type UnrealFile } from "./unrealImport";
 import { UnrealImportFields } from "./UnrealImportFields";
+import { UnityImport, useUnityReview } from "./unity/UnityImport";
+import type { UnityLicense } from "./unity/review";
 import { NetworkImport } from "./NetworkImport";
 import { useEffect, useRef, useState } from "react";
 import { FolderOpen, Layers, ImagePlus, Link2, Upload } from "lucide-react";
@@ -244,7 +246,21 @@ function ImportDialog({
   const [previews, setPreviews] = useState<File[]>([]);
   const [learning, setLearning] = useState<LearningUpload>();
   const [licenseFile, setLicenseFile] = useState<File | SavedLicense>();
+  const [packageLicense, setPackageLicense] = useState<UnityLicense>();
   const suggestedLicense = useRef(false);
+  const licenseEdited = useRef(false);
+  function applyLicense(value: UnityLicense) {
+    setPackageLicense(value);
+    setLicenseFile(value.file);
+    if (!credits.license.trim() || suggestedLicense.current) {
+      setCredits({ ...credits, license: value.label });
+      suggestedLicense.current = true;
+    }
+  }
+  const inspection = useUnityReview(file, library.id, (license) => {
+    if (!licenseEdited.current && !licenseFile && !credits.license.trim())
+      applyLicense(license);
+  });
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState<UploadProgress>();
   const [error, setError] = useState("");
@@ -274,6 +290,8 @@ function ImportDialog({
   ];
 
   function chooseLicense(selected?: File | SavedLicense) {
+    licenseEdited.current = true;
+    setPackageLicense(undefined);
     const suggested = selected && "asset" in selected ? selected.license : "";
     if (suggestedLicense.current || !credits.license.trim()) {
       setCredits({ ...credits, license: suggested });
@@ -327,7 +345,8 @@ function ImportDialog({
   }
 
   async function submit() {
-    if (!destination || pending.current || model.conflict) return;
+    if (!destination || pending.current || model.conflict || inspection.loading)
+      return;
     const controller = new AbortController();
     pending.current = controller;
     setBusy(true);
@@ -409,10 +428,21 @@ function ImportDialog({
             change={setLearning}
             error={setError}
           />
+          {inspection.unity && (
+            <UnityImport
+              name={file.name}
+              inspection={inspection}
+              selected={packageLicense}
+              choose={applyLicense}
+              save={(image) => add([image], "previews")}
+            />
+          )}
           {unreal && (
             <UnrealImportFields
               name={file.name}
-              file={file instanceof File ? file : undefined}
+              file={file}
+              library={library.id}
+              save={(image) => add([image], "previews")}
               members={members}
               skipped={skipped}
               change={(next, count) => {
@@ -499,8 +529,11 @@ function ImportDialog({
             <CreditFields
               fields={credits}
               change={(next) => {
-                if (next.license !== credits.license)
+                if (next.license !== credits.license) {
+                  licenseEdited.current = true;
                   suggestedLicense.current = false;
+                  if (!packageLicense?.file) setPackageLicense(undefined);
+                }
                 setCredits(next);
               }}
               disabled={busy}
@@ -579,7 +612,11 @@ function ImportDialog({
         <button
           className="primary"
           disabled={
-            busy || model.readingTextures || !destination || !!model.conflict
+            busy ||
+            inspection.loading ||
+            model.readingTextures ||
+            !destination ||
+            !!model.conflict
           }
           onClick={submit}
         >

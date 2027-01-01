@@ -12,7 +12,7 @@ import {
   downloadUnreal,
 } from "./modelDownload";
 import { importAsset } from "./importHttp";
-import { sendMedia } from "./media";
+import { sendLocalFile, sendMedia } from "./media";
 import { MetadataError } from "./sidecar";
 import { servePreview } from "./previewHttp";
 import { PackError } from "./packs";
@@ -75,6 +75,23 @@ export function createApp(
           .end(
             "Open this library as a mounted network drive to make this change.",
           );
+        return;
+      }
+      if (
+        pathname === "/api/inbox-preview" &&
+        library?.drive &&
+        !library.synology &&
+        req.method === "GET"
+      ) {
+        if (req.headers["x-hoard-library"] !== library.id) {
+          res.writeHead(409).end();
+          return;
+        }
+        const file = await library.drive.inbox.packageSource(
+          searchParams.get("token") ?? "",
+        );
+        res.setHeader("Content-Type", "application/octet-stream");
+        await sendLocalFile(res, file);
         return;
       }
       if (

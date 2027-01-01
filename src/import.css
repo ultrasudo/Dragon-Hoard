@@ -578,3 +578,29 @@ dialog[open]:has(> .import-content) {
   padding: 12px;
   text-align: center;
 }
+.embedded-preview {
+  width: clamp(68px, 16vw, 104px);
+  aspect-ratio: 1;
+  background: var(--well);
+  flex: none;
+  padding: 3px;
+  cursor: zoom-in;
+}
+.embedded-preview img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.import-row.package-review {
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+.package-review > div {
+  min-width: 148px;
+  flex: 1;
+}
+.package-review .field {
+  flex-basis: 100%;
+  min-width: 0;
+  margin: 0;
+}

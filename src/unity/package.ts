@@ -3,36 +3,12 @@ import { pipeline } from "node:stream/promises";
 import { createGunzip } from "node:zlib";
 import { entries, type ReadEntry } from "tar/core";
 import { PackageCover } from "./cover";
-import { validLibraryName } from "../library";
-
-export class UnityError extends Error {
-  constructor(
-    message: string,
-    readonly status = 400,
-  ) {
-    super(message);
-  }
-}
-
-export interface UnityItem {
-  guid: string;
-  path: string;
-  size: number;
-  meta: boolean;
-  folder: boolean;
-  preview: boolean;
-}
-
-export interface UnityManifest {
-  version: string;
-  items: UnityItem[];
-}
+import { UnityIndex, UnityError, maxExpanded, memberPath } from "./manifest";
+export { UnityError, type UnityManifest, type UnityItem } from "./manifest";
 
 export type Member = "asset" | "asset.meta";
 type Visit = (guid: string, part: Member, entry: ReadEntry) => Promise<void>;
 
-const maxExpanded = 16 * 1024 ** 3;
-const maxItems = 50000;
 const png = Buffer.from("89504e470d0a1a0a", "hex");
 
 function previewImage(data: Buffer) {
@@ -45,19 +21,6 @@ function previewImage(data: Buffer) {
   const width = data.readUInt32BE(16);
   const height = data.readUInt32BE(20);
   return width > 0 && height > 0 && width <= 2048 && height <= 2048;
-}
-
-function unityPath(data: Uint8Array) {
-  const path = new TextDecoder("utf8", { fatal: true })
-    .decode(data)
-    .replace(/[\0\r\n]+$/, "")
-    .replaceAll("\\", "/");
-  const parts = path.split("/");
-  if (parts.length > 64 || parts.some((part) => !validLibraryName(part)))
-    throw new UnityError(
-      "This package contains an unsafe or unsupported Unity path.",
-    );
-  return path;
 }
 
 // Count all expanded bytes, including tar padding and extended headers.
@@ -73,9 +36,6 @@ async function* bounded(source: AsyncIterable<Buffer>) {
     yield chunk;
   }
 }
-
-const memberPath =
-  /^(?:\.\/)?([0-9a-fA-F]{32})\/(pathname|asset|asset\.meta|preview\.png)$/;
 
 async function walkArchive(
   file: string,
@@ -121,41 +81,20 @@ export async function readPackage(
   visit?: Visit,
 ) {
   const cover = visit ? undefined : new PackageCover(file, signal);
-  const items = new Map<string, UnityItem>();
-  const seen = new Set<string>();
+  const index = new UnityIndex();
   const previews = new Map<string, Buffer>();
   let budget = 16 * 1024 ** 2;
-  let paths = 0;
   await walkArchive(file, signal, async (entry) => {
     const match = memberPath.exec(entry.path);
     if (!match) {
       await cover?.root(entry);
       return;
     }
-    const guid = match[1].toLowerCase();
-    const part = match[2];
-    const key = guid + "/" + part;
-    if (seen.has(key)) throw new UnityError("Duplicate package entry.");
-    seen.add(key);
-    let item = items.get(guid);
-    if (!item) {
-      if (items.size >= maxItems)
-        throw new UnityError("Package exceeds 50,000 items.", 413);
-      item = {
-        guid,
-        path: "",
-        size: 0,
-        folder: true,
-        meta: false,
-        preview: false,
-      };
-      items.set(guid, item);
-    }
+    const { guid, part, item } = index.add(match);
     if (part === "pathname") {
-      paths += entry.size;
-      if (entry.size > 4096 || paths > 16 * 1024 ** 2)
+      if (entry.size > 4096)
         throw new UnityError("Package path limit exceeded.", 413);
-      item.path = unityPath(await entry.bytes());
+      index.pathname(item, await entry.bytes());
     } else if (part === "asset" || part === "asset.meta") {
       if (part === "asset") {
         item.size = entry.size;
@@ -176,18 +115,7 @@ export async function readPackage(
     }
   });
 
-  const names = new Set<string>();
-  const list = [...items.values()];
-  for (const item of list) {
-    if (!item.path) throw new UnityError("Missing Unity asset pathname.");
-    const key = item.path.normalize().toLowerCase();
-    if (names.has(key))
-      throw new UnityError("Several Unity items use the same path.");
-    names.add(key);
-  }
-  if (!list.some((item) => !item.folder))
-    throw new UnityError("No Unity asset files found.");
-  list.sort((a, b) => a.path.localeCompare(b.path));
+  const list = index.finish();
   if (cover) {
     // Unity can write asset bytes before the pathname that identifies them
     // as artwork. Only revisit the archive for named covers lacking a preview.

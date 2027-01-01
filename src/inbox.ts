@@ -107,7 +107,7 @@ export class NetworkInbox {
 
   // Resolve only tokens issued for completed files on this drive. A changed
   // download invalidates its earlier selection, even when the name is reused.
-  async copy(token: string, destination: string) {
+  private async resolve(token: string) {
     const file = [...this.candidates.values()].find(
       (f) => f.inboxToken === token,
     );
@@ -126,6 +126,18 @@ export class NetworkInbox {
     };
     if (!(await unchanged())) throw new Error("Download changed");
     const source = join(this.folder, file.name);
+    return { source, file, unchanged };
+  }
+
+  async packageSource(token: string) {
+    const { source, file } = await this.resolve(token);
+    if (!/\.(unitypackage|uasset|umap)$/i.test(file.name))
+      throw new Error("Expected package");
+    return source;
+  }
+
+  async copy(token: string, destination: string) {
+    const { source, file, unchanged } = await this.resolve(token);
     await copyFile(source, destination, constants.COPYFILE_EXCL);
     if (!(await unchanged())) throw new Error("Download changed");
     // Remove the staging copy only after the complete asset has been published.

@@ -20,6 +20,8 @@ import { createApp } from "../src/http";
 import { transfer, type Transfer } from "../src/transfer";
 import { assetArt, packArt } from "../src/artwork";
 import { readPackage } from "../src/unity/package";
+import { inspectUnity } from "../src/unity/review";
+import { packageSource } from "../src/packageSource";
 
 const folder = "a".repeat(32);
 const prefab = "b".repeat(32);
@@ -384,6 +386,93 @@ const png = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAEIAAAAhCAAAAABIXyLAAAAAOElEQVRIx2NgGAWjYBSMglEwEICREYRgFBZBqDCSLA2MGPUIVQETE9iNUAqLR5gIeoQKRgwXjwAAGn4AtaFeYLEAAAAASUVORK5CYII=",
   "base64",
 );
+
+function review(data: Buffer, signal = new AbortController().signal) {
+  const selected = new File([Uint8Array.from(data)], file);
+  return inspectUnity(packageSource(selected, "", signal), signal);
+}
+
+test("Unity preflight streams package contents, finds out-of-order artwork and attaches the original license", async () => {
+  const text = "MIT License\n\nDemo author";
+  const { items, previews, cover, suggested } = await review(
+    archive(
+      member(prefab, "asset", "prefab"),
+      member(prefab, "preview.png", png),
+      member(prefab, "pathname", assetPath),
+      member(script, "asset", text),
+      member(script, "pathname", "Assets/Forest/LICENSE.txt"),
+      member(folder, "asset", png),
+      member(folder, "pathname", "Assets/Forest/Cover.png"),
+    ),
+  );
+  assert.equal(items.length, 3);
+  assert.equal(previews.size, 1);
+  assert.deepEqual(Buffer.from(await cover!.arrayBuffer()), png);
+  assert.equal(suggested?.file?.name, "LICENSE.txt");
+  assert.equal(suggested.label, "MIT License");
+  assert.equal(await suggested.file.text(), text);
+});
+
+test("Unity preflight supports loose licenses and manifest terms, leaving ambiguities and bundled plugins to the user", async () => {
+  const base = () => [
+    member(prefab, "pathname", assetPath),
+    member(prefab, "asset", "prefab"),
+  ];
+  const plugin = () => [
+    member(script, "pathname", "Assets/ThirdParty/Package/License.md"),
+    member(script, "asset", "MIT License"),
+  ];
+  const loose = await review(
+    archive(
+      ...base(),
+      ...plugin(),
+      new WriteEntry({ path: "./EULA.pdf" }, "terms"),
+    ),
+  );
+  assert.equal(loose.suggested?.file?.name, "EULA.pdf");
+  assert.equal(loose.suggested.label, "See EULA.pdf");
+  const ambiguous = await review(
+    archive(
+      ...base(),
+      new WriteEntry({ path: "LICENSE" }, "one"),
+      new WriteEntry({ path: "LICENCE.txt" }, "two"),
+    ),
+  );
+  assert.equal(ambiguous.suggested, undefined);
+  assert.equal(ambiguous.licenses.length, 2);
+  assert.equal(
+    (await review(archive(...base(), ...plugin()))).suggested,
+    undefined,
+  );
+  const info = await review(
+    archive(
+      ...base(),
+      new WriteEntry(
+        { path: "package.json" },
+        JSON.stringify({ license: "CC0-1.0" }),
+      ),
+    ),
+  );
+  assert.deepEqual(info.suggested, { path: "package.json", label: "CC0-1.0" });
+});
+
+test("local Unity inspection rejects broken, unsafe, duplicate and cancelled inputs", async () => {
+  await assert.rejects(review(Buffer.from("not tar")));
+  await assert.rejects(
+    review(
+      archive(
+        member(prefab, "asset", "unsafe"),
+        member(prefab, "pathname", "../LICENSE.txt"),
+      ),
+    ),
+  );
+  await assert.rejects(
+    review(
+      archive(member(prefab, "asset", "one"), member(prefab, "asset", "two")),
+    ),
+  );
+  await assert.rejects(review(sample(), AbortSignal.abort()));
+});
 
 test("package artwork wins over asset previews, stays available offline and follows selective extraction", async (t) => {
   const { original, request, extract, library, catalog, root, tmp } =

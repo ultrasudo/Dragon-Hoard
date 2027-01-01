@@ -1,6 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readUnrealType } from "../src/unrealType";
+import { thumbnailData } from "../src/unrealPackage";
+import { packageSource, embeddedImage } from "../src/packageSource";
+import { readFile } from "node:fs/promises";
 
 function words(...values: number[]) {
   const b = Buffer.alloc(values.length * 4);
@@ -104,6 +107,39 @@ test("thumbnail index identifies the right object without reading any thumbnail 
     ]),
   );
   assert.equal((await inspect("Rock.uasset", data)).label, "Blueprint");
+});
+
+test("Unreal import reads the selected embedded image and ignores bad offsets, oversized or missing thumbnails", async () => {
+  const png = await readFile("docs/screenshots/update.png");
+  const data = editorPackage(
+    1018,
+    "thumbnail",
+    Buffer.concat([
+      words(2),
+      text("Internal"),
+      text("Other"),
+      words(1000),
+      text("Material"),
+      text("Rock"),
+      words(2000),
+    ]),
+  );
+  const preview = () => {
+    const file = new File([Uint8Array.from(data)], "Rock.uasset");
+    const { read } = packageSource(file, "", new AbortController().signal);
+    return thumbnailData(file.name, read);
+  };
+  assert.equal(await preview(), undefined);
+  Buffer.concat([words(256, 256, png.length), png]).copy(data, 2000);
+  const image = await preview();
+  assert.ok(image);
+  assert.equal(embeddedImage(image)?.type, "image/png");
+  assert.deepEqual(Buffer.from(image), png);
+  data.writeInt32LE(32768, 2000);
+  assert.equal(await preview(), undefined);
+  words(256, 256, 65535).copy(data, 2000);
+  assert.equal(await preview(), undefined);
+  assert.equal(embeddedImage(Buffer.from("invalid")), undefined);
 });
 
 test("bad, unsupported and ambiguous packages do not report arbitrary embedded names as classes", async () => {

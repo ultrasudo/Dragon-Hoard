@@ -52,7 +52,7 @@ flowchart LR
     Web["Browser"] --- Server
 ```
 
-The desktop app and the optional web server can read the same files. Each keeps its own catalog for packs, saved previews and other library settings.
+The desktop app and the optional web server can read the same files. They share asset files, metadata, saved image previews and Blender renders through the library folder. Each keeps its own catalog for packs, cover choices and other library settings.
 
 ### Use File Station through Twingate
 
@@ -65,7 +65,7 @@ The desktop app and the optional web server can read the same files. Each keeps 
 
 With write access, **Import asset** adds new files or grouped assets, including alternate formats, previews, licenses and metadata. Allow temporary desktop space for the import. **Uploading to Synology** starts after local staging. The upload uses a hidden name until File Station publishes the completed file or folder. Existing names are refused. If the connection drops, rescan before retrying. A hidden `.hoard-upload-…` file or folder can remain if cleanup could not reach the NAS.
 
-File Station and mounted folders keep separate desktop catalogs and offline copies. Both read metadata saved next to the assets. For Blender previews and archive or Unity inspection over File Station, keep the asset offline first. Use the mounted drive for editing existing files and metadata, deleting originals, extracting packages and **From link** downloads.
+File Station and mounted folders keep separate desktop catalogs and offline copies. Both read metadata saved next to the assets. Existing shared Blender previews can be viewed through File Station. Keep the asset offline to make a new Blender render or inspect a Unity package or archive. Use the mounted drive for editing existing files and metadata, deleting originals, extracting packages and **From link** downloads.
 
 ### Use a mounted network drive
 
@@ -105,7 +105,7 @@ The extension runs on Fab and uses Brave's downloads permission to check transfe
 - Choose **Local only**, open an asset, and click **Remove local copy** in the inspector. For multiple files, **One file** lets you select a format, texture or project file by its path. Search large projects by filename. **Whole asset** releases the entire offline group. The originals stay on the NAS. Removing a dependency can leave an incomplete offline asset. **Sync local copies** skips removed files. To get them back, use **Update local copy** or **Keep all versions offline**.
 - Removal requires access to the original and a local copy that matches its saved checksum. Dragon Hoard also checks the checksum before replacing a local file. If you edit a downloaded file, move your work to a separate project folder before replacing it.
 
-Sync runs on demand from the drive to this computer. Edits to offline copies stay local. Removed or renamed originals leave the previous copies on disk, accessible via **Settings → Open offline folder**. Each network library has its own folder under `Network/<library ID>/files` in Electron's user data directory. Transfers copy the selected asset files. Related textures and dependencies need to be selected separately or included in the same pack. JSON metadata, saved previews and the offline index stay in the desktop catalog or cache.
+Sync runs on demand from the drive to this computer. Edits to offline copies stay local. Removed or renamed originals leave the previous copies on disk, accessible via **Settings → Open offline folder**. Each network library has its own folder under `Network/<library ID>/files` in Electron's user data directory. Transfers copy the selected asset files. Related textures and dependencies need to be selected separately or included in the same pack. The offline index and cached thumbnails stay on this computer. The library stores shared renders and saved image previews beside the asset.
 
 ## Change the layout
 
@@ -273,7 +273,7 @@ Deleted, removed and replaced files move to a hidden `.hoard-trash-…` folder a
 
 ### Blender scenes
 
-Opening a `.blend` file starts headless Blender only if the inspector has no previous render or saved image to show. Dragon Hoard keeps the last successful render for each scene path and material quality in the local catalog, including any missing-texture warnings. Reopening the app, rescanning or editing the scene or textures leaves that render in place. Scanning and scrolling through the library do not start Blender.
+Opening a `.blend` file starts headless Blender only if the inspector has no previous render or saved image to show. Dragon Hoard saves each successful render as a PNG beside the scene, such as `Room.blend.dragon-hoard-render-2K.png`. The PNG includes the missing-texture report. A second computer can read it without running Blender. The local catalog keeps an offline copy. Opening an older locally cached render shares it when the library is writable and that quality has no shared preview yet. Reopening the app, rescanning or editing the scene or textures leaves that render in place. Scanning and scrolling through the library do not start Blender.
 
 Choose **Render again** to update the inspector. If you select a material quality that has no render yet, the inspector identifies the previous quality until you render the new one. If rendering fails, the previous image stays available. **Save view as preview** adds a separate still to the asset's gallery. Rendering again leaves gallery images, the cover and the scene untouched.
 
@@ -330,6 +330,8 @@ The build includes [7-Zip 26.06](https://github.com/ip7z/7zip/releases/tag/26.06
 
 ## Import Unreal Engine assets and projects
 
+Choose a `.uasset` or `.umap` in **Import asset** to see its type and embedded thumbnail before uploading. Click the thumbnail to enlarge it, then choose **Add to previews** to save it with the asset. Cooked packages often omit the thumbnail. Dragon Hoard can still show the class when available.
+
 - **Folder of loose assets** — Copy the entire folder into your library, for example `ForestPack/Content/Trees/…`. Keep the original paths and companion files together. Choose **Rescan** on a network drive or **Refresh library** locally, then **Add pack → Link folder** and select `ForestPack`. When moving these files into Unreal, merge the supplied `Content` tree into the project's `Content` tree without adding another folder level.
 - **Loose asset or map** — Choose **Import asset**, select a `.uasset` or `.umap` and use **Add companions** for matching `.uexp`, `.ubulk` or `.uptnl` files. The files stay side by side under their original names. **From link** also recognizes matching payloads for the selected main file. Import one loose package at a time.
 - **Project folder** — Choose **Unreal project** and pick a folder containing one `.uproject`. Dragon Hoard copies the descriptor and supported subfolders into one asset folder. Review the file count and skipped files before importing. You can attach credits, a license and previews as usual. If the project is already on the NAS, keep it in its own folder and choose **Rescan**.
@@ -344,6 +346,10 @@ Choose **Unreal assets** or **Unreal projects** in the library. Search for a mes
 Project imports keep `Content`, `Config`, `Source`, `Build`, `Binaries`, `Plugins`, `Platforms`, `Resources`, `Shaders`, `Extras`, `Documentation`, `Localization`, `Restricted` and `ThirdParty`. A matching project PNG such as `Forest.png` beside `Forest.uproject` supplies the cover. Hidden folders, build caches (`Saved`, `Intermediate`, `DerivedDataCache`) and unrelated root files are excluded. Use an intact ZIP if you need custom folders outside these locations.
 
 ## Browse Unity packages
+
+Choose a `.unitypackage` in **Import asset** to inspect its artwork and **Browse package** before uploading. Search the filenames or click an embedded thumbnail to enlarge it. Inspection streams the selected file on this computer. **Skip inspection** lets you import without waiting for artwork or license detection.
+
+Dragon Hoard checks for license documents such as `LICENSE.txt`, `LICENCE.md`, `COPYING` and `EULA.pdf`, and can read a license identifier from `package.json`. It fills in a clear match and attaches the original document when available. Review the license before importing. If multiple documents could apply or only a dependency license is found, use **Package license** to choose. You can remove a suggested file, attach your own or edit the license text. Inspection reads up to 16 license candidates within an 8 MiB total.
 
 Import a `.unitypackage` as a single asset or put it in your library and refresh. Choose **Unity packages** and select a package to index it. **Browse package** lets you search the original Unity paths and open included PNG previews. You can do this without installing Unity.
 
@@ -361,7 +367,7 @@ Open a pack or select an asset. Click **Add previews**, or **Previews** if you h
 
 Images and videos keep their original proportions. Each grid card fits its own preview, so a landscape render stays wide even beside a tall cover. The navigation controls stay in place when you switch between different shapes.
 
-- **PNG, JPEG and WebP** images can be up to 12 MiB and 40 megapixels each. Dragon Hoard saves a scaled WebP copy and a thumbnail. The first still image becomes the default cover, even if you added a video first.
+- **PNG, JPEG and WebP** images can be up to 12 MiB and 40 megapixels each. For individual assets, **Add files** and **Save view as preview** save a WebP copy beside the asset with a `.dragon-hoard-view-…webp` suffix. **Rescan** on other computers to pick up saved views. These images and Blender renders stay off the asset grid as separate items. Removing a preview from your gallery leaves the shared file intact. Pack artwork stays in the catalog. The first still image becomes the default cover, even if you added a video first.
 - **MP4 and WebM** videos play with standard controls. Codec support depends on your device. Uploaded videos are stored in the catalog and can be up to 256 MiB each. For larger clips, use **Import asset** or place them in the library, then choose them from there. Library videos stream directly from their original paths with no size cap. Moving or renaming a linked clip will interrupt playback until you restore the file or add it again from its new location.
 
 To reuse files already in the library, follow these steps.

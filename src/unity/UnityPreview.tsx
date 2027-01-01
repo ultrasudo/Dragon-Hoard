@@ -84,12 +84,18 @@ export function UnityPreview({
           {open && (
             <PackageBrowser
               name={entry.name}
-              offline={offline}
-              synology={synology}
-              library={library}
-              openPack={openPack}
-              manifest={manifest}
-              url={url}
+              extraction={{
+                offline,
+                synology,
+                library,
+                openPack,
+                url,
+                version: manifest.version,
+              }}
+              items={manifest.items}
+              preview={(guid) =>
+                url + "&version=" + manifest.version + "&preview=" + guid
+              }
               close={() => setOpen(false)}
             />
           )}
@@ -101,30 +107,26 @@ export function UnityPreview({
 
 const pageSize = 40;
 
-function PackageBrowser({
+export function PackageBrowser({
   name,
-  manifest,
-  url,
+  items,
+  preview,
+  extraction,
   close,
-  library,
-  openPack,
-  offline,
-  synology,
-}: PackageProps & {
+}: {
   name: string;
-  manifest: UnityManifest;
-  url: string;
+  items: UnityManifest["items"];
+  preview: (guid: string) => string;
+  extraction?: PackageProps & { url: string; version: string };
   close: () => void;
 }) {
+  const offline = !extraction || extraction.offline;
   const [query, search] = useState("");
   const [page, setPage] = useState(0);
   const [zoom, setZoom] = useState("");
   const [selected, setSelected] = useState(new Set<string>());
   const [confirm, setConfirm] = useState(false);
-  const files = useMemo(
-    () => manifest.items.filter((item) => !item.folder),
-    [manifest],
-  );
+  const files = useMemo(() => items.filter((item) => !item.folder), [items]);
   const term = query.trim().toLowerCase();
   const matches = useMemo(
     () =>
@@ -196,8 +198,7 @@ function PackageBrowser({
           {!matches.length && <p>No matching files.</p>}
           {matches.slice(page * pageSize, (page + 1) * pageSize).map((item) => {
             const basename = item.path.split("/").pop()!;
-            const src =
-              url + "&version=" + manifest.version + "&preview=" + item.guid;
+            const src = item.preview ? preview(item.guid) : "";
             return (
               <div key={item.guid} className="unity-file">
                 {!offline && (
@@ -247,9 +248,11 @@ function PackageBrowser({
         )}
       </div>
       <footer>
-        {offline ? (
+        {!extraction ? (
+          <small>Preview before import</small>
+        ) : offline ? (
           <small>
-            {synology
+            {extraction.synology
               ? "Use a mounted drive to extract files."
               : "Reconnect the drive to extract files."}
           </small>
@@ -272,16 +275,16 @@ function PackageBrowser({
           </button>
         )}
       </footer>
-      {confirm && (
+      {confirm && extraction && (
         <ExtractDialog
           name={name}
-          library={library}
-          url={url}
-          version={manifest.version}
+          library={extraction.library}
+          url={extraction.url}
+          version={extraction.version}
           selected={selected}
           total={files.length}
           close={() => setConfirm(false)}
-          openPack={openPack}
+          openPack={extraction.openPack}
         />
       )}
     </Dialog>

@@ -33,6 +33,10 @@ export async function sendMedia(
     await pipeline(stream, res, { signal });
     return;
   }
+  return sendLocalFile(res, source);
+}
+
+export async function sendLocalFile(res: ServerResponse, source: string) {
   if (!(await lstat(source)).isFile()) throw new Error("Not a file");
   const handle = await open(source);
   try {

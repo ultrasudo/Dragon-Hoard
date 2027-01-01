@@ -346,6 +346,17 @@ aside > h3 + p {
   margin: 6px 0;
   color: var(--accent);
 }
+.blend-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 8px;
+}
+.blend-actions .save-view {
+  padding: 0;
+}
 .save-view {
   display: grid;
   justify-items: center;

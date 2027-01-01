@@ -22,10 +22,11 @@ import { LearningPanel } from "./LearningPanel";
 import type { AssetDetails } from "./assetDetails";
 import { assetArt, coverId, previewUrl } from "./artwork";
 import type { Pack } from "./packs";
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import {
   Archive,
   BookOpen,
+  Box,
   Layers,
   Download,
   X,
@@ -53,18 +54,52 @@ import { Tags, type EditTag } from "./Tags";
 const MaterialPreview = lazy(() => import("./MaterialPreview"));
 const Model = lazy(() => import("./Model"));
 const PdfBook = lazy(() => import("./PdfBook"));
+
+function savedStill(entry: Entry) {
+  const id = coverId(entry.previews);
+  if (id) return previewUrl(id, id.startsWith("file-"));
+  if (entry.cover) return assetArt(entry);
+}
+
+// Keep a live camera open while saving more angles. On the next inspection
+// the saved view can be shown without downloading the model or its textures.
+function LivePreview({
+  entry,
+  children,
+}: {
+  entry: Entry;
+  children: ReactNode;
+}) {
+  const still = savedStill(entry);
+  const [live, setLive] = useState(!still);
+  const [failed, setFailed] = useState("");
+  if (live || !still) return children;
+  return (
+    <>
+      {failed === still ? (
+        <p>Saved preview unavailable.</p>
+      ) : (
+        <img src={still} alt="Saved preview" onError={() => setFailed(still)} />
+      )}
+      <div className="save-view">
+        <button type="button" onClick={() => setLive(true)}>
+          <Box /> Open 3D view
+        </button>
+      </div>
+    </>
+  );
+}
+
 function Preview({
   entry,
   owner,
   materials,
-  materialLevel,
   size,
   pack,
 }: {
   entry: Entry;
   owner: PreviewOwner;
   materials: LinkedFile[];
-  materialLevel?: string;
   size: number;
   pack?: Pack;
 }) {
@@ -132,16 +167,6 @@ function Preview({
         </div>
       )
     );
-  if (extension(entry.name) === "blend")
-    return (
-      <BlendPreview
-        key={materialLevel}
-        path={entry.path}
-        owner={owner}
-        quality={materialLevel}
-        cover={cover}
-      />
-    );
   if (failed) {
     return cover ? (
       <>
@@ -191,16 +216,18 @@ function Preview({
     return <img src={url} alt={entry.name} onError={onError} />;
   if (model)
     return (
-      <Suspense fallback="Loading viewer…">
-        <Model
-          path={entry.path}
-          size={size}
-          materials={materials}
-          onReady={setView}
-          onError={setFailed}
-        />
-        {view && <SaveView view={view} owner={owner} />}
-      </Suspense>
+      <LivePreview entry={entry}>
+        <Suspense fallback="Loading viewer…">
+          <Model
+            path={entry.path}
+            size={size}
+            materials={materials}
+            onReady={setView}
+            onError={setFailed}
+          />
+          {view && <SaveView view={view} owner={owner} />}
+        </Suspense>
+      </LivePreview>
     );
   return <FilePreview url={url} size={size} />;
 }
@@ -242,6 +269,13 @@ export function Inspector({
   openPack: (id: string) => void;
 }) {
   const cover = coverId(entry.previews);
+  const owner: PreviewOwner = {
+    library,
+    path: entry.path,
+    count: entry.previews.length,
+    offline,
+    changed: visibilityChanged,
+  };
   const [choice, choose] = useState(entry.path);
   const formats = entry.files?.formats ?? [];
   const lessons = entry.files?.learning?.lessons ?? [];
@@ -301,8 +335,26 @@ export function Inspector({
         </button>
       </header>
       <div className="preview" key={mediaKey + path}>
-        {needsCopy &&
-        (active.kind === "Unity packages" || extension(name) === "blend") ? (
+        {extension(name) === "blend" && (needsCopy || size !== undefined) ? (
+          <BlendPreview
+            key={materials.level}
+            path={path}
+            owner={owner}
+            quality={materials.level}
+            cover={savedStill(entry)}
+            unavailable={
+              needsCopy
+                ? "Keep this file offline to render it in Blender."
+                : size === -1
+                  ? offline
+                    ? "Reconnect the network drive to render again."
+                    : "File unavailable."
+                  : size === 0
+                    ? "Empty file."
+                    : undefined
+            }
+          />
+        ) : needsCopy && active.kind === "Unity packages" ? (
           "Keep this file offline to preview it on this computer."
         ) : active.kind === "Unity packages" ? (
           <UnityPreview
@@ -316,14 +368,16 @@ export function Inspector({
         ) : entry.kind === "Materials" &&
           (path === entry.path || entry.files?.model?.materialSet) &&
           materials.files.some((m) => !m.dependency && rasterFormat(m.path)) ? (
-          <Suspense fallback="Loading maps…">
-            <MaterialPreview
-              key={materials.level}
-              files={materials.files}
-              model={previewModel}
-              changeModel={changeModel}
-            />
-          </Suspense>
+          <LivePreview entry={entry}>
+            <Suspense fallback="Loading maps…">
+              <MaterialPreview
+                key={materials.level}
+                files={materials.files}
+                model={previewModel}
+                changeModel={changeModel}
+              />
+            </Suspense>
+          </LivePreview>
         ) : size === undefined ? (
           "Loading…"
         ) : size < 0 ? (
@@ -343,14 +397,7 @@ export function Inspector({
             size={size}
             pack={pack}
             materials={materials.files}
-            materialLevel={materials.level}
-            owner={{
-              library,
-              path: entry.path,
-              count: entry.previews.length,
-              offline,
-              changed: visibilityChanged,
-            }}
+            owner={owner}
           />
         )}
       </div>

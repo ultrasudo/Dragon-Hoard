@@ -266,13 +266,18 @@ Deleted, removed and replaced files move to a hidden `.hoard-trash-…` folder a
 
 - Browser-compatible images, audio and video use the device’s decoders. Inline images and WebGL models have a 64 MiB limit.
 - With WebGL, orbit self-contained GLB and VRM meshes, OBJ geometry, STL, PLY, compatible FBX and glTF. A glTF can reference up to 64 relative buffers or images within the same 64 MiB total. External URLs and parent directory references are disabled. Some compression schemes, shaders and external FBX or OBJ materials require the original editor.
+- If a model or material has a saved image or matching cover, the inspector shows it first. Choose **Open 3D view** to load the interactive viewer and its textures.
 - The 3D viewer chooses a frame based on the model's initial viewing angle. The aspect ratio stays fixed as you orbit, pan and zoom. Click **Save view as preview** to capture the current framing and material selection. Save several angles to the same asset, even when viewing an alternate format or quality. Open **Previews** to choose which image is the cover.
 - TTF, OTF, WOFF and WOFF2 files up to 16 MiB can show a type specimen.
 - The inspector reads up to 64 KiB for a text preview, including source code, markup, UTF-8 and UTF-16 with a byte order mark. It displays the text without running it. For other binary files it shows the first 128 bytes in hex and ASCII. This helps identify proprietary formats while keeping the original available to its own editor.
 
 ### Blender scenes
 
-Select a `.blend` file to render the current frame in headless Blender. The inspector uses the active camera's framing and display aspect ratio, including the scene's pixel aspect ratio. Without a camera, Dragon Hoard fits a portrait, square or landscape frame around the model with a little space on every side. Cycles uses adaptive sampling and CPU denoising where available. Blender builds without OpenImageDenoise use a higher sample limit. Click **Save view as preview** to keep the still in the asset's preview gallery. This leaves the scene untouched. Scanning and scrolling through the library do not start Blender.
+Opening a `.blend` file starts headless Blender only if the inspector has no previous render or saved image to show. Dragon Hoard keeps the last successful render for each scene path and material quality in the local catalog, including any missing-texture warnings. Reopening the app, rescanning or editing the scene or textures leaves that render in place. Scanning and scrolling through the library do not start Blender.
+
+Choose **Render again** to update the inspector. If you select a material quality that has no render yet, the inspector identifies the previous quality until you render the new one. If rendering fails, the previous image stays available. **Save view as preview** adds a separate still to the asset's gallery. Rendering again leaves gallery images, the cover and the scene untouched.
+
+The inspector uses the active camera's framing and display aspect ratio, including the scene's pixel aspect ratio. Without a camera, Dragon Hoard fits a portrait, square or landscape frame around the model with a little space on every side. Cycles uses adaptive sampling and CPU denoising where available. Blender builds without OpenImageDenoise use a higher sample limit.
 
 The preview uses packed images, the selected **Material quality** and shared files. It can reconnect a map in another format or size, such as `Tile_2K_Roughness.exr` for `Tile_4K_Roughness.tiff`. For missing links it also checks other resolutions attached to this asset. It uses matching folder names to distinguish duplicate maps and leaves unresolved ties alone. The preview keeps a linked world HDRI even when the scene has no lamps. For a loose scene, Dragon Hoard also checks beside the scene and in common folders such as `Textures` and `Maps`.
 

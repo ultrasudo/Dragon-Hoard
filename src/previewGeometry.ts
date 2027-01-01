@@ -3,7 +3,6 @@ import {
   CylinderGeometry,
   PlaneGeometry,
   RingGeometry,
-  SphereGeometry,
   TorusGeometry,
   Vector3,
   type BufferGeometry,
@@ -11,6 +10,43 @@ import {
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { PreviewModel } from "./layout";
+
+// Equal-area octahedral mapping. The center of the texture faces the camera
+// and its corners meet at the back. Even spacing keeps neighboring
+// displacement samples from crowding the poles.
+function materialSphere(segments: number) {
+  const sphere = new PlaneGeometry(2, 2, segments, segments);
+  const { position, normal } = sphere.attributes;
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i);
+    const y = position.getY(i);
+    const u = Math.abs(x);
+    const v = Math.abs(y);
+    const fold = 1 - u - v;
+    const radius = 1 - Math.abs(fold);
+    const angle = radius === 0 ? 0 : ((1 + (v - u) / radius) * Math.PI) / 4;
+    const scale = radius * Math.sqrt(2 - radius * radius);
+    const sx = Math.sign(x) * scale * Math.cos(angle);
+    const sy = Math.sign(y) * scale * Math.sin(angle);
+    const sz = Math.sign(fold) * (1 - radius * radius);
+    position.setXYZ(i, sx, sy, sz);
+    normal.setXYZ(i, sx, sy, sz);
+  }
+
+  // Align the grid diagonals with the fold in each quadrant so triangles
+  // at the edges of the front hemisphere keep their outward winding.
+  const index = sphere.index!;
+  for (let i = 0; i < index.count; i += 6) {
+    const cell = i / 6;
+    const left = cell % segments < segments / 2;
+    const top = Math.floor(cell / segments) < segments / 2;
+    if (left === top) continue;
+    // PlaneGeometry's (a,b,d), (b,c,d) becomes (a,b,c), (a,c,d).
+    index.setX(i + 2, index.getX(i + 4));
+    index.setX(i + 3, index.getX(i));
+  }
+  return sphere;
+}
 
 // RoundedBoxGeometry subdivides the bevels only. Start from a regular grid so
 // the centers of the faces have vertices to displace as well.
@@ -56,9 +92,7 @@ export function previewGeometry(
 ): BufferGeometry {
   switch (model) {
     case "Sphere":
-      return detailed
-        ? new SphereGeometry(1, 192, 128)
-        : new SphereGeometry(1, 96, 64);
+      return materialSphere(detailed ? 160 : 80);
     case "Cube":
       return (
         detailed

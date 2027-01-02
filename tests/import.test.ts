@@ -19,6 +19,7 @@ import { request } from "node:http";
 import { setTimeout as delay } from "node:timers/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { test, type TestContext } from "node:test";
 import type { InboxFile } from "../src/inboxFiles";
 import { importBody, manifestHeader, selectVersion } from "../src/assetFiles";
@@ -2025,6 +2026,55 @@ test("delete a grouped asset into recovery storage without touching neighbors or
   assert.equal(next.files, undefined);
   assert.deepEqual(next.previews, []);
 });
+
+for (const imported of [true, false]) {
+  test(`a failed catalog commit rolls back files and metadata on an ${imported ? "imported" : "unmanaged"} asset`, async (t) => {
+    const { base, root, library, send, gallery, tmp } = await setup(t);
+    let path = primary.name;
+    if (imported) {
+      const result = await send(importBody(credits, primary, [alternate], []));
+      path = (await result.json()).path;
+    }
+    const file = join(root, path);
+    const metadata = file + ".dragon-hoard.json";
+    // Preserve user formatting and the exact revision used for conflict checks.
+    const original = imported
+      ? (await readFile(metadata, "utf8")) + "\n"
+      : undefined;
+    if (original) await writeFile(metadata, original);
+    else await writeFile(file, "primary model");
+    const before = (await gallery("refresh=1")).assets[0];
+    const { load, save } = fileEditor(base, library, path);
+    const change = async () => {
+      const { version } = await load();
+      return save(
+        { version, files: { formats: ["Oak.glb"] }, sources: [3, 3] },
+        [new File(["new"], "Tree.fbx"), new File(["glb"], "Oak.glb")],
+      );
+    };
+    const db = new DatabaseSync(join(tmp, "catalog.sqlite"));
+    try {
+      db.exec(`CREATE TRIGGER fail_edit BEFORE INSERT ON asset_files
+        BEGIN SELECT RAISE(ABORT, 'simulated catalog write error'); END;`);
+      assert.equal((await change()).status, 500);
+      db.exec("DROP TRIGGER fail_edit");
+    } finally {
+      db.close();
+    }
+    assert.equal(await readFile(file, "utf8"), "primary model");
+    if (original) {
+      assert.equal(await readFile(metadata, "utf8"), original);
+      assert.equal(
+        await readFile(join(root, "Tree/Formats/Oak.obj"), "utf8"),
+        "second format",
+      );
+    } else await assert.rejects(lstat(metadata), { code: "ENOENT" });
+    const after = (await gallery("refresh=1")).assets[0];
+    assert.deepEqual(after.files, before.files);
+    assert.deepEqual(after.details, before.details);
+    assert.equal((await change()).status, 200);
+  });
+}
 
 test("a failed edit restores already replaced files and protects changed sidecars and symlinks", async (t) => {
   const { base, root, library, send, gallery } = await setup(t);

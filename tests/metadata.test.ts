@@ -18,6 +18,11 @@ import { sourceLink } from "../src/assetDetails";
 import { Catalog } from "../src/catalog";
 import { createApp } from "../src/http";
 import { Library } from "../src/library";
+import {
+  readSidecar,
+  restoreSidecar,
+  SidecarRecoveryError,
+} from "../src/sidecar";
 
 async function fixture(t: TestContext) {
   const tmp = await mkdtemp(join(tmpdir(), "hoard-metadata-"));
@@ -133,6 +138,25 @@ test("missing, partial and newer external files leave a recoverable catalog copy
     JSON.parse(await readFile(sidecar, "utf8")).creator,
     "Local edit",
   );
+});
+
+test("rollback leaves a newer external metadata edit untouched", async (t) => {
+  const { root, catalog, library, path, credits, sidecar } = await fixture(t);
+  await catalog.metadata.save(library, path, credits);
+  const asset = join(root, path);
+  const published = (await readSidecar(asset))!;
+  const newer = JSON.stringify({
+    ...published.metadata,
+    creator: "Other studio",
+  });
+  await writeFile(sidecar, newer);
+  for (const original of [undefined, published.bytes]) {
+    await assert.rejects(
+      restoreSidecar(asset, published.digest, original),
+      SidecarRecoveryError,
+    );
+    assert.equal(await readFile(sidecar, "utf8"), newer);
+  }
 });
 
 test("sidecar symlinks and unsupported schemas are never overwritten", async (t) => {

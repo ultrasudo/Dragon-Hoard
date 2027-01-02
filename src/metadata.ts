@@ -18,6 +18,7 @@ import {
   readSidecar,
   withAssetLock,
   publishSidecar,
+  restoreSidecar,
   SidecarConflict,
   writeSidecar,
   type PortableMetadata,
@@ -296,13 +297,18 @@ export class MetadataStore {
         return work(async (files, credits) => {
           const data = { ...this.portable(id, path), ...credits, files };
           const digest = await publishSidecar(file, data, previous);
-          transaction(this.db, () => {
-            this.credits(id, path, data.source, data.creator, data.license);
-            this.db
-              .prepare("INSERT OR REPLACE INTO asset_files VALUES(?,?,?)")
-              .run(id, path, JSON.stringify(files));
-            this.status(id, path, "synced", digest);
-          });
+          try {
+            transaction(this.db, () => {
+              this.credits(id, path, data.source, data.creator, data.license);
+              this.db
+                .prepare("INSERT OR REPLACE INTO asset_files VALUES(?,?,?)")
+                .run(id, path, JSON.stringify(files));
+              this.status(id, path, "synced", digest);
+            });
+          } catch (error) {
+            await restoreSidecar(file, digest, disk?.bytes);
+            throw error;
+          }
         });
       });
     });

@@ -38,7 +38,12 @@ import {
   type Entry,
 } from "./library";
 import { ownedPaths } from "./offlineGroup";
-import { MetadataError, readCredits, SidecarConflict } from "./sidecar";
+import {
+  MetadataError,
+  readCredits,
+  SidecarConflict,
+  SidecarRecoveryError,
+} from "./sidecar";
 import { storedTextureSize } from "./storedTextureSize";
 import { hdriCandidate } from "./hdri";
 
@@ -444,6 +449,8 @@ async function apply(
         } else catalog.forgetAsset(library.id, path);
         keepTrash = !!trash;
       } catch (error) {
+        // The recovery folder may now hold the only copy of the old JSON.
+        if (error instanceof SidecarRecoveryError && trash) keepTrash = true;
         for (const restore of undo.reverse())
           await restore().catch(() => {
             keepTrash = true;
@@ -567,6 +574,12 @@ export async function serveFileEdits(
     const code = (error as NodeJS.ErrnoException).code;
     if (error instanceof ImportError)
       res.writeHead(error.status).end(error.message);
+    else if (error instanceof SidecarRecoveryError)
+      res
+        .writeHead(500)
+        .end(
+          "Could not restore the metadata file. Check it before rescanning.",
+        );
     else if (error instanceof MetadataError)
       res.writeHead(400).end(error.message);
     else if (error instanceof SidecarConflict)

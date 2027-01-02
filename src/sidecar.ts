@@ -25,6 +25,7 @@ export interface PortableMetadata {
 
 export class MetadataError extends Error {}
 export class SidecarConflict extends Error {}
+export class SidecarRecoveryError extends Error {}
 
 export function field(value: unknown, limit: number) {
   if (
@@ -96,7 +97,8 @@ export async function readSidecar(asset: string) {
       const data = Buffer.alloc(info.size + 1);
       const { bytesRead } = await handle.read(data);
       if (bytesRead !== info.size) throw new SidecarConflict();
-      return decodeSidecar(data.subarray(0, bytesRead), basename(asset));
+      const bytes = data.subarray(0, bytesRead);
+      return { ...decodeSidecar(bytes, basename(asset)), bytes };
     } finally {
       await handle.close();
     }
@@ -132,7 +134,10 @@ export function writeSidecar(
   metadata: PortableMetadata,
   previous: string | null,
 ) {
-  return withAssetLock(asset, () => publishSidecar(asset, metadata, previous));
+  // Saving metadata explicitly can recreate a missing sidecar.
+  return withAssetLock(asset, () =>
+    publishSidecar(asset, metadata, previous, true),
+  );
 }
 
 // The caller holds the asset lock until the files and JSON agree.
@@ -140,24 +145,60 @@ export async function publishSidecar(
   asset: string,
   metadata: PortableMetadata,
   previous: string | null,
+  allowMissing = false,
 ) {
   const text = JSON.stringify(metadata, null, 2) + "\n";
   if (Buffer.byteLength(text) > maxSidecarBytes)
     throw new Error("Metadata too large");
+  await replaceSidecar(asset, text, previous, allowMissing);
+  return digest(text);
+}
+
+// Keep the exact prior bytes, including any user formatting. Only undo our
+// own publication, never an intervening change from another writer.
+export async function restoreSidecar(
+  asset: string,
+  published: string,
+  original: Uint8Array | undefined,
+) {
+  try {
+    if (original) await replaceSidecar(asset, original, published, false);
+    else {
+      if ((await readSidecar(asset))?.digest !== published)
+        throw new SidecarConflict();
+      await unlink(asset + metadataSuffix);
+    }
+  } catch (cause) {
+    throw new SidecarRecoveryError("Could not restore the metadata file.", {
+      cause,
+    });
+  }
+}
+
+async function replaceSidecar(
+  asset: string,
+  data: string | Uint8Array,
+  previous: string | null,
+  allowMissing: boolean,
+) {
   const folder = dirname(asset);
   const temp = join(folder, ".hoard-" + randomUUID() + ".tmp");
   const handle = await open(temp, "wx");
   try {
     try {
-      await handle.writeFile(text);
+      await handle.writeFile(data);
       await handle.sync();
     } finally {
       await handle.close();
     }
     const existing = await readSidecar(asset);
-    if (existing && existing.digest !== previous) throw new SidecarConflict();
+    if (
+      existing
+        ? existing.digest !== previous
+        : previous !== null && !allowMissing
+    )
+      throw new SidecarConflict();
     await rename(temp, asset + metadataSuffix);
-    return digest(text);
   } catch (error) {
     await unlink(temp).catch(() => {});
     throw error;

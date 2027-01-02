@@ -3,6 +3,7 @@ import { localCopies, transfer, type Transfer } from "../src/transfer";
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import { once } from "node:events";
+import { renameSync } from "node:fs";
 import {
   readFile,
   readdir,
@@ -12,6 +13,7 @@ import {
   mkdtemp,
   rename,
   rm,
+  utimes,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -242,6 +244,64 @@ test("copying refuses unindexed paths, local symlinks and unrelated files, and c
   );
   assert.deepEqual(await readdir(files.root), ["Scene"]);
   assert.equal(files.summary().count, 0);
+});
+
+test("sync leaves a file replaced during download alone, even when its bytes still match", async (t) => {
+  const { library, root } = await fixture(t);
+  const copies = library.drive!.copies;
+  const path = "Notes.md";
+  const source = join(root, path);
+  const signal = new AbortController().signal;
+  await copies.keep(path, source, signal, () => {});
+  const local = (await copies.find(path))!;
+  const replacement = join(copies.root, "replacement");
+  await writeFile(replacement, "hello");
+  await writeFile(source, "new revision");
+  await assert.rejects(
+    copies.keep(path, source, signal, () => renameSync(replacement, local)),
+    /Local file changed/,
+  );
+  assert.equal(await readFile(local, "utf8"), "hello");
+  assert.deepEqual(await readdir(copies.root), [path]);
+  await copies.keep(path, source, signal, () => {});
+  assert.equal(await readFile(local, "utf8"), "new revision");
+});
+
+test("a transfer invalidated by an asset edit cannot mark the local copy current again", async (t) => {
+  const { library, root } = await fixture(t);
+  const copies = library.drive!.copies;
+  const path = "Notes.md";
+  const source = join(root, path);
+  const signal = new AbortController().signal;
+  await copies.keep(path, source, signal, () => {});
+  await writeFile(source, "new revision");
+  await assert.rejects(
+    copies.keep(path, source, signal, () => copies.invalidate([path])),
+    /Offline copy changed/,
+  );
+  assert.equal(await copies.find(path), undefined);
+  assert.equal(await readFile(join(copies.root, path), "utf8"), "hello");
+  assert.deepEqual(await readdir(copies.root), [path]);
+});
+
+test("a mounted original replaced during transfer cannot publish an outdated offline copy", async (t) => {
+  const { library, root } = await fixture(t);
+  const copies = library.drive!.copies;
+  const path = "Notes.md";
+  const source = join(root, path);
+  const replacement = join(root, "replacement");
+  const signal = new AbortController().signal;
+  await writeFile(replacement, "world");
+  for (const file of [source, replacement])
+    await utimes(file, 1700000000, 1700000000);
+  await assert.rejects(
+    copies.keep(path, source, signal, () => renameSync(replacement, source)),
+    /original changed/,
+  );
+  assert.equal(await copies.find(path), undefined);
+  assert.deepEqual(await readdir(copies.root), []);
+  await copies.keep(path, source, signal, () => {});
+  assert.equal(await readFile((await copies.find(path))!, "utf8"), "world");
 });
 
 test("an interrupted scan keeps the last complete index and leaves a reachable share usable", async (t) => {

@@ -1,6 +1,6 @@
 import { digest } from "./fileStorage";
 import { createHash, randomUUID } from "node:crypto";
-import { createReadStream, createWriteStream } from "node:fs";
+import { createReadStream, createWriteStream, type Stats } from "node:fs";
 import { lstat, link, mkdir, rename, unlink } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
@@ -10,6 +10,22 @@ import type { Readable } from "node:stream";
 interface RemoteSource {
   stat: () => Promise<{ size: number; mtimeMs: number }>;
   open: () => Promise<Readable>;
+}
+
+// File Station supplies size and modification time. A mounted drive also
+// lets us detect a different file with the same size and timestamp.
+type FileStamp = Pick<Stats, "size" | "mtimeMs"> &
+  Partial<Pick<Stats, "dev" | "ino" | "ctimeMs">>;
+
+function sameFile(before: FileStamp, after: FileStamp | undefined) {
+  return (
+    !!after &&
+    before.size === after.size &&
+    before.mtimeMs === after.mtimeMs &&
+    before.dev === after.dev &&
+    before.ino === after.ino &&
+    before.ctimeMs === after.ctimeMs
+  );
 }
 
 export class CopyError extends Error {}
@@ -137,13 +153,7 @@ export class OfflineFiles {
       const current = await this.find(path);
       if (!current) return;
       const after = await lstat(current);
-      if (
-        before.dev !== after.dev ||
-        before.ino !== after.ino ||
-        before.size !== after.size ||
-        before.ctimeMs !== after.ctimeMs ||
-        before.mtimeMs !== after.mtimeMs
-      )
+      if (!sameFile(before, after))
         throw new CopyError(
           "Local file changed during verification. Retry after checking your edits.",
         );
@@ -195,21 +205,30 @@ export class OfflineFiles {
         createWriteStream(temp, { flags: "wx", flush: true }),
         { signal },
       );
-      const after = await stat();
-      if (
-        received !== before.size ||
-        after?.mtimeMs !== before.mtimeMs ||
-        after.size !== received
-      )
+      if (local && row) await this.verify(file, String(row.digest), signal);
+      // Verification of a large local file can outlast the transfer itself.
+      // Check both ends again before publishing the temporary file.
+      if (received !== before.size || !sameFile(before, await stat()))
         throw new CopyError(
           "The original changed during transfer. Retry the copy.",
         );
-      if (local && row) {
-        await this.verify(file, String(row.digest), signal);
-        signal.throwIfAborted();
+      const current = await this.destination(path);
+      if (local && !sameFile(local, await inspect(current)))
+        throw new CopyError(
+          "Local file changed during transfer. Retry after checking your edits.",
+        );
+      const latest = this.record.get(path);
+      if (
+        latest?.sourceTime !== row?.sourceTime ||
+        latest?.digest !== row?.digest
+      )
+        throw new CopyError(
+          "Offline copy changed during transfer. Retry the copy.",
+        );
+      signal.throwIfAborted();
+      if (local) {
         await rename(temp, file);
       } else {
-        signal.throwIfAborted();
         // Exclusive publication protects files created during a long copy.
         await link(temp, file);
       }

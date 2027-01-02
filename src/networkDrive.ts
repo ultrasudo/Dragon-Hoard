@@ -5,6 +5,7 @@ import { mkdirSync, realpathSync } from "node:fs";
 import { opendir, realpath } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { Library, Listing } from "./library";
+import type { ThumbnailMode } from "./artwork";
 import { preparePreview, thumbnail } from "./thumbnails";
 import type { Synology, SynologyLocation } from "./synology";
 
@@ -75,6 +76,12 @@ export class NetworkDrive {
       END;
       CREATE TRIGGER IF NOT EXISTS refresh_remote_image AFTER DELETE ON copies BEGIN
         UPDATE thumbnails SET scanned=0 WHERE path=OLD.path;
+      END;
+      CREATE TRIGGER IF NOT EXISTS refresh_local_maps AFTER INSERT ON copies BEGIN
+        UPDATE thumbnails SET scanned=0 WHERE path IN ('/hdri/' || NEW.path, '/displacement/' || NEW.path);
+      END;
+      CREATE TRIGGER IF NOT EXISTS refresh_remote_maps AFTER DELETE ON copies BEGIN
+        UPDATE thumbnails SET scanned=0 WHERE path IN ('/hdri/' || OLD.path, '/displacement/' || OLD.path);
       END;
     `);
   }
@@ -186,9 +193,9 @@ export class NetworkDrive {
     library: Library,
     path: string,
     signal: AbortSignal,
-    hdri = false,
+    mode?: ThumbnailMode,
   ) {
-    const key = hdri ? "/hdri/" + path : path;
+    const key = mode ? "/" + mode + "/" + path : path;
     const saved = this.db
       .prepare("SELECT data,scanned FROM thumbnails WHERE path=?")
       .get(key);
@@ -207,7 +214,7 @@ export class NetworkDrive {
         const bytes = await this.synology.thumbnail(path, signal);
         image = (await preparePreview(bytes, signal)).thumb;
       } else
-        image = await thumbnail(await library.mediaFile(path), signal, hdri);
+        image = await thumbnail(await library.mediaFile(path), signal, mode);
     } catch (error) {
       if (cached instanceof Uint8Array && !signal.aborted) return cached;
       throw error;

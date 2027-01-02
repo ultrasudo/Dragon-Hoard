@@ -188,3 +188,24 @@ test("a sharp displacement step keeps relief without turning the sphere normals 
   assert.deepEqual(position.array, original);
   shape.dispose();
 });
+
+test("sub-grid stripes do not alias into dark ridges at full displacement", () => {
+  const shape = previewGeometry("Plane", true);
+  // Alternating fine detail averages to neutral gray in the left half.
+  // The large raised area on the right should still move by its full height.
+  const width = 420;
+  const data = new Uint8ClampedArray(width * 4);
+  for (let x = 0; x < width; x++)
+    data[4 * x] = x < width / 2 ? (x % 2 ? 255 : 1) : 255;
+  prepareDisplacement(shape, { width, height: 1, data })(1);
+  const { position, normal, uv } = shape.attributes;
+  for (let i = 0; i < position.count; i++) {
+    const u = uv.getX(i);
+    if (u > 0.02 && u < 0.47) {
+      assert.ok(Math.abs(position.getZ(i)) < 0.01, "false relief");
+      assert.ok(normal.getZ(i) > 0.9, "false shadow");
+    }
+    if (u > 0.53) assert.ok(position.getZ(i) > 0.059, "broad relief preserved");
+  }
+  shape.dispose();
+});

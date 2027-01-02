@@ -50,15 +50,17 @@ async function* strips(name: string, file: Blob, size: TextureSize) {
   }
 }
 
-/** Decode one bounded, upright display copy. Never change the source pixels. */
+/** Decode one bounded, upright preview. Never change the source pixels. */
 export async function hdriImage(
   name: string,
   file: Blob,
   dimensions?: TextureSize,
+  mode: "hdri" | "displacement" = "hdri",
 ) {
   const size = dimensions ?? (await hdriDimensions(name, file));
   if (!size) throw new Error("Unsupported HDRI size");
-  const scale = Math.min(1, 1600 / Math.max(size.width, size.height));
+  const edge = mode === "displacement" ? 420 : 1600;
+  const scale = Math.min(1, edge / Math.max(size.width, size.height));
   const width = Math.max(1, Math.round(size.width * scale));
   const height = Math.max(1, Math.round(size.height * scale));
   const rgba = new Uint8ClampedArray(width * height * 4);
@@ -98,9 +100,15 @@ export async function hdriImage(
       for (let x = 0; x < width; x++) {
         const count = (edges[x + 1] - edges[x]) * (row - top);
         const index = (y * width + x) * 4;
-        for (let channel = 0; channel < 3; channel++) {
-          const value = sums[x * 3 + channel] / count;
-          rgba[index + channel] = hdr ? display(value) : value;
+        if (mode === "displacement") {
+          // Height is a scalar. Neither display exposure nor gamma belongs here.
+          const height = sums[x * 3] / count;
+          rgba.fill(hdr ? height * 255 : height, index, index + 3);
+        } else {
+          for (let channel = 0; channel < 3; channel++) {
+            const value = sums[x * 3 + channel] / count;
+            rgba[index + channel] = hdr ? display(value) : value;
+          }
         }
         rgba[index + 3] = 255;
       }

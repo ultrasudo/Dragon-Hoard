@@ -43,7 +43,9 @@ type Adjustable = (typeof adjustable)[number];
 type Strengths = Record<Adjustable, number>;
 
 async function loadMap(role: MapRole, path: string) {
-  const image = await new ImageLoader().loadAsync(thumbnailUrl(path));
+  const image = await new ImageLoader().loadAsync(
+    thumbnailUrl(path, role === "Displacement" ? "displacement" : undefined),
+  );
   let source: HTMLImageElement | HTMLCanvasElement = image;
   if (role === "Displacement" || role === "Glossiness" || role === "RMA") {
     const canvas = document.createElement("canvas");
@@ -347,7 +349,12 @@ export default function MaterialPreview({
       )}
       {selected && missing !== selected ? (
         <img
-          src={thumbnailUrl(selected)}
+          src={thumbnailUrl(
+            selected,
+            maps.get("Displacement")?.path === selected
+              ? "displacement"
+              : undefined,
+          )}
           alt={selected.split("/").pop()}
           onError={() => setMissing(selected)}
         />

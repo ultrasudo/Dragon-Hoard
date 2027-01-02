@@ -1,4 +1,5 @@
 import type { ThumbnailSource } from "./thumbnails";
+import type { ThumbnailMode } from "./artwork";
 import { parentPort } from "node:worker_threads";
 import { openAsBlob, readFileSync } from "node:fs";
 import { canBeHdri, suggestHdri } from "./hdri";
@@ -23,22 +24,34 @@ await initializeImageMagick(
   ),
 );
 
-// Cache a single panorama for the card, inspector and enlarged view. Texture
-// maps must still go through the ordinary thumbnail path, without tone mapping.
-async function panorama(file: string, hdri: boolean) {
+// An explicit map assignment takes precedence over panorama name and size hints.
+async function floatingPointPreview(file: string, mode?: ThumbnailMode) {
   const blob = await openAsBlob(file);
   const size = await hdriDimensions(file, blob);
-  if (size && (hdri || suggestHdri(file, size, "Auto"))) {
+  const displacement = mode === "displacement";
+  // Use ImageMagick for ordinary TIFF maps, including their orientation tags.
+  if (
+    size &&
+    (displacement
+      ? !/\.tiff?$/i.test(file)
+      : mode === "hdri" || suggestHdri(file, size, "Auto"))
+  ) {
     try {
-      const { rgba, width, height } = await hdriImage(file, blob, size);
+      const { rgba, width, height } = await hdriImage(file, blob, size, mode);
       const settings = new MagickReadSettings({
         width,
         height,
         depth: 8,
         format: MagickFormat.Rgba,
       });
-      return ImageMagick.read(new Uint8Array(rgba.buffer), settings, (image) =>
-        image.write(MagickFormat.WebP, (data) => Buffer.from(data)),
+      return ImageMagick.read(
+        new Uint8Array(rgba.buffer),
+        settings,
+        (image) => {
+          if (displacement)
+            image.settings.setDefine(MagickFormat.WebP, "lossless", true);
+          return image.write(MagickFormat.WebP, (data) => Buffer.from(data));
+        },
       );
     } catch {
       // Some image variants are only supported by ImageMagick.
@@ -51,7 +64,7 @@ parentPort!.on("message", async (source: ThumbnailSource) => {
   try {
     const upload = source instanceof Uint8Array;
     if (!upload && canBeHdri(source.file)) {
-      const image = await panorama(source.file, source.hdri);
+      const image = await floatingPointPreview(source.file, source.mode);
       if (image) {
         parentPort!.postMessage({ thumb: image, image });
         return;
@@ -76,6 +89,12 @@ parentPort!.on("message", async (source: ThumbnailSource) => {
     const result = ImageMagick.read(data, settings, (image) => {
       image.autoOrient();
       image.strip();
+      if (!upload && source.mode === "displacement") {
+        // Alpha can store unrelated data. Keep it out of the resize and
+        // prevent premultiplication from converting height samples to black.
+        image.hasAlpha = false;
+        image.settings.setDefine(MagickFormat.WebP, "lossless", true);
+      }
       function scaled(edge: number) {
         if (Math.max(image.width, image.height) > edge)
           image.thumbnail(edge, edge);

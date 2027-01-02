@@ -139,3 +139,9 @@ test("EXR strips stay upright across nonzero data windows, including a partial l
     hdriImage(file.name, new Blob([Buffer.concat([header, table, ...chunks])])),
   );
 });
+
+test("an HDR file assigned to displacement keeps linear red values without panorama tone mapping", async () => {
+  const file = radiance(2, 1, [128, 0, 0, 128, 255, 0, 0, 128]);
+  const { rgba } = await hdriImage(file.name, file, undefined, "displacement");
+  assert.deepEqual([...rgba], [128, 128, 128, 255, 255, 255, 255, 255]);
+});

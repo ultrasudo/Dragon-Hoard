@@ -22,7 +22,12 @@ import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import type { InboxFile } from "../src/inboxFiles";
 import { importBody, manifestHeader, selectVersion } from "../src/assetFiles";
-import { assetArt, previewUrl, isVideoPreview } from "../src/artwork";
+import {
+  assetArt,
+  previewUrl,
+  isVideoPreview,
+  thumbnailUrl,
+} from "../src/artwork";
 import {
   materialQuality,
   planVariants,
@@ -2779,4 +2784,26 @@ test("an explicit HDRI choice overrides a material-like filename in the gallery 
   const preview = await get(url!);
   assert.equal(preview.status, 200);
   assert.equal(preview.headers.get("content-type"), "image/webp");
+});
+
+test("displacement uses a separate lossless preview even when a gallery thumbnail is cached", async (t) => {
+  const { root, get, gallery, tmp } = await setup(t);
+  const path = "Stone_Displacement.png";
+  await writeFile(join(root, path), png);
+  await gallery("refresh=1");
+  const load = async (url: string) => {
+    const response = await get(url);
+    assert.equal(response.status, 200);
+    return Buffer.from(await response.arrayBuffer());
+  };
+  const card = await load(thumbnailUrl(path));
+  const url = thumbnailUrl(path, "displacement");
+  const map = await load(url);
+  assert.equal(map.toString("ascii", 12, 16), "VP8L");
+  assert.equal(imageSize(map).width, 66);
+  assert.deepEqual(await load(thumbnailUrl(path)), card);
+  assert.deepEqual(await readFile(join(root, path)), png);
+  await rename(root, join(tmp, "Away"));
+  await gallery("refresh=1");
+  assert.deepEqual(await load(url), map);
 });

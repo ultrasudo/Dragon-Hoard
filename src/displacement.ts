@@ -2,21 +2,55 @@ import { Vector3, type BufferGeometry } from "three";
 
 type Pixels = Pick<ImageData, "data" | "width" | "height">;
 
-// Sample the thumbnail's red channel with the same vertical orientation as
-// Three's UVs. Linear filtering keeps small textures from forming steps.
-function sample({ data, width, height }: Pixels, u: number, v: number) {
-  const x = Math.max(0, Math.min(width - 1, u * width - 0.5));
-  const y = Math.max(0, Math.min(height - 1, (1 - v) * height - 0.5));
-  const left = Math.floor(x);
-  const top = Math.floor(y);
-  const right = Math.min(left + 1, width - 1);
-  function row(index: number) {
-    const a = data[(index * width + left) * 4];
-    const b = data[(index * width + right) * 4];
-    return a + (b - a) * (x - left);
+// A vertex represents the area between neighboring samples. Estimate that
+// spacing separately along U and V so narrow maps and cylinder caps work too.
+function sampleRadii(
+  { index, attributes: { uv } }: BufferGeometry,
+  { width, height }: Pixels,
+) {
+  const x = new Float32Array(uv.count).fill(1);
+  const y = new Float32Array(uv.count).fill(1);
+  if (index) {
+    for (let i = 0; i < index.count; i++) {
+      const a = index.getX(i);
+      const b = index.getX(i % 3 === 2 ? i - 2 : i + 1);
+      const dx = Math.abs(uv.getX(b) - uv.getX(a)) * width;
+      const dy = Math.abs(uv.getY(b) - uv.getY(a)) * height;
+      x[a] = Math.max(x[a], dx);
+      x[b] = Math.max(x[b], dx);
+      y[a] = Math.max(y[a], dy);
+      y[b] = Math.max(y[b], dy);
+    }
   }
-  const a = row(top);
-  return a + (row(Math.min(top + 1, height - 1)) - a) * (y - top);
+  return { x, y };
+}
+
+// A tent filter reduces to bilinear sampling at radius 1. Wider footprints
+// average sub-grid detail before it can alias into false slopes and shadows.
+function sample(
+  { data, width, height }: Pixels,
+  u: number,
+  v: number,
+  rx: number,
+  ry: number,
+) {
+  const x = Math.min(1, Math.max(0, u)) * width - 0.5;
+  const y = Math.min(1, Math.max(0, 1 - v)) * height - 0.5;
+  const left = Math.max(0, Math.ceil(x - rx));
+  const top = Math.max(0, Math.ceil(y - ry));
+  const right = Math.min(width - 1, Math.floor(x + rx));
+  const bottom = Math.min(height - 1, Math.floor(y + ry));
+  let total = 0;
+  let weight = 0;
+  for (let row = top; row <= bottom; row++) {
+    const wy = ry - Math.abs(row - y);
+    for (let col = left; col <= right; col++) {
+      const w = wy * (rx - Math.abs(col - x));
+      total += w * data[(row * width + col) * 4];
+      weight += w;
+    }
+  }
+  return total / weight;
 }
 
 // UV islands can have different samples at the same physical point. Keep the
@@ -46,8 +80,15 @@ export function prepareDisplacement(geometry: BufferGeometry, pixels: Pixels) {
   const base = position.array.slice();
   const normals = normal.array.slice();
   const offsets = new Float32Array(position.count);
+  const radius = sampleRadii(geometry, pixels);
   for (let i = 0; i < offsets.length; i++) {
-    const value = sample(pixels, uv.getX(i), uv.getY(i));
+    const value = sample(
+      pixels,
+      uv.getX(i),
+      uv.getY(i),
+      radius.x[i],
+      radius.y[i],
+    );
     // Middle gray is neutral. Limit travel to less than the cube bevel radius.
     offsets[i] = ((value - 128) / 128) * 0.06;
   }

@@ -1,4 +1,4 @@
-import type { PreviewBytes } from "./artwork";
+import type { PreviewBytes, ThumbnailMode } from "./artwork";
 import { Worker } from "node:worker_threads";
 import { stat } from "node:fs/promises";
 import { rasterFormat } from "./formats";
@@ -12,7 +12,7 @@ let queue: Promise<unknown> = Promise.resolve();
 const cache = new Map<string, Uint8Array>();
 
 export type ThumbnailSource =
-  { file: string; format: MagickFormat; hdri: boolean } | Uint8Array;
+  { file: string; format: MagickFormat; mode?: ThumbnailMode } | Uint8Array;
 function render(source: ThumbnailSource) {
   const thread = (worker ??= new Worker(
     new URL(
@@ -64,7 +64,11 @@ export function preparePreview(data: Buffer, signal: AbortSignal) {
     return render(data);
   });
 }
-export function thumbnail(file: string, signal: AbortSignal, hdri = false) {
+export function thumbnail(
+  file: string,
+  signal: AbortSignal,
+  mode?: ThumbnailMode,
+) {
   return enqueue(async () => {
     signal.throwIfAborted();
     const { size, mtimeMs } = await stat(file);
@@ -75,10 +79,10 @@ export function thumbnail(file: string, signal: AbortSignal, hdri = false) {
       size > (canBeHdri(file) ? hdriPreviewLimit : inlineLimit)
     )
       throw new Error("Unsupported thumbnail");
-    const key = JSON.stringify([file, mtimeMs, size, hdri]);
+    const key = JSON.stringify([file, mtimeMs, size, mode]);
     const cached = cache.get(key);
     if (cached) return cached;
-    const { thumb: bytes } = await render({ file, format, hdri });
+    const { thumb: bytes } = await render({ file, format, mode });
     if (cache.size >= 128) cache.delete(cache.keys().next().value!);
     cache.set(key, bytes);
     return bytes;

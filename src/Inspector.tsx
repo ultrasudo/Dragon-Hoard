@@ -169,7 +169,7 @@ function Preview({
     return (
       <HdriPreview
         name={entry.name}
-        src={thumbnailUrl(entry.path, entry.files?.hdri)}
+        src={thumbnailUrl(entry.path, entry.files?.hdri ? "hdri" : undefined)}
         owner={owner}
       />
     );

@@ -89,6 +89,11 @@ export class PreviewStore {
       names: JSON.parse(String(row.names)),
     };
   }
+  forgetBlendFrames(library: string, path: string) {
+    this.db
+      .prepare("DELETE FROM blend_frames WHERE library=? AND path=?")
+      .run(library, path);
+  }
   saveBlendFrame(
     library: string,
     owner: string,

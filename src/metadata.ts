@@ -283,7 +283,9 @@ export class MetadataStore {
     work: (
       save: (
         files: AssetFiles,
-        credits?: Pick<PortableMetadata, "source" | "creator" | "license">,
+        credits:
+          Pick<PortableMetadata, "source" | "creator" | "license"> | undefined,
+        updatePreviews: () => void,
       ) => Promise<void>,
     ) => Promise<T>,
   ) {
@@ -294,7 +296,7 @@ export class MetadataStore {
         const disk = await readSidecar(file);
         const previous = this.digest(id, path);
         if ((disk?.digest ?? null) !== previous) throw new SidecarConflict();
-        return work(async (files, credits) => {
+        return work(async (files, credits, updatePreviews) => {
           const data = { ...this.portable(id, path), ...credits, files };
           const digest = await publishSidecar(file, data, previous);
           try {
@@ -304,6 +306,7 @@ export class MetadataStore {
                 .prepare("INSERT OR REPLACE INTO asset_files VALUES(?,?,?)")
                 .run(id, path, JSON.stringify(files));
               this.status(id, path, "synced", digest);
+              updatePreviews();
             });
           } catch (error) {
             await restoreSidecar(file, digest, disk?.bytes);

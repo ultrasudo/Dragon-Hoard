@@ -280,6 +280,8 @@ Click the trash icon beside **Edit files & textures**. Expand the file count to 
 
 ![Delete confirmation with the nine files belonging to the lantern](docs/screenshots/delete-asset.png)
 
+Deleting an asset also moves its saved views and shared Blender renders to the recovery folder. Removing a Blender format moves the renders for that scene. Replacing a scene under the same filename keeps its existing renders until you request a new one.
+
 Deleted, removed and replaced files move to a hidden `.hoard-trash-…` folder at the library root. The confirmation message gives the folder name. These files still use disk space. To recover a file, show hidden folders, copy the needed files back to their original relative paths and click **Rescan**. Check for newer versions before overwriting anything. Restoring the files does not restore catalog-only previews or pack assignments.
 
 ## Find, preview and tag assets

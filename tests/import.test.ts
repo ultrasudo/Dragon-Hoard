@@ -41,6 +41,7 @@ import { imageSize } from "image-size";
 import { preparePreview } from "../src/thumbnails";
 import { createApp } from "../src/http";
 import { Library } from "../src/library";
+import { shareRender, shareView } from "../src/sharedPreviews";
 import { transfer } from "../src/transfer";
 
 const credits = {
@@ -1992,6 +1993,107 @@ test("deleting the last network asset stays empty across refreshes and restarts"
     reopened.drive!.close();
     fresh.close();
   }
+});
+
+test("deleting an asset retires saved views and every Blender quality without borrowing a neighbor's previews", async (t) => {
+  const { base, library, root, send, gallery } = await setup(t);
+  const scene = new File(["scene"], "Tree.blend");
+  const { path } = await (
+    await send(importBody(credits, primary, [scene], []))
+  ).json();
+  const variant = "Tree/Formats/Tree.blend";
+  const neighbor = "Tree/Tree.blend";
+  await writeFile(join(root, neighbor), "another scene");
+  await gallery("refresh=1");
+  const { load, save } = fileEditor(base, library, path);
+  const signal = new AbortController().signal;
+  const frame = { image: png, quality: "", missing: 0, names: [] };
+  await shareRender(library, neighbor, frame, false, signal);
+  await shareRender(library, variant, frame, false, signal);
+  await shareRender(
+    library,
+    variant,
+    { ...frame, quality: "2K" },
+    false,
+    signal,
+  );
+  const artist = variant + ".dragon-hoard-render-4K.png";
+  await writeFile(join(root, artist), "unrecognized artist file");
+  const stale = await load();
+  const view = await shareView(library, path, png, signal);
+  assert.equal(
+    (await save({ version: stale.version }, [], "delete")).status,
+    409,
+  );
+  const { version, affected } = await load();
+  const previews = [
+    view,
+    variant + ".dragon-hoard-render-Default.png",
+    variant + ".dragon-hoard-render-2K.png",
+  ];
+  for (const file of previews) assert.ok(affected.includes(file), file);
+  const result = await save({ version }, [], "delete");
+  assert.equal(result.status, 200, result.ok ? "" : await result.text());
+  const { trash } = await result.json();
+  for (const file of previews) {
+    assert.ok((await readFile(join(root, trash, file))).length);
+    await assert.rejects(lstat(join(root, file)), { code: "ENOENT" });
+  }
+  assert.equal(
+    await readFile(join(root, artist), "utf8"),
+    "unrecognized artist file",
+  );
+  assert.ok(
+    (await readFile(join(root, neighbor + ".dragon-hoard-render-Default.png")))
+      .length,
+  );
+  await writeFile(join(root, path), "new model");
+  const restored = (await gallery("refresh=1")).assets.find(
+    (item) => item.path === path,
+  )!;
+  assert.deepEqual(restored.previews, []);
+});
+
+test("editing keeps a Blender render until its alternate format is removed", async (t) => {
+  const { base, catalog, library, root, send, gallery } = await setup(t);
+  const scene = new File(["scene"], "Scene.blend");
+  const { path } = await (
+    await send(importBody(credits, primary, [scene], []))
+  ).json();
+  const variant = "Tree/Formats/Scene.blend";
+  const render = variant + ".dragon-hoard-render-Default.png";
+  const frame = { image: png, quality: "", missing: 0, names: [] };
+  await shareRender(
+    library,
+    variant,
+    frame,
+    false,
+    new AbortController().signal,
+  );
+  catalog.previews.saveBlendFrame(library.id, path, variant, frame);
+  await gallery();
+  const { load, save } = fileEditor(base, library, path);
+  const replace = await save(
+    {
+      version: (await load()).version,
+      files: { formats: [scene.name] },
+      sources: [path, 3],
+    },
+    [new File(["new"], scene.name)],
+  );
+  assert.equal(replace.status, 200);
+  assert.ok((await readFile(join(root, render))).length);
+  assert.ok(catalog.previews.blendFrame(library.id, variant, ""));
+  const remove = await save({
+    version: (await load()).version,
+    files: { formats: [] },
+    sources: [path],
+  });
+  assert.equal(remove.status, 200);
+  assert.equal((await gallery()).total, 1);
+  const { trash } = await remove.json();
+  assert.ok((await readFile(join(root, trash, render))).length);
+  assert.equal(catalog.previews.blendFrame(library.id, variant, ""), undefined);
 });
 
 test("delete a grouped asset into recovery storage without touching neighbors or leaking metadata on reimport", async (t) => {

@@ -12,6 +12,7 @@ import { basename, dirname, join, posix } from "node:path";
 import { crc32 } from "node:zlib";
 import type { Library } from "./library";
 import type { BlendFrame } from "./previews";
+import { renderPattern, viewPattern } from "./artwork";
 import { materialQualities } from "./modelFiles";
 import { withAssetLock } from "./sidecar";
 import { publishFile } from "./fileStorage";
@@ -50,13 +51,19 @@ function encode(frame: BlendFrame) {
   return Buffer.concat([bytes.subarray(0, 33), chunk, bytes.subarray(33)]);
 }
 
+function hasRenderHeader(bytes: Buffer) {
+  return (
+    bytes.subarray(0, 8).equals(signature) &&
+    bytes.toString("ascii", 12, 16) === "IHDR" &&
+    bytes.toString("latin1", 37, 37 + tag.length) === tag
+  );
+}
+
 function decode(bytes: Buffer, quality: string): BlendFrame {
   const end = 41 + bytes.readUInt32BE(33);
   if (
-    !bytes.subarray(0, 8).equals(signature) ||
-    bytes.toString("ascii", 12, 16) !== "IHDR" ||
+    !hasRenderHeader(bytes) ||
     end > 16384 ||
-    bytes.toString("latin1", 37, 37 + tag.length) !== tag ||
     crc32(bytes.subarray(37, end)) !== bytes.readUInt32BE(end) ||
     bytes.toString("ascii", bytes.length - 8, bytes.length - 4) !== "IEND"
   )
@@ -77,21 +84,57 @@ function decode(bytes: Buffer, quality: string): BlendFrame {
   return { image, quality, missing: data.missing, names: data.names };
 }
 
-async function readLocal(path: string) {
+async function readLocal(path: string, part: "image" | "header" = "image") {
   const handle = await open(
     path,
     constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0),
   );
   try {
     const { size } = await handle.stat();
-    if (size > limit) throw new Error("Invalid render size");
-    const bytes = Buffer.alloc(size);
+    if (size > limit && part === "image")
+      throw new Error("Invalid render size");
+    const bytes = Buffer.alloc(
+      part === "header" ? Math.min(size, 37 + tag.length) : size,
+    );
     const { bytesRead } = await handle.read(bytes);
-    if (bytesRead !== size) throw new Error("Incomplete render");
+    if (bytesRead !== bytes.length) throw new Error("Incomplete render");
     return bytes;
   } finally {
     await handle.close();
   }
+}
+
+// The gallery keeps one render cover and may predate a newly saved view.
+// Recheck just the owners' directories when building the deletion inventory.
+export async function sharedPreviewFiles(
+  library: Library,
+  owners: ReadonlySet<string>,
+) {
+  const folders = new Set([...owners].map((path) => posix.dirname(path)));
+  const paths: string[] = [];
+  for (const folder of folders) {
+    const parent = folder === "." ? "" : folder;
+    const children = await library
+      .resolve(parent)
+      .then((dir) => readdir(dir, { withFileTypes: true }))
+      .catch((error) => {
+        if (error.code === "ENOENT") return [];
+        throw error;
+      });
+    for (const child of children) {
+      if (!child.isFile()) continue;
+      const path = parent ? parent + "/" + child.name : child.name;
+      const view = viewPattern.exec(path);
+      if (view && owners.has(view[1])) paths.push(path);
+      const render = renderPattern.exec(path);
+      if (!render || !owners.has(render[1])) continue;
+      // Do not move an artist's PNG merely because its filename matches.
+      // Read only the signature and the start of our metadata chunk.
+      const header = await readLocal(await library.assertFile(path), "header");
+      if (hasRenderHeader(header)) paths.push(path);
+    }
+  }
+  return paths.sort();
 }
 
 async function read(

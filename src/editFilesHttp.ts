@@ -14,6 +14,7 @@ import {
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { basename, dirname, join } from "node:path";
 import { metadataSuffix } from "./assetDetails";
+import { renderPattern, viewPattern } from "./artwork";
 import {
   assetPaths,
   checkFiles,
@@ -38,6 +39,7 @@ import {
   type Entry,
 } from "./library";
 import { ownedPaths } from "./offlineGroup";
+import { sharedPreviewFiles } from "./sharedPreviews";
 import {
   MetadataError,
   readCredits,
@@ -92,6 +94,15 @@ export async function inventory(
   );
   if (entry.unityMetadata?.includes(path + ".meta")) owned.add(path + ".meta");
   if (entry.cover) owned.add(entry.cover);
+  if (!licenseOnly) {
+    const owners = new Set([path, ...(entry.files?.formats ?? [])]);
+    for (const material of entry.files?.model?.materials ?? [])
+      if (material.hdri) owners.add(material.path);
+    const previews = await sharedPreviewFiles(library, owners).catch(() => {
+      throw stale();
+    });
+    for (const preview of previews) owned.add(preview);
+  }
   let sharedLicense: string | undefined;
   for (const other of entries) {
     if (other === entry || other.hdri?.inheritedLicense) continue;
@@ -142,6 +153,7 @@ interface Plan {
   newPreviews: Set<string>;
   changes: Map<string, Source>;
   retire: string[];
+  removedScenes: Set<string>;
   credits?: ReturnType<typeof readCredits>;
   licenseFrom?: string;
   reuse?: { match: LicenseMatch; staged: string };
@@ -171,10 +183,9 @@ function plan(
   } catch {
     throw invalid();
   }
+  const proposedPaths = assetPaths(primary.path, files);
   const newPreviews = new Set(
-    assetPaths(primary.path, files).previews.slice(
-      current.files.previews.length,
-    ),
+    proposedPaths.previews.slice(current.files.previews.length),
   );
   const paths = [...editablePaths(primary.path, files), ...newPreviews];
   if (!Array.isArray(sources) || sources.length !== paths.length)
@@ -222,7 +233,23 @@ function plan(
   const retire = current.items
     .filter((item) => owned.has(item.path) && !unchanged.has(item.path))
     .map((item) => item.path);
-  return { files, changes, retire, newPreviews };
+  // A replacement at the same path keeps its cached render. Only remove
+  // previews when the scene itself is dropped from the asset.
+  const formats = new Set(proposedPaths.formats);
+  const removedScenes = new Set(
+    assetPaths(primary.path, current.files).formats.filter(
+      (path) => /\.blend$/i.test(path) && !formats.has(path),
+    ),
+  );
+  if (removedScenes.size) {
+    for (const item of owned) {
+      if (originals.has(item)) continue;
+      const owner =
+        renderPattern.exec(item)?.[1] ?? viewPattern.exec(item)?.[1];
+      if (owner && removedScenes.has(owner)) retire.push(item);
+    }
+  }
+  return { files, changes, retire, newPreviews, removedScenes };
 }
 
 // Only the license is replaceable from Metadata. Keep every other attachment
@@ -445,7 +472,10 @@ async function apply(
             });
           }
           signal.throwIfAborted();
-          await save(edit.files, edit.credits);
+          await save(edit.files, edit.credits, () => {
+            for (const scene of edit.removedScenes)
+              catalog.previews.forgetBlendFrames(library.id, scene);
+          });
         } else catalog.forgetAsset(library.id, path);
         keepTrash = !!trash;
       } catch (error) {

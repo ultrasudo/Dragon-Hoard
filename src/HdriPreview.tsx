@@ -10,11 +10,13 @@ const Panorama = lazy(() => import("./Panorama"));
 export function HdriPreview({
   src,
   name,
+  toneMapped,
   save,
   owner,
 }: {
   src: string;
   name: string;
+  toneMapped?: boolean;
   save?: () => void;
   owner?: PreviewOwner;
 }) {
@@ -23,6 +25,7 @@ export function HdriPreview({
   const [open, setOpen] = useState(false);
   const [immersive, setImmersive] = useState(false);
   const [unavailable, setUnavailable] = useState(false);
+  const label = toneMapped ? "Tone-mapped preview" : "HDRI preview";
   const panorama =
     image &&
     image.naturalWidth > image.naturalHeight &&
@@ -32,21 +35,19 @@ export function HdriPreview({
     setImmersive(false);
   }
   if (failed)
-    return (
-      <p>HDRI preview unavailable. The original file is still available.</p>
-    );
+    return <p>{label} unavailable. The original file is still available.</p>;
   return (
     <>
       <button
         type="button"
         className="hdri-image"
-        aria-label={"Enlarge HDRI preview for " + name}
+        aria-label={"Enlarge " + label + " for " + name}
         disabled={!image}
         onClick={() => setOpen(true)}
       >
         <img
           src={src}
-          alt={"HDRI preview of " + name}
+          alt={label + " of " + name}
           onLoad={(event) => setImage(event.currentTarget)}
           onError={() => setFailed(true)}
         />
@@ -58,12 +59,7 @@ export function HdriPreview({
       {open &&
         image &&
         createPortal(
-          <Dialog
-            title="HDRI preview"
-            subtitle={name}
-            busy={false}
-            close={close}
-          >
+          <Dialog title={label} subtitle={name} busy={false} close={close}>
             <div className="hdri-stage">
               {immersive ? (
                 <Suspense fallback="Opening panorama…">

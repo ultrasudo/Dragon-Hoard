@@ -39,7 +39,7 @@ export interface StoredMaterial {
 
 export type FileChanges = Pick<
   AssetFiles,
-  "formats" | "licenseFile" | "model" | "learning"
+  "formats" | "licenseFile" | "model" | "learning" | "toneMapped"
 >;
 
 export function fileEditorTitle(path: string) {

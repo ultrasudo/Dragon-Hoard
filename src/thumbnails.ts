@@ -2,7 +2,12 @@ import type { PreviewBytes, ThumbnailMode } from "./artwork";
 import { Worker } from "node:worker_threads";
 import { stat } from "node:fs/promises";
 import { rasterFormat } from "./formats";
-import { hdriPreviewLimit, hdriTimeout, inlineLimit } from "./limits";
+import {
+  hdriPreviewLimit,
+  hdriTimeout,
+  inlineLimit,
+  toneMappedPreviewLimit,
+} from "./limits";
 import { canBeHdri } from "./hdri";
 import type { MagickFormat } from "@imagemagick/magick-wasm";
 
@@ -29,7 +34,9 @@ function render(source: ThumbnailSource) {
       void thread.terminate();
       reject(new Error("Preview failed"));
     }
-    const largeImage = "file" in source && canBeHdri(source.file);
+    const largeImage =
+      "file" in source &&
+      (source.mode === "tonemapped" || canBeHdri(source.file));
     const timeout = setTimeout(failed, largeImage ? hdriTimeout : 15000);
     thread.once("error", failed);
     thread.once("message", (bytes) => {
@@ -73,11 +80,13 @@ export function thumbnail(
     signal.throwIfAborted();
     const { size, mtimeMs } = await stat(file);
     const format = rasterFormat(file);
-    if (
-      !format ||
-      !size ||
-      size > (canBeHdri(file) ? hdriPreviewLimit : inlineLimit)
-    )
+    const limit =
+      mode === "tonemapped"
+        ? toneMappedPreviewLimit
+        : canBeHdri(file)
+          ? hdriPreviewLimit
+          : inlineLimit;
+    if (!format || !size || size > limit)
       throw new Error("Unsupported thumbnail");
     const key = JSON.stringify([file, mtimeMs, size, mode]);
     const cached = cache.get(key);

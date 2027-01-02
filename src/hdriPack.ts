@@ -1,5 +1,11 @@
 import { extension, rasterFormat } from "./formats";
-import { canBeHdri, suggestHdri } from "./hdri";
+import {
+  canBeHdri,
+  canBeToneMapped,
+  displayName,
+  namedToneMapped,
+  suggestHdri,
+} from "./hdri";
 import { maxPreviews, maxUploadBytes, maxPreviewPixels } from "./limits";
 import { identifyMap } from "./materialMaps";
 import { materialQuality, resolutionLabels } from "./modelFiles";
@@ -10,21 +16,20 @@ export interface HdriPack {
   detected: boolean;
   primary: File;
   formats: File[];
+  toneMapped: File[];
   previews: File[];
   license?: File;
 }
 
 const previewName =
   /(?:^|[_. -])(?:previews?|thumb(?:nail)?|cover|render)[_. -]*\d*$/i;
-const displayName =
-  /(?:^|[_. -])(?:tone[_. -]?mapped|ldr|backplate)(?:[_. -]|$)/i;
 const stem = (file: File) =>
   file.name
     .normalize()
     .toLowerCase()
     .replace(/\.[^.]+$/, "");
 const descriptors =
-  /(?:[_. -]+(?:hdr|hdri|ldr|tone[_. -]?mapped|backplate|\d+k|\d+x\d+|128|256|512|1024|2048|4096|8192|16384))+$/;
+  /(?:[_. -]+(?:hdr|hdri|ldr|tone[_. -]?map(?:ped)?|backplate|\d+k|\d+x\d+|128|256|512|1024|2048|4096|8192|16384))+$/;
 
 function scene(file: File) {
   return stem(file).replace(previewName, "").replace(descriptors, "");
@@ -68,6 +73,8 @@ export async function inspectHdriPack(
     }));
   const [main] = candidates.sort(
     (a, b) =>
+      Number(namedToneMapped(a.file.name)) -
+        Number(namedToneMapped(b.file.name)) ||
       Number(b.suggested) - Number(a.suggested) ||
       b.pixels - a.pixels ||
       Number(extension(b.file.name) === "exr") -
@@ -83,7 +90,7 @@ export async function inspectHdriPack(
       const name = stem(file);
       return (
         scene(file) === key ||
-        (!canBeHdri(file.name) &&
+        ((!canBeHdri(file.name) || namedToneMapped(file.name)) &&
           (name.match(previewName)?.index === 0 ||
             name.match(displayName)?.index === 0))
       );
@@ -92,6 +99,7 @@ export async function inspectHdriPack(
   // Tone-mapped panoramas are usable source files. A matching small square
   // image is usually the store thumbnail. Prefer the largest cover first.
   const formats: File[] = [];
+  const toneMapped: File[] = [];
   const covers: { file: File; pixels: number }[] = [];
   for (const { file, dimensions } of rows) {
     if (file === main.file) continue;
@@ -109,7 +117,19 @@ export async function inspectHdriPack(
       (!dimensions || dimensions.width * dimensions.height <= maxPreviewPixels)
     )
       covers.push({ file, pixels: edge(file, dimensions) });
-    else formats.push(file);
+    else {
+      formats.push(file);
+      if (
+        namedToneMapped(file.name) ||
+        (scene(file) === key &&
+          canBeToneMapped(file.name) &&
+          !canBeHdri(file.name) &&
+          !previewName.test(name) &&
+          dimensions &&
+          dimensions.width === 2 * dimensions.height)
+      )
+        toneMapped.push(file);
+    }
   }
   covers.sort(
     (a, b) =>
@@ -119,5 +139,12 @@ export async function inspectHdriPack(
   );
   const previews = covers.slice(0, maxPreviews).map((item) => item.file);
   formats.push(...covers.slice(maxPreviews).map((item) => item.file));
-  return { detected, primary: main.file, formats, previews, license };
+  return {
+    detected,
+    primary: main.file,
+    formats,
+    toneMapped,
+    previews,
+    license,
+  };
 }

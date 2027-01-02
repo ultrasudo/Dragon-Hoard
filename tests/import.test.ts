@@ -2733,6 +2733,7 @@ test("standalone HDRI packs keep alternate formats, cover and classification acr
   assert.equal(asset.hdri, undefined);
   assert.equal(asset.files?.hdri, true);
   assert.ok(asset.files?.formats[0].endsWith("/Formats/" + tone.name));
+  assert.deepEqual(asset.files?.toneMapped, asset.files?.formats);
   assert.equal(asset.previews.length, 1);
   assert.equal(asset.details.license, credits.license);
   const { load, save } = fileEditor(base, library, path);
@@ -2806,4 +2807,77 @@ test("displacement uses a separate lossless preview even when a gallery thumbnai
   await rename(root, join(tmp, "Away"));
   await gallery("refresh=1");
   assert.deepEqual(await load(url), map);
+});
+
+test("tone-mapped roles reference a single file through edits, offline transfers and fresh scans", async (t) => {
+  const { base, send, root, gallery, get, catalog, library } = await setup(t);
+  const main = new File(["light"], "Dawn.exr");
+  const display = new File([png], "Dawn.png");
+  const other = new File([png], "Dawn_LDR.png");
+  function pack(names: string[]) {
+    return importBody(
+      credits,
+      main,
+      [display, other],
+      [],
+      terms,
+      undefined,
+      [],
+      undefined,
+      true,
+      names,
+    );
+  }
+  for (const invalid of [
+    ["missing.png"],
+    [display.name, display.name],
+    ["../Dawn.png"],
+    [main.name],
+  ]) {
+    assert.equal((await send(pack(invalid), main.name)).status, 400);
+  }
+  const result = await send(pack([display.name]), main.name);
+  assert.equal(result.status, 201);
+  const { path } = await result.json();
+  const [asset] = (await gallery("kind=HDRIs&refresh=1")).assets;
+  const [tone, alt] = asset.files!.formats;
+  assert.deepEqual(asset.files?.toneMapped, [tone]);
+  assert.deepEqual(await readFile(join(root, tone)), png);
+  const preview = await get(thumbnailUrl(tone, "tonemapped"));
+  assert.equal(preview.status, 200);
+  assert.equal(imageSize(Buffer.from(await preview.arrayBuffer())).width, 66);
+  await transfer(
+    catalog,
+    library,
+    { kind: "variant", path, variant: tone },
+    new AbortController().signal,
+    () => {},
+  );
+  assert.deepEqual(
+    library.drive!.copies.paths(),
+    new Set([tone, asset.files!.licenseFile!]),
+  );
+  const { load, save } = fileEditor(base, library, path);
+  const { files, items, version } = await load();
+  assert.deepEqual(files.toneMapped, [display.name]);
+  assert.equal(items.length, 4);
+  const edit = await save({
+    version,
+    files: {
+      formats: files.formats,
+      licenseFile: files.licenseFile,
+      toneMapped: [other.name],
+    },
+    sources: items.map((item: { path: string }) => item.path),
+  });
+  assert.equal(edit.status, 200, edit.ok ? "" : await edit.text());
+  const fresh = new Catalog();
+  t.after(() => fresh.close());
+  const page = await fresh.gallery(
+    await Library.open(root),
+    new URLSearchParams("kind=HDRIs"),
+  );
+  assert.equal(page.total, 1);
+  assert.deepEqual(page.assets[0].files?.toneMapped, [alt]);
+  assert.deepEqual(page.assets[0].files?.formats, [tone, alt]);
 });

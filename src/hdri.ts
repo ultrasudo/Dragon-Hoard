@@ -5,6 +5,28 @@ import { identifyMap } from "./materialMaps";
 
 export const canBeHdri = (path: string) => /\.(exr|hdr|tiff?)$/i.test(path);
 
+export const toneMappedExtensions = [
+  ".jpg",
+  ".jpeg",
+  ".png",
+  ".webp",
+  ".avif",
+  ".tif",
+  ".tiff",
+];
+export const canBeToneMapped = (path: string) =>
+  toneMappedExtensions.some((ext) => path.toLowerCase().endsWith(ext));
+
+// Folder names must not promote every image in an environment pack.
+export const displayName =
+  /(?:^|[_. -])(?:tone[_. -]?map(?:ped)?|ldr|backplate)(?:[_. -]|$)/i;
+export function namedToneMapped(path: string) {
+  return (
+    canBeToneMapped(path) &&
+    displayName.test(path.slice(path.lastIndexOf("/") + 1))
+  );
+}
+
 // EXR is also common for individual PBR maps. Let clear map names override
 // environment hints, including when the user picked Shared.
 export function hdriCandidate(path: string) {

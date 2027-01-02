@@ -83,6 +83,12 @@ export class NetworkDrive {
       CREATE TRIGGER IF NOT EXISTS refresh_remote_maps AFTER DELETE ON copies BEGIN
         UPDATE thumbnails SET scanned=0 WHERE path IN ('/hdri/' || OLD.path, '/displacement/' || OLD.path);
       END;
+      CREATE TRIGGER IF NOT EXISTS refresh_local_panorama AFTER INSERT ON copies BEGIN
+        UPDATE thumbnails SET scanned=0 WHERE path='/tonemapped/' || NEW.path;
+      END;
+      CREATE TRIGGER IF NOT EXISTS refresh_remote_panorama AFTER DELETE ON copies BEGIN
+        UPDATE thumbnails SET scanned=0 WHERE path='/tonemapped/' || OLD.path;
+      END;
     `);
   }
 

@@ -9,4 +9,6 @@ export const inlineLimit = 64 * 1024 * 1024;
 // A 16K panorama has 128 megapixels. A full-float RGB EXR can exceed 1 GiB.
 export const hdriPreviewLimit = 2 * 1024 ** 3;
 export const hdriPixelLimit = 16384 * 8192;
+// These compressed display images are read in one operation, unlike HDR strips.
+export const toneMappedPreviewLimit = 256 * 1024 ** 2;
 export const hdriTimeout = 90_000;

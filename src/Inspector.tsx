@@ -151,7 +151,9 @@ function Preview({
       )
     );
   }
+  const toneMapped = entry.files?.toneMapped?.includes(entry.path);
   if (
+    toneMapped ||
     entry.hdri ||
     (entry.files?.hdri ? canBeHdri(entry.name) : hdriCandidate(entry.name))
   ) {
@@ -169,7 +171,11 @@ function Preview({
     return (
       <HdriPreview
         name={entry.name}
-        src={thumbnailUrl(entry.path, entry.files?.hdri ? "hdri" : undefined)}
+        src={thumbnailUrl(
+          entry.path,
+          toneMapped ? "tonemapped" : entry.files?.hdri ? "hdri" : undefined,
+        )}
+        toneMapped={toneMapped}
         owner={owner}
       />
     );
@@ -491,12 +497,14 @@ export function Inspector({
                     ? entry.hdri.resolutions[option] +
                       " · " +
                       extension(option).toUpperCase()
-                    : option.split("/").pop() +
-                      (option === entry.path
-                        ? " (main)"
-                        : lessons.length && formats.includes(option)
-                          ? " (alternate)"
-                          : "")}
+                    : entry.files?.toneMapped?.includes(option)
+                      ? "Tone-mapped · " + option.split("/").pop()
+                      : option.split("/").pop() +
+                        (option === entry.path
+                          ? " (main)"
+                          : lessons.length && formats.includes(option)
+                            ? " (alternate)"
+                            : "")}
                 </option>
               ))}
             </select>
@@ -616,11 +624,13 @@ export function Inspector({
           href={fileUrl(path) + "&download"}
         >
           <Download />
-          {path === entry.path && entry.unreal
-            ? "Save " + extension(name).toUpperCase() + " only"
-            : window.desktop
-              ? "Save a copy"
-              : "Download"}
+          {entry.files?.toneMapped?.includes(path)
+            ? "Download tone-mapped image"
+            : path === entry.path && entry.unreal
+              ? "Save " + extension(name).toUpperCase() + " only"
+              : window.desktop
+                ? "Save a copy"
+                : "Download"}
         </a>
       )}
     </aside>

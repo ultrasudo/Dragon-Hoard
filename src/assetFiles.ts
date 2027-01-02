@@ -1,4 +1,4 @@
-import { canBeHdri } from "./hdri";
+import { canBeHdri, canBeToneMapped, namedToneMapped } from "./hdri";
 import { materialRoot, setFile, usdLayer } from "./materialLayout";
 import type { UnrealFile } from "./unrealImport";
 import { unrealProject } from "./unreal";
@@ -27,6 +27,8 @@ export interface AssetFiles {
   licenseFile?: string;
   // Standalone environment, independent of any model-owned HDRI links.
   hdri?: true;
+  // References into formats. Keep one original, one transfer and one disk path.
+  toneMapped?: string[];
   model?: ModelFiles;
   learning?: LearningFiles;
 }
@@ -89,6 +91,16 @@ export function checkFiles(
     if (value.model) throw new Error("A model cannot also be a tutorial.");
     checkLearning(value.learning, primary, valid);
   }
+  if (value.toneMapped !== undefined) {
+    names(value.toneMapped);
+    if (
+      !value.hdri ||
+      value.toneMapped.some(
+        (name) => !canBeToneMapped(name) || !value.formats.includes(name),
+      )
+    )
+      throw new Error("Choose a tone-mapped image attached to this HDRI.");
+  }
   if (
     value.previews.length > maxPreviews ||
     value.previews.some((name) => !previewTypes.includes(mediaType(name)))
@@ -106,6 +118,7 @@ export function checkFiles(
           "model",
           "learning",
           "hdri",
+          "toneMapped",
         ].includes(key),
     )
   )
@@ -116,8 +129,15 @@ export function assetPaths(primary: string, files: AssetFiles): AssetFiles {
   const set = files.model?.materialSet;
   const folder = materialRoot(primary, set);
   const inputs = set ? folder + "Substances/" + set + "/" : folder;
+  // Older HDRI packs stored the display images as ordinary alternate files.
+  // An explicit empty list means the artist removed those assignments.
+  const toneMapped =
+    files.hdri && (files.toneMapped ?? files.formats.filter(namedToneMapped));
   return {
     ...(files.hdri && { hdri: true }),
+    ...(toneMapped?.length && {
+      toneMapped: toneMapped.map((name) => folder + "Formats/" + name),
+    }),
     model: files.model && {
       ...files.model,
       materials: files.model.materials.map((item) => ({
@@ -183,6 +203,7 @@ export function importBody(
   unreal: UnrealFile[] = [],
   learning?: LearningUpload,
   hdri?: true,
+  toneMapped?: string[],
 ) {
   const files: AssetFiles = {
     formats: formats.map((file) => file.name),
@@ -190,6 +211,7 @@ export function importBody(
     licenseFile: licenseFile?.name,
     learning: learningNames(learning),
     hdri,
+    toneMapped,
     model: model && {
       ...model,
       materials: model.materials.map(materialMetadata),

@@ -141,6 +141,9 @@ export class GalleryIndex {
               entry.path,
               entry.hdri?.owner,
               entry.files?.hdri ? "hdri" : undefined,
+              entry.files?.toneMapped?.length
+                ? "tone-mapped tonemapped"
+                : undefined,
               ...(entry.hdri
                 ? ["hdri", ...Object.values(entry.hdri.resolutions)]
                 : []),

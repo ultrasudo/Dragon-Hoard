@@ -27,6 +27,7 @@ test("NightEnvironment HDRI pack assigns the panorama, tone-mapped source and bo
   const pack = await inspect(png, tone, main, license, webp);
   assert.ok(pack?.detected);
   assert.equal(pack.primary, main);
+  assert.deepEqual(pack.toneMapped, [tone]);
   assert.deepEqual(
     pack.formats.map((f) => f.name),
     [tone.name],
@@ -97,4 +98,27 @@ test("an oversized cover is kept as a format and a 2:1 TIFF can identify a panor
   assert.ok(pack?.detected);
   assert.equal(pack.formats[0], large);
   assert.equal(pack.previews.length, 0);
+});
+
+test("tone-mapped variants stay on one card and never outrank the lighting source", async () => {
+  const main = file("Pier_2K.hdr", 2048, 1024);
+  const versions = [
+    file("Pier_16K_Tone-Mapped.tif", 16384, 8192),
+    file("Pier_4K_TONE_MAPPED.png", 4096, 2048),
+    file("Pier_8K_LDR.webp", 8192, 4096),
+    file("Pier_4K.jpg", 4096, 2048),
+    file("Pier_ToneMap.avif"),
+  ];
+  const cover = file("Pier_preview.jpg", 1024, 512);
+  const alt = file("Pier_1K.exr", 1024, 512);
+  const pack = await inspect(...versions, cover, main, alt);
+  assert.ok(pack?.detected);
+  assert.equal(pack.primary, main);
+  assert.deepEqual(pack.toneMapped, versions);
+  assert.deepEqual(pack.formats, [...versions, alt]);
+  assert.deepEqual(pack.previews, [cover]);
+  assert.equal(
+    (await inspect(main, file("Another_ToneMapped.jpg")))?.detected,
+    false,
+  );
 });

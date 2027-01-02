@@ -2,7 +2,7 @@ import { unrealProject } from "./unreal";
 import { inspectUnreal, projectPackages } from "./unrealHttp";
 import { serveFileEdits } from "./editFilesHttp";
 import { serveMaterialCheck } from "./materialCheck";
-import { canBeHdri } from "./hdri";
+import { canBeHdri, canBeToneMapped } from "./hdri";
 import { serveBlend } from "./blender";
 import { serveArchive } from "./archives/http";
 import { serveUnity } from "./unity/http";
@@ -90,8 +90,14 @@ export function createApp(
         const file = await library.drive.inbox.previewSource(
           searchParams.get("token") ?? "",
         );
-        if (canBeHdri(file)) {
-          const image = await thumbnail(file, controller.signal);
+        const tone =
+          searchParams.get("tonemapped") === "1" && canBeToneMapped(file);
+        if (canBeHdri(file) || tone) {
+          const image = await thumbnail(
+            file,
+            controller.signal,
+            tone ? "tonemapped" : undefined,
+          );
           res.writeHead(200, { "Content-Type": "image/webp" }).end(image);
           return;
         }
@@ -307,11 +313,13 @@ export function createApp(
           .end(JSON.stringify(data));
       } else if (pathname === "/api/thumbnail" && library) {
         const mode =
-          searchParams.get("displacement") === "1"
-            ? "displacement"
-            : searchParams.get("hdri") === "1" && canBeHdri(path)
-              ? "hdri"
-              : undefined;
+          searchParams.get("tonemapped") === "1" && canBeToneMapped(path)
+            ? "tonemapped"
+            : searchParams.get("displacement") === "1"
+              ? "displacement"
+              : searchParams.get("hdri") === "1" && canBeHdri(path)
+                ? "hdri"
+                : undefined;
         const image = library.drive
           ? await library.drive.thumbnail(
               library,

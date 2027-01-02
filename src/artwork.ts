@@ -33,7 +33,7 @@ export function previewUrl(id: string, thumbnail = false) {
     (thumbnail ? "&thumb" : "")
   );
 }
-export type ThumbnailMode = "hdri" | "displacement";
+export type ThumbnailMode = "hdri" | "displacement" | "tonemapped";
 export function thumbnailUrl(path: string, mode?: ThumbnailMode) {
   const params = new URLSearchParams({ path });
   if (mode) params.set(mode, "1");

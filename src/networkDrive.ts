@@ -100,6 +100,22 @@ export class NetworkDrive {
     this.dirty = true;
   }
 
+  // A confirmed deletion can legitimately empty the library. Remove just
+  // those paths from the fallback index, so an empty mount or a partial
+  // rescan still cannot discard any other files.
+  forgetPaths(removed: ReadonlySet<string>) {
+    if (!removed.size) return;
+    const saved = this.db.prepare("SELECT entries FROM snapshot").get();
+    if (!saved) return;
+    const entries: Listing["entries"] = JSON.parse(String(saved.entries));
+    const remaining = entries.filter((entry) => !removed.has(entry.path));
+    if (remaining.length === entries.length) return;
+    this.db
+      .prepare("UPDATE snapshot SET entries=? WHERE id=1")
+      .run(JSON.stringify(remaining));
+    this.hadFiles = remaining.length > 0;
+  }
+
   status(): DriveStatus {
     return {
       ...this.copies.summary(),

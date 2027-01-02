@@ -22,12 +22,15 @@ export function hasLocalFiles(entry: Entry, copies: Set<string>) {
   return !localMembers(entry, copies).next().done;
 }
 
-export function groupPaths(entries: Entry[]) {
+export function groupPaths(entries: Entry[], only?: ReadonlySet<string>) {
   const paths = new Set<string>();
+  function add(path: string) {
+    if (!only || only.has(path)) paths.add(path);
+  }
   for (const entry of entries) {
-    for (const path of ownedPaths(entry)) paths.add(path);
-    if (entry.cover) paths.add(entry.cover);
-    for (const meta of entry.unityMetadata ?? []) paths.add(meta);
+    for (const path of ownedPaths(entry)) add(path);
+    if (entry.cover) add(entry.cover);
+    for (const meta of entry.unityMetadata ?? []) add(meta);
   }
   return [...paths];
 }

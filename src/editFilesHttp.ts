@@ -474,10 +474,14 @@ async function apply(
   if (!edit && folder !== library.directory) empty.add(folder);
   for (const dir of [...empty].sort((a, b) => b.length - a.length))
     await rmdir(dir).catch(() => {});
-  library.drive?.copies.invalidate(
-    new Set([...(edit?.changes.keys() ?? []), ...retired]),
-  );
   catalog.invalidate(library);
+  if (library.drive) {
+    library.drive.copies.invalidate(
+      new Set([...(edit?.changes.keys() ?? []), ...retired]),
+    );
+    for (const target of edit?.changes.keys() ?? []) retiredSet.delete(target);
+    library.drive.forgetPaths(retiredSet);
+  }
   return { trash: trash && basename(trash) };
 }
 

@@ -171,7 +171,9 @@ export async function transfer(
       break;
     }
     case "sync":
-      paths = [...drive.copies.paths(true)];
+      // Refresh replaced originals, but leave copies of retired formats
+      // in the offline folder for recovery without requesting them again.
+      paths = groupPaths(entries, drive.copies.paths(true));
       break;
     case "all":
       paths = groupPaths(entries);

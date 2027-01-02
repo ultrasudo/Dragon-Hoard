@@ -97,6 +97,13 @@ test("mounted libraries reuse their existing metadata and keep a searchable inde
     );
     assert.equal(empty.drive?.online, false);
     assert.equal(empty.matched, 2);
+    await mkdir(join(root, ".placeholder"));
+    const stub = await reader.gallery(
+      reopened,
+      new URLSearchParams("refresh=1"),
+    );
+    assert.equal(stub.drive?.online, false);
+    assert.equal(stub.matched, 2);
     await rm(root, { recursive: true });
     await rename(away, root);
     await writeFile(join(root, "Tree.fbx"), "tree");

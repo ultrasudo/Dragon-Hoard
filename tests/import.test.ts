@@ -1858,6 +1858,22 @@ test("edit an imported asset in place, keep credits and previews and recover rep
   assert.deepEqual(entry.previews, before.previews);
   const map = "Tree/Materials/High/Bark/bark.png";
   assert.equal(await readFile(join(root, map), "utf8"), "texture");
+  const copies = library.drive!.copies;
+  const synced = await transfer(
+    catalog,
+    library,
+    { kind: "sync" },
+    new AbortController().signal,
+    () => {},
+  );
+  assert.equal(synced, 3);
+  assert.equal(await readFile((await copies.find(path))!, "utf8"), "new mesh");
+  assert.equal(await copies.find("Tree/Formats/Tree.glb"), undefined);
+  assert.equal(await copies.find("Tree/Formats/Oak.obj"), undefined);
+  assert.equal(
+    await readFile(join(copies.root, "Tree/Formats/Oak.obj"), "utf8"),
+    "second format",
+  );
   const next = await load();
   const updated = {
     ...files,
@@ -1949,6 +1965,32 @@ test("add textures to a loose model and refuse collisions, stale revisions and f
     await readFile(join(root, "Rock.blend"), "utf8"),
     "edited elsewhere",
   );
+});
+
+test("deleting the last network asset stays empty across refreshes and restarts", async (t) => {
+  const { base, library, root, send, gallery, tmp } = await setup(t);
+  const { path } = await (
+    await send(importBody(credits, primary, [alternate], [image], terms))
+  ).json();
+  assert.equal((await gallery()).total, 1);
+  const { load, save } = fileEditor(base, library, path);
+  const { version } = await load();
+  const result = await save({ version }, [], "delete");
+  assert.equal(result.status, 200, result.ok ? "" : await result.text());
+  const empty = await gallery();
+  assert.equal(empty.total, 0);
+  assert.equal(empty.drive?.online, true);
+  assert.equal((await gallery("refresh=1")).total, 0);
+  const reopened = Library.network(root, join(tmp, "cache"));
+  const fresh = new Catalog();
+  try {
+    const page = await fresh.gallery(reopened, new URLSearchParams());
+    assert.equal(page.total, 0);
+    assert.equal(page.drive?.online, true);
+  } finally {
+    reopened.drive!.close();
+    fresh.close();
+  }
 });
 
 test("delete a grouped asset into recovery storage without touching neighbors or leaking metadata on reimport", async (t) => {

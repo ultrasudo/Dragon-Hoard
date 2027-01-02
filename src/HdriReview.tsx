@@ -3,7 +3,11 @@ import { bytes } from "./api";
 import { HdriPreview } from "./HdriPreview";
 import type { ImportFile } from "./inboxFiles";
 import type { TextureSize } from "./textureSize";
-import { hdriPreviewLimit, hdriTimeout } from "./limits";
+import {
+  hdriPreviewLimit,
+  hdriTimeout,
+  toneMappedPreviewLimit,
+} from "./limits";
 
 type Result = { image: Blob; size?: TextureSize };
 
@@ -11,12 +15,15 @@ type Result = { image: Blob; size?: TextureSize };
 function review(
   file: ImportFile,
   library: string,
+  toneMapped: boolean,
   finish: (result?: Result) => void,
 ) {
   if ("inboxToken" in file) {
     const controller = new AbortController();
     fetch(
-      "/api/inbox-preview?" + new URLSearchParams({ token: file.inboxToken }),
+      "/api/inbox-preview?" +
+        new URLSearchParams({ token: file.inboxToken }) +
+        (toneMapped ? "&tonemapped=1" : ""),
       {
         headers: { "X-Hoard-Library": library },
         signal: controller.signal,
@@ -58,11 +65,13 @@ type Review = {
 export function HdriReview({
   files: candidates,
   library = "",
+  toneMapped = false,
   choosePrimary,
   save,
 }: {
   files: ImportFile[];
   library?: string;
+  toneMapped?: boolean;
   choosePrimary?: (file: ImportFile) => void;
   save?: (file: File) => void;
 }) {
@@ -71,9 +80,11 @@ export function HdriReview({
   const file =
     selected && candidates.includes(selected) ? selected : candidates[0];
   const [result, setResult] = useState<Review>();
+  const limit = toneMapped ? toneMappedPreviewLimit : hdriPreviewLimit;
+  const title = toneMapped ? "Tone-mapped preview" : "HDRI preview";
   useEffect(() => {
     setResult(undefined);
-    if (!file || file.size > hdriPreviewLimit) return;
+    if (!file || file.size > limit) return;
     let active = true;
     let src: string | undefined;
     function show(data?: Result) {
@@ -86,13 +97,13 @@ export function HdriReview({
     let stop: (() => void) | undefined;
     const cached = cache.get(file);
     if (cached) show(cached);
-    else stop = review(file, library, show);
+    else stop = review(file, library, toneMapped, show);
     return () => {
       active = false;
       stop?.();
       if (src) URL.revokeObjectURL(src);
     };
-  }, [cache, file, library]);
+  }, [cache, file, library, toneMapped, limit]);
   if (!file) return null;
   const current = result?.file === file ? result : undefined;
   const preview = current?.preview;
@@ -106,13 +117,9 @@ export function HdriReview({
     );
   }
   return (
-    <section className="hdri-review" aria-label="HDRI preview">
+    <section className="hdri-review" aria-label={title}>
       <div>
-        <b>
-          {choosePrimary && candidates.length > 1
-            ? "Main HDRI"
-            : "HDRI preview"}
-        </b>
+        <b>{choosePrimary && candidates.length > 1 ? "Main HDRI" : title}</b>
         {size && (
           <small>
             {size.width} × {size.height}
@@ -121,7 +128,13 @@ export function HdriReview({
       </div>
       {candidates.length > 1 ? (
         <select
-          aria-label={choosePrimary ? "Main HDRI" : "HDRI file"}
+          aria-label={
+            choosePrimary
+              ? "Main HDRI"
+              : toneMapped
+                ? "Tone-mapped file"
+                : "HDRI file"
+          }
           value={candidates.indexOf(file)}
           onChange={(event) =>
             (choosePrimary ?? select)(candidates[Number(event.target.value)])
@@ -133,23 +146,26 @@ export function HdriReview({
             </option>
           ))}
         </select>
-      ) : (
+      ) : !toneMapped ? (
         <small>{file.name}</small>
-      )}
+      ) : null}
       {preview ? (
         <HdriPreview
           key={preview.src}
           src={preview.src}
           name={file.name}
+          toneMapped={toneMapped}
           save={save && add}
         />
       ) : (
         <small role="status">
-          {file.size > hdriPreviewLimit
-            ? `This file exceeds the ${hdriPreviewLimit / 1024 ** 3} GiB preview limit. You can still import it.`
+          {file.size > limit
+            ? `This file exceeds the ${bytes(limit)} preview limit. You can still import it.`
             : current
               ? "Preview unavailable. You can still import the original file."
-              : "Reading HDRI…"}
+              : toneMapped
+                ? "Reading tone-mapped image…"
+                : "Reading HDRI…"}
         </small>
       )}
     </section>

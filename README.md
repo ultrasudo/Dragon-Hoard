@@ -231,9 +231,13 @@ If a file at the same path has changed, that material stays in the dialog for re
 
 Drop a single environment folder onto the library or select its files together with **Import asset**. **Pack type** shows what Auto detected. Choose **HDRI** or **Material** to override it before editing. Switching type starts over with the original selection. A single EXR, HDR or TIFF also offers **Single asset**.
 
-For example, dropping `NightEnvironmentHDRI013_16K_HDR.exr`, `NightEnvironmentHDRI013_16K_TONEMAPPED.jpg`, `NightEnvironmentHDRI013.webp` and `NightEnvironmentHDRI013.png` together creates one card under **HDRIs**. The EXR is the main file, the tone-mapped panorama goes in **Other formats** and the two square images become **Previews**. The largest preview is the suggested cover. Use the star to choose a different one. A single recognizable license document such as `LICENSE.txt` fills **License file**.
+For example, dropping `NightEnvironmentHDRI013_16K_HDR.exr`, `NightEnvironmentHDRI013_16K_TONEMAPPED.jpg`, `NightEnvironmentHDRI013.webp` and `NightEnvironmentHDRI013.png` together creates one card under **HDRIs**. The EXR is the main file, the JPG goes in **Tone-mapped** and the two square images become **Previews**. The largest preview is the suggested cover. Use the star to choose a different one. A single recognizable license document such as `LICENSE.txt` fills **License file**.
 
 Use the original HDR or EXR for scene lighting and reflections. A tone-mapped JPG compresses the brightness range for display. It can work as a backdrop, but it loses the relative intensity of bright lights such as the sun. Neither panorama describes surface height.
+
+To add another version, drop one or more JPEG, PNG, WebP, AVIF or TIFF files into **Tone-mapped** during import or under **Edit files & textures**. The image role selector lets you reassign an existing attachment without uploading it again. Dragon Hoard recognizes names such as `_TONEMAPPED`, `_Tone-Mapped` and `_LDR` in older HDRI packs. It keeps each original once in `Formats/` and records the assignments in the asset JSON.
+
+Choose **Tone-mapped** under **File format** to inspect or download that version. A 2∶1 image supports **View 360°**. Display previews support up to 16384 × 8192 pixels and 256 MiB per image. These limits only affect previews. On a network drive, **Keep this version offline** includes the selected file and its license.
 
 Auto checks for matching names, environment hints and 2∶1 dimensions. Named surface maps and different environments stay in the material review. Import separate environments one at a time. If several resolutions share a name stem, **Main HDRI** lets you change the suggested primary. The other sizes stay on the same card under **File format**. The JSON alongside the asset preserves the HDRI classification on other computers.
 

@@ -33,6 +33,8 @@ export function previewProblem(files: File[]) {
 // otherwise become a texture map or even start a separate material.
 export function AttachmentField({
   previews = false,
+  label = previews ? "Preview files" : "Other formats",
+  accept = previews ? previewTypes.join(",") : undefined,
   title,
   children,
   choose,
@@ -40,6 +42,8 @@ export function AttachmentField({
   className = "",
 }: {
   previews?: boolean;
+  label?: string;
+  accept?: string;
   title?: string;
   children?: ReactNode;
   choose: (files: File[]) => void;
@@ -47,7 +51,6 @@ export function AttachmentField({
   className?: string;
 }) {
   const [dragging, setDragging] = useState(false);
-  const label = previews ? "Preview files" : "Other formats";
   return (
     <div
       className={"import-row attachment-field " + className}
@@ -97,7 +100,7 @@ export function AttachmentField({
       <Picker
         title={title ?? (previews ? "Add previews" : "Add formats")}
         inputLabel={label}
-        accept={previews ? previewTypes.join(",") : undefined}
+        accept={accept}
         multiple
         choose={choose}
       >

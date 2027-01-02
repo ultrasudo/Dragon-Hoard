@@ -40,6 +40,7 @@ import {
 import { ownedPaths } from "./offlineGroup";
 import { MetadataError, readCredits, SidecarConflict } from "./sidecar";
 import { storedTextureSize } from "./storedTextureSize";
+import { hdriCandidate } from "./hdri";
 
 const stale = () =>
   new ImportError(
@@ -151,7 +152,11 @@ function plan(
   if (!Array.isArray(addPreviews)) throw invalid();
   const files = {
     ...proposed,
-    hdri: current.files.hdri,
+    hdri:
+      current.files.hdri ??
+      (proposed?.toneMapped?.length && hdriCandidate(primary.name)
+        ? (true as const)
+        : undefined),
     previews: [...current.files.previews, ...addPreviews],
   };
   try {

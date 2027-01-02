@@ -7,6 +7,7 @@ import { UploadBar } from "./UploadBar";
 import { Dialog } from "./Dialog";
 import { AttachmentField } from "./AttachmentField";
 import { HdriReview } from "./HdriReview";
+import { ToneMappedField, useToneMapped } from "./ToneMappedField";
 import { canBeHdri, hdriCandidate } from "./hdri";
 import {
   fileEditorTitle,
@@ -220,6 +221,11 @@ function FileForm({
     initial.variants,
     current.files.model,
   );
+  const environment =
+    !!current.files.hdri || (!model.upload && hdriCandidate(primary.name));
+  const tone = useToneMapped(environment, formats, current.files.toneMapped);
+  const pendingFiles = (item: Item) =>
+    item instanceof File ? [item] : (replacements.get(item) ?? []);
   const selected = [
     primary,
     ...formats,
@@ -233,6 +239,7 @@ function FileForm({
   const uploads = items.filter((item): item is File => item instanceof File);
   const removed = current.items.filter((item) => !selected.includes(item));
   const changed =
+    tone.changed ||
     model.primaryMap?.quality !== current.files.model?.primaryMap?.quality ||
     model.primaryMap?.map !== current.files.model?.primaryMap?.map ||
     !!learning !== !!initial.learning ||
@@ -262,6 +269,8 @@ function FileForm({
     save(
       {
         formats: model.formats.map((f) => f.name),
+        toneMapped:
+          current.files.hdri || tone.files.length ? tone.names : undefined,
         licenseFile: license?.name,
         learning: learningNames(learning),
         model: model.upload && {
@@ -322,6 +331,21 @@ function FileForm({
     setFormats(formats.filter((f) => f !== item));
     setError("");
   }
+  function addFormats(files: File[], toneMapped = false) {
+    const next = [...formats, ...files];
+    if (environment) {
+      const names = [primary, ...next].map((file) =>
+        file.name.normalize().toLowerCase(),
+      );
+      if (new Set(names).size !== names.length)
+        return setError(
+          "This file is already attached. Change its image role or choose Replace.",
+        );
+    }
+    if (toneMapped) tone.assign(files, true);
+    setFormats(next);
+    setError("");
+  }
   function row(item: Item, discard?: () => void) {
     return (
       <div className="edit-file" key={item.name}>
@@ -358,13 +382,18 @@ function FileForm({
               />
             </>
           )}
-          <AttachmentField
-            choose={(files) => {
-              setFormats([...formats, ...files]);
-              setError("");
-            }}
-            error={setError}
-          >
+          {environment && (
+            <>
+              <ToneMappedField
+                tone={tone}
+                add={(files) => addFormats(files, true)}
+                error={setError}
+                render={(file) => row(file, () => remove(file))}
+              />
+              <HdriReview toneMapped files={tone.files.flatMap(pendingFiles)} />
+            </>
+          )}
+          <AttachmentField choose={addFormats} error={setError}>
             <div>
               <b>
                 {model.substance
@@ -388,19 +417,23 @@ function FileForm({
               }}
             />
           )}
-          {model.other.map((file) => row(file, () => remove(file)))}
+          {model.other
+            .filter(tone.other)
+            .map((file) => row(file, () => remove(file)))}
           {(model.upload || model.materials.length > 0) && (
             <MaterialFields model={model} error={setError} replace={replace} />
           )}
           <HdriReview
             files={[
-              ...[primary, ...formats].filter((f) =>
-                current.files.hdri ? canBeHdri(f.name) : hdriCandidate(f.name),
+              ...[primary, ...formats].filter(
+                (f) =>
+                  !tone.files.includes(f) &&
+                  (current.files.hdri
+                    ? canBeHdri(f.name)
+                    : hdriCandidate(f.name)),
               ),
               ...model.materials.filter((m) => m.hdri).map((m) => m.file),
-            ].flatMap((item) =>
-              item instanceof File ? [item] : (replacements.get(item) ?? []),
-            )}
+            ].flatMap(pendingFiles)}
           />
           <div className="import-row">
             <b>License file</b>

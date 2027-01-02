@@ -72,3 +72,23 @@ dialog[open]:has(> .hdri-stage) {
 .hdri-stage canvas:active {
   cursor: grabbing;
 }
+
+.tone-version {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-bottom: 10px;
+}
+.tone-version > :first-child {
+  flex: 1 1 210px;
+  min-width: 0;
+  justify-content: space-between;
+}
+.tone-version .edit-file {
+  padding: 0;
+}
+.tone-version select {
+  flex: 0 1 auto;
+  max-width: 100%;
+}

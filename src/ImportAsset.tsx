@@ -24,6 +24,7 @@ import { FileChip, Picker } from "./ImportPicker";
 import { MaterialFields, VariantFields, useModelImport } from "./ImportModel";
 import { ImportPreviews } from "./ImportPreviews";
 import { HdriReview } from "./HdriReview";
+import { ToneMappedField, useToneMapped } from "./ToneMappedField";
 import { canBeHdri, hdriCandidate } from "./hdri";
 import { inspectHdriPack, type HdriPack } from "./hdriPack";
 import "./import.css";
@@ -372,6 +373,13 @@ function ImportDialog({
   const pending = useRef<AbortController | null>(null);
   const destination = name.trim();
   const model = useModelImport(file, formats, destination, batch?.materials);
+  const environment = !!pack || (!model.upload && hdriCandidate(file.name));
+  const tone = useToneMapped(
+    environment,
+    formats,
+    pack?.toneMapped.map((f) => f.name),
+  );
+  const otherFormats = model.other.filter(tone.other);
   const grouped = !!(
     pack ||
     batch ||
@@ -415,7 +423,11 @@ function ImportDialog({
     setError("");
   }
 
-  function add(files: File[], type: "formats" | "previews") {
+  function add(
+    files: File[],
+    type: "formats" | "previews",
+    toneMapped = false,
+  ) {
     const next = [...(type === "formats" ? formats : previews), ...files];
     const names = new Set<string>();
     for (const item of next) {
@@ -436,6 +448,7 @@ function ImportDialog({
           files.filter((f) => isModelFile(f.name)),
           { quality: model.newQuality },
         );
+      if (toneMapped) tone.assign(files, true);
       setFormats(next);
     } else {
       const problem = previewProblem([...previews, ...files]);
@@ -467,7 +480,8 @@ function ImportDialog({
             model.upload,
             members,
             learning,
-            pack ? true : undefined,
+            pack || tone.files.length ? true : undefined,
+            pack || tone.files.length ? tone.names : undefined,
           )
         : undefined;
       const body = bundle?.body ?? file;
@@ -538,13 +552,36 @@ function ImportDialog({
             error={setError}
           />
           <HdriReview
-            files={[file, ...formats].filter((f) =>
-              pack ? canBeHdri(f.name) : hdriCandidate(f.name),
+            files={[file, ...formats].filter(
+              (f) =>
+                !tone.files.includes(f) &&
+                (pack ? canBeHdri(f.name) : hdriCandidate(f.name)),
             )}
             choosePrimary={pack && choosePrimary}
             library={library.id}
             save={(image) => add([image], "previews")}
           />
+          {environment && (
+            <>
+              <ToneMappedField
+                tone={tone}
+                add={(files) => add(files, "formats", true)}
+                error={setError}
+                render={(item) => (
+                  <FileChip
+                    file={item}
+                    remove={() => setFormats(formats.filter((f) => f !== item))}
+                  />
+                )}
+              />
+              <HdriReview
+                toneMapped
+                files={tone.files}
+                library={library.id}
+                save={(image) => add([image], "previews")}
+              />
+            </>
+          )}
           {inspection.unity && (
             <UnityImport
               name={file.name}
@@ -623,9 +660,9 @@ function ImportDialog({
               remove={(item) => setFormats(formats.filter((f) => f !== item))}
             />
           )}
-          {model.other.length > 0 && (
+          {otherFormats.length > 0 && (
             <div className="import-files">
-              {model.other.map((item) => (
+              {otherFormats.map((item) => (
                 <FileChip
                   key={item.name}
                   file={item}

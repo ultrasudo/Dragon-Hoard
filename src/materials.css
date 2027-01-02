@@ -336,6 +336,18 @@ dialog[open]:has(> .texture-batch) {
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
+.displacement-check {
+  margin-top: 8px;
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.displacement-check span {
+  margin-left: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--muted);
+}
 
 .shape-picker {
   display: flex;

@@ -123,6 +123,11 @@ function setup(
   key.position.set(3, 4, 4);
   const diffusion = new Uniform(strengths.Diffusion / 100);
   const material = surfaceMaterial(textures, diffusion);
+  // A plain, matte material lets artists compare the exact same mesh and
+  // camera without color, normal, opacity or other maps affecting the result.
+  const relief = pixels
+    ? new MeshPhysicalMaterial({ color: 0x767676, roughness: 0.9 })
+    : undefined;
   if (material.transmission) {
     // The transparent canvas has no backdrop to refract. Reuse the studio.
     scene.background = light.texture;
@@ -140,7 +145,16 @@ function setup(
     return shape;
   }
   const mesh = new Mesh(geometry(initial), material);
-  material.side = initial === "Plane" ? DoubleSide : FrontSide;
+  function setSides(model: PreviewModel) {
+    const side = model === "Plane" ? DoubleSide : FrontSide;
+    for (const surface of [material, relief]) {
+      if (surface && surface.side !== side) {
+        surface.side = side;
+        surface.needsUpdate = true;
+      }
+    }
+  }
+  setSides(initial);
   scene.add(key, mesh);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   container.append(renderer.domElement);
@@ -158,6 +172,11 @@ function setup(
   });
   observer.observe(container);
   return {
+    isolateDisplacement(only: boolean) {
+      mesh.material = only && relief ? relief : material;
+      scene.background = mesh.material.transmission ? light.texture : null;
+      draw();
+    },
     setStrength(role: Adjustable, percent: number) {
       if (role === "Diffusion") diffusion.value = percent / 100;
       else {
@@ -171,11 +190,7 @@ function setup(
       const previous = mesh.geometry;
       mesh.geometry = geometry(model);
       previous.dispose();
-      const side = model === "Plane" ? DoubleSide : FrontSide;
-      if (material.side !== side) {
-        material.side = side;
-        material.needsUpdate = true;
-      }
+      setSides(model);
       controls.reset();
       draw();
     },
@@ -184,6 +199,7 @@ function setup(
       controls.dispose();
       mesh.geometry.dispose();
       material.dispose();
+      relief?.dispose();
       light.dispose();
       renderer.dispose();
       renderer.domElement.remove();
@@ -202,6 +218,8 @@ function Surface({
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [status, setStatus] = useState("loading");
+  const [isolated, setIsolated] = useState(false);
+  const displacementPath = maps.get("Displacement")?.path;
   const [sliders, setSliders] = useState<Adjustable[]>([]);
   const [strengths, setStrengths] = useState<Strengths>({
     Displacement: 50,
@@ -216,6 +234,7 @@ function Surface({
     let stopped = false;
     const textures = new Map<MapRole, Texture>();
     setStatus("loading");
+    setIsolated(false);
     setSliders([]);
     async function render() {
       let displacement: ImageData | undefined;
@@ -279,6 +298,7 @@ function Surface({
           <input
             type="range"
             aria-label={role + " strength"}
+            disabled={isolated && role !== "Displacement"}
             min="0"
             max="100"
             value={strengths[role]}
@@ -292,6 +312,23 @@ function Surface({
           <output>{strengths[role]}%</output>
         </label>
       ))}
+      {sliders.includes("Displacement") && maps.size > 1 && (
+        <label className="displacement-check">
+          <input
+            type="checkbox"
+            aria-label="Displacement only"
+            checked={isolated}
+            onChange={(event) => {
+              setIsolated(event.target.checked);
+              viewer.current?.isolateDisplacement(event.target.checked);
+            }}
+          />
+          Displacement only
+          <span title={displacementPath}>
+            {displacementPath?.split("/").pop()}
+          </span>
+        </label>
+      )}
     </>
   );
 }
